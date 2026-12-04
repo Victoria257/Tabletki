@@ -7,6 +7,7 @@ export interface Profile {
   name: string;
   relation: ProfileRelation;
   color: ProfileColor;
+  avatarUrl?: string;
   isDefault?: boolean;
 }
 

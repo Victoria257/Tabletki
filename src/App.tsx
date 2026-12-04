@@ -11,12 +11,13 @@ import { FamilyView } from './components/FamilyView';
 import { MedicationFormModal } from './components/MedicationFormModal';
 import { NotificationsView } from './components/NotificationsView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { ProfileAvatar } from './components/ProfileAvatar';
 import { ProfileModal } from './components/ProfileModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ReminderAlertModal } from './components/ReminderAlertModal';
 import { TodayScheduleView } from './components/TodayScheduleView';
 import { useMedicationStore } from './hooks/useMedicationStore';
-import { Medication, PROFILE_COLOR_STYLES, Profile } from './types/medication';
+import { Medication, Profile } from './types/medication';
 import {
   buildDailyDoses,
   getTodayKey,
@@ -297,7 +298,6 @@ export default function App() {
 
               <div className="divide-y divide-slate-100">
                 {familyTodaySummary.map(({ profile, total, taken }) => {
-                  const style = PROFILE_COLOR_STYLES[profile.color];
                   return (
                     <button
                       key={profile.id}
@@ -309,11 +309,7 @@ export default function App() {
                       className="w-full py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-left group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 ${style.bg} ${style.text}`}
-                        >
-                          {profile.name.slice(0, 1).toUpperCase()}
-                        </span>
+                        <ProfileAvatar profile={profile} size="md" ring />
                         <span className="text-sm font-semibold text-slate-800 truncate group-hover:text-[#0D7A72] transition">
                           {profile.name}
                         </span>

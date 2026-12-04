@@ -27,6 +27,7 @@ import {
   isMedicationArchived,
 } from '../utils/schedule';
 import { MedicationFormIcon } from './MedicationFormIcon';
+import { ProfileAvatar } from './ProfileAvatar';
 
 interface CoursesViewProps {
   profiles: Profile[];
@@ -108,11 +109,24 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     return (
       <div key={med.id} className="p-4 sm:p-5 space-y-3.5">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <div
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${colorStyle.bg} ${colorStyle.text}`}
-            >
-              <MedicationFormIcon form={med.form} className="w-5 h-5" />
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="relative shrink-0">
+              {profile ? (
+                <ProfileAvatar profile={profile} size="lg" ring />
+              ) : (
+                <div
+                  className={`w-12 h-12 rounded-full flex items-center justify-center ${colorStyle.bg} ${colorStyle.text}`}
+                >
+                  <MedicationFormIcon form={med.form} className="w-5 h-5" />
+                </div>
+              )}
+              {profile && (
+                <span
+                  className={`absolute -bottom-1 -right-1 w-[22px] h-[22px] rounded-full border-2 border-white flex items-center justify-center shadow-xs ${colorStyle.bg} ${colorStyle.text}`}
+                >
+                  <MedicationFormIcon form={med.form} className="w-3 h-3" />
+                </span>
+              )}
             </div>
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900 truncate">{med.name}</h3>
@@ -255,11 +269,24 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     return (
       <div key={med.id} className="p-4 sm:p-5 space-y-3">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <div
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 opacity-80 ${colorStyle.bg} ${colorStyle.text}`}
-            >
-              <MedicationFormIcon form={med.form} className="w-5 h-5" />
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="relative shrink-0 opacity-85">
+              {profile ? (
+                <ProfileAvatar profile={profile} size="lg" ring />
+              ) : (
+                <div
+                  className={`w-12 h-12 rounded-full flex items-center justify-center ${colorStyle.bg} ${colorStyle.text}`}
+                >
+                  <MedicationFormIcon form={med.form} className="w-5 h-5" />
+                </div>
+              )}
+              {profile && (
+                <span
+                  className={`absolute -bottom-1 -right-1 w-[22px] h-[22px] rounded-full border-2 border-white flex items-center justify-center shadow-xs ${colorStyle.bg} ${colorStyle.text}`}
+                >
+                  <MedicationFormIcon form={med.form} className="w-3 h-3" />
+                </span>
+              )}
             </div>
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-800 truncate">{med.name}</h3>

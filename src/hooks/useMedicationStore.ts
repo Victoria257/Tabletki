@@ -262,6 +262,10 @@ export function useMedicationStore() {
 
       if (!notificationSettings.enabled) return;
 
+      // On native Android APK, TabletkyAlarmReceiver plays the exact chosen WAV channel once
+      // and delivers foreground/tap events silently to JS — never re-fire or replay sound in JS!
+      if (isNativeAndroidApp()) return;
+
       const todayKey = getTodayKey();
       const nowMinutes = current.getHours() * 60 + current.getMinutes();
       const profileMap = new Map(profiles.map((p) => [p.id, p]));
@@ -288,9 +292,6 @@ export function useMedicationStore() {
       }
 
       // 2. Check scheduled reminders for today with a 15-minute catch-up window
-      // (On native Android, only open foreground modal when app is visible; background is handled by AlarmManager)
-      if (isNativeAndroidApp() && document.visibilityState !== 'visible') return;
-
       const activeSnoozedKeys = new Set(
         snoozed.filter((s) => s.snoozeUntil > current.getTime()).map((s) => s.doseKey)
       );
@@ -774,19 +775,18 @@ export function useMedicationStore() {
         profiles.find((p) => p.id === sampleMed.profileId) || profiles[0] || DEFAULT_PROFILES[0];
 
       if (isNativeAndroidApp()) {
+        if (delaySeconds <= 0) {
+          // Immediate test plays once in foreground without scheduling a duplicate 1s tray alarm
+          fireReminder(sampleMed, sampleProfile, getTodayKey(), getCurrentTimeHHMM(), true, false);
+          return;
+        }
         scheduleNativeTestNotification(
           sampleMed,
           sampleProfile,
           delaySeconds,
           notificationSettings
         );
-        if (delaySeconds <= 0) {
-          fireReminder(sampleMed, sampleProfile, getTodayKey(), getCurrentTimeHHMM(), true, false);
-          return;
-        }
-      }
-
-      if (delaySeconds <= 0) {
+      } else if (delaySeconds <= 0) {
         fireReminder(sampleMed, sampleProfile, getTodayKey(), getCurrentTimeHHMM(), true, false);
         return;
       }

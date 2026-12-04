@@ -7,7 +7,6 @@ import {
   MealTiming,
   Medication,
   MedicationForm,
-  PROFILE_COLOR_STYLES,
   Profile,
 } from '../types/medication';
 import {
@@ -19,6 +18,7 @@ import {
   getTodayKey,
 } from '../utils/schedule';
 import { MedicationFormIcon } from './MedicationFormIcon';
+import { ProfileAvatar } from './ProfileAvatar';
 
 interface MedicationFormModalProps {
   isOpen: boolean;
@@ -230,25 +230,18 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
             <div className="flex flex-wrap gap-2">
               {profiles.map((p) => {
                 const selected = p.id === profileId;
-                const style = PROFILE_COLOR_STYLES[p.color];
                 return (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => setProfileId(p.id)}
-                    className={`min-h-[44px] px-3.5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 ${
+                    className={`min-h-[46px] pl-2 pr-3.5 py-1.5 rounded-xl text-sm font-semibold transition flex items-center gap-2 ${
                       selected
                         ? 'bg-slate-900 text-white'
                         : 'bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300'
                     }`}
                   >
-                    <span
-                      className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center ${
-                        selected ? 'bg-white/20 text-white' : `${style.bg} ${style.text}`
-                      }`}
-                    >
-                      {p.name.slice(0, 1).toUpperCase()}
-                    </span>
+                    <ProfileAvatar profile={p} size="sm" inverted={selected} />
                     <span>{p.name}</span>
                   </button>
                 );

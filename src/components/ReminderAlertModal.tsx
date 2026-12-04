@@ -7,6 +7,7 @@ import {
 } from '../types/medication';
 import { formatDosageUk } from '../utils/schedule';
 import { MedicationFormIcon } from './MedicationFormIcon';
+import { ProfileAvatar } from './ProfileAvatar';
 
 interface ReminderAlertModalProps {
   alert: ActiveAlert | null;
@@ -73,11 +74,14 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
 
         {/* Medication Summary */}
         <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 space-y-2">
-          <div className="flex items-center gap-2.5">
-            <div
-              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${style.bg} ${style.text}`}
-            >
-              <MedicationFormIcon form={alert.medication.form} className="w-5 h-5" />
+          <div className="flex items-center gap-3.5">
+            <div className="relative shrink-0">
+              <ProfileAvatar profile={alert.profile} size="lg" ring />
+              <span
+                className={`absolute -bottom-1 -right-1 w-[22px] h-[22px] rounded-full border-2 border-white flex items-center justify-center shadow-xs ${style.bg} ${style.text}`}
+              >
+                <MedicationFormIcon form={alert.medication.form} className="w-3 h-3" />
+              </span>
             </div>
             <div className="min-w-0">
               <h2 id="reminder-alert-title" className="text-lg font-bold text-slate-900 truncate">

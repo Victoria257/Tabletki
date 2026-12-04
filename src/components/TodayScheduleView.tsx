@@ -33,6 +33,7 @@ import {
 } from '../utils/schedule';
 import { NotificationPermissionState } from '../utils/notifications';
 import { MedicationFormIcon } from './MedicationFormIcon';
+import { ProfileAvatar } from './ProfileAvatar';
 
 interface TodayScheduleViewProps {
   profiles: Profile[];
@@ -160,25 +161,18 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
 
         {profiles.map((profile) => {
           const isActive = selectedProfileId === profile.id;
-          const colorStyle = PROFILE_COLOR_STYLES[profile.color];
           return (
             <button
               key={profile.id}
               type="button"
               onClick={() => onSelectProfile(profile.id)}
-              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 whitespace-nowrap shrink-0 ${
+              className={`min-h-[48px] pl-2 pr-3.5 py-1.5 rounded-xl text-sm font-semibold transition flex items-center gap-2 whitespace-nowrap shrink-0 ${
                 isActive
                   ? 'bg-slate-900 text-white'
                   : 'bg-white text-slate-700 border border-slate-200/80 hover:border-slate-300'
               }`}
             >
-              <span
-                className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${
-                  isActive ? 'bg-white/20 text-white' : `${colorStyle.bg} ${colorStyle.text}`
-                }`}
-              >
-                {profile.name.slice(0, 1).toUpperCase()}
-              </span>
+              <ProfileAvatar profile={profile} size="sm" inverted={isActive} />
               <span>{profile.name}</span>
             </button>
           );
@@ -360,10 +354,10 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                             }
                             className="flex items-center gap-3.5 flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A] rounded-xl"
                           >
-                            {/* Time & Form Icon */}
-                            <div className="flex flex-col items-center justify-center shrink-0 w-12">
+                            {/* Time & Prominent Person Avatar with Mini Form Badge */}
+                            <div className="flex flex-col items-center justify-center shrink-0 w-14">
                               <span
-                                className={`font-mono text-sm font-semibold tabular-nums ${
+                                className={`font-mono text-sm font-bold tabular-nums leading-none ${
                                   dose.state === 'taken'
                                     ? 'text-slate-400 line-through'
                                     : dose.state === 'overdue'
@@ -375,19 +369,31 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                               >
                                 {dose.scheduledTime}
                               </span>
-                              <div
-                                className={`mt-1 w-8 h-8 rounded-full flex items-center justify-center ${
-                                  dose.state === 'taken'
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : dose.state === 'skipped'
-                                    ? 'bg-slate-100 text-slate-400'
-                                    : `${colorStyle.bg} ${colorStyle.text}`
-                                }`}
-                              >
-                                <MedicationFormIcon
-                                  form={dose.medication.form}
-                                  className="w-4 h-4"
+                              <div className="relative mt-1.5">
+                                <ProfileAvatar
+                                  profile={dose.profile}
+                                  size="lg"
+                                  ring
+                                  className={`!w-[52px] !h-[52px] ${
+                                    dose.state === 'taken' || dose.state === 'skipped'
+                                      ? 'opacity-55'
+                                      : ''
+                                  }`}
                                 />
+                                <span
+                                  className={`absolute -bottom-1 -right-1 w-[22px] h-[22px] rounded-full border-2 border-white flex items-center justify-center shadow-xs ${
+                                    dose.state === 'taken'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : dose.state === 'skipped'
+                                      ? 'bg-slate-100 text-slate-400'
+                                      : `${colorStyle.bg} ${colorStyle.text}`
+                                  }`}
+                                >
+                                  <MedicationFormIcon
+                                    form={dose.medication.form}
+                                    className="w-3 h-3"
+                                  />
+                                </span>
                               </div>
                             </div>
 
@@ -405,9 +411,9 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
 
                               {/* Clean unboxed metadata with middle dot separator */}
                               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
-                                <span className="font-medium text-slate-700">{dosageLabel}</span>
+                                <span className="font-semibold text-slate-800">{dose.profile.name}</span>
                                 <span aria-hidden="true">·</span>
-                                <span>{dose.profile.name}</span>
+                                <span className="font-medium text-slate-700">{dosageLabel}</span>
                                 {dose.medication.mealTiming !== 'any' && (
                                   <>
                                     <span aria-hidden="true">·</span>

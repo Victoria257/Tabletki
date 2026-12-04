@@ -104,11 +104,17 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
         ? (p.color as ProfileColor)
         : 'teal';
 
+    const avatarUrl =
+      typeof p.avatarUrl === 'string' && p.avatarUrl.startsWith('data:image/')
+        ? p.avatarUrl
+        : undefined;
+
     profiles.push({
       id: p.id.trim(),
       name: p.name.trim().slice(0, 60),
       relation,
       color,
+      avatarUrl,
       isDefault: Boolean(p.isDefault),
     });
     profileIds.add(p.id.trim());

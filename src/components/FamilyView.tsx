@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
-import { ChevronRight, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
+import { Camera, ChevronRight, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import {
   DoseLog,
   Medication,
-  PROFILE_COLOR_STYLES,
   Profile,
   RELATION_LABELS,
 } from '../types/medication';
 import { buildDailyDoses, getTodayKey, isMedicationArchived } from '../utils/schedule';
+import { ProfileAvatar } from './ProfileAvatar';
 
 interface FamilyViewProps {
   profiles: Profile[];
@@ -59,7 +59,6 @@ export const FamilyView: React.FC<FamilyViewProps> = ({
 
       <div className="rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100">
         {profiles.map((profile) => {
-          const style = PROFILE_COLOR_STYLES[profile.color];
           const activeMeds = medications.filter(
             (m) => m.profileId === profile.id && m.active && !isMedicationArchived(m)
           );
@@ -77,17 +76,24 @@ export const FamilyView: React.FC<FamilyViewProps> = ({
           return (
             <div key={profile.id} className="p-4 sm:p-5 space-y-3.5">
               <div className="flex items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => onOpenScheduleForProfile(profile.id)}
-                  className="flex items-center gap-3.5 flex-1 min-w-0 text-left group"
-                >
-                  <div
-                    className={`w-12 h-12 rounded-2xl flex items-center justify-center text-lg font-bold shrink-0 ${style.bg} ${style.text}`}
+                <div className="flex items-center gap-3.5 flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => onEditProfile(profile)}
+                    aria-label={`Змінити фото профілю ${profile.name}`}
+                    className="relative shrink-0 rounded-full group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D7A72]"
                   >
-                    {profile.name.slice(0, 1).toUpperCase()}
-                  </div>
-                  <div className="min-w-0 flex-1">
+                    <ProfileAvatar profile={profile} size="xl" ring />
+                    <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border border-slate-200 text-slate-700 flex items-center justify-center shadow-xs group-hover:bg-[#E6F4F2] group-hover:text-[#0D7A72] transition">
+                      <Camera className="w-3.5 h-3.5" />
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenScheduleForProfile(profile.id)}
+                    className="min-w-0 flex-1 text-left group"
+                  >
                     <div className="flex items-center gap-1.5">
                       <h2 className="text-base font-bold text-slate-900 truncate group-hover:text-[#0D7A72] transition">
                         {profile.name}
@@ -103,8 +109,8 @@ export const FamilyView: React.FC<FamilyViewProps> = ({
                         Сьогодні: {takenToday} з {todayDoses.length}
                       </span>
                     </p>
-                  </div>
-                </button>
+                  </button>
+                </div>
 
                 <button
                   type="button"
