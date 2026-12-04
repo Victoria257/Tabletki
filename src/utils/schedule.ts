@@ -123,10 +123,25 @@ export function formatTimesPerDayUk(times: number): string {
   return `${times} ${pluralUk(times, ['раз', 'рази', 'разів'])} на день`;
 }
 
-export function formatDosageUk(amount: number, form: MedicationForm, strength?: string): string {
-  const meta = MEDICATION_FORMS[form];
+export function getFormDisplayLabel(form: MedicationForm, customForm?: string): string {
+  if (form === 'other' && customForm?.trim()) {
+    return customForm.trim();
+  }
+  return MEDICATION_FORMS[form]?.label || 'Інше';
+}
+
+export function formatDosageUk(
+  amount: number,
+  form: MedicationForm,
+  strength?: string,
+  customForm?: string
+): string {
+  const meta = MEDICATION_FORMS[form] || MEDICATION_FORMS.other;
   const amountStr = Number.isInteger(amount) ? String(amount) : String(amount).replace('.', ',');
-  const unitWord = pluralUk(amount, meta.forms);
+  const unitWord =
+    form === 'other' && customForm?.trim()
+      ? customForm.trim()
+      : pluralUk(amount, meta.forms);
   const base = `${amountStr} ${unitWord}`;
   return strength?.trim() ? `${base} (${strength.trim()})` : base;
 }
@@ -379,7 +394,7 @@ export function generateMedicationICS(medications: Medication[], profiles: Profi
   for (const med of medications) {
     if (!med.active || isMedicationArchived(med)) continue;
     const profile = profileMap.get(med.profileId);
-    const dosage = formatDosageUk(med.dosageAmount, med.form, med.strength);
+    const dosage = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
     const meal = med.mealTiming !== 'any' ? ` (${MEAL_TIMING_LABELS[med.mealTiming]})` : '';
     const startParts = med.startDate.split('-');
     const ymd = `${startParts[0]}${startParts[1]}${startParts[2]}`;

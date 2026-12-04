@@ -29,23 +29,27 @@ import {
   ParsedBackupResult,
 } from '../utils/backup';
 import { REMINDER_MELODIES } from '../utils/melodies';
-import { isNativeAndroidApp } from '../utils/nativeNotifications';
+import { NativeSoundStatus, isNativeAndroidApp } from '../utils/nativeNotifications';
 import {
   NotificationPermissionState,
   playReminderChime,
   unlockNotificationAudio,
 } from '../utils/notifications';
 import { PWAInstallButton } from './PWAInstallButton';
+import { SoundCheckBanner } from './SoundCheckBanner';
 
 interface NotificationsViewProps {
   permission: NotificationPermissionState;
   settings: NotificationSettings;
+  deviceSoundStatus: NativeSoundStatus | null;
   medications: Medication[];
   profiles: Profile[];
   logs: Record<string, DoseLog>;
   scheduledTestCountdown: number | null;
   onEnableNotifications: () => void;
   onUpdateSettings: (updates: Partial<NotificationSettings>) => void;
+  onOpenDeviceSettings: (target: 'sound' | 'notifications' | 'channel') => void;
+  onRefreshSoundStatus: () => void;
   onTestNow: () => void;
   onTestDelayed: () => void;
   onImportBackup: (backup: AppBackupData) => void;
@@ -54,12 +58,15 @@ interface NotificationsViewProps {
 export const NotificationsView: React.FC<NotificationsViewProps> = ({
   permission,
   settings,
+  deviceSoundStatus,
   medications,
   profiles,
   logs,
   scheduledTestCountdown,
   onEnableNotifications,
   onUpdateSettings,
+  onOpenDeviceSettings,
+  onRefreshSoundStatus,
   onTestNow,
   onTestDelayed,
   onImportBackup,
@@ -125,6 +132,17 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           Налаштуйте нагадування на телефон та перенесення даних у JSON.
         </p>
       </div>
+
+      <SoundCheckBanner
+        permission={permission}
+        settings={settings}
+        deviceSoundStatus={deviceSoundStatus}
+        onEnableAppSoundAndVibration={() =>
+          onUpdateSettings({ enabled: true, soundEnabled: true, vibrationEnabled: true })
+        }
+        onOpenDeviceSettings={onOpenDeviceSettings}
+        onRefreshStatus={onRefreshSoundStatus}
+      />
 
       {/* System Notification Permission Card */}
       <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">

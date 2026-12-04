@@ -3,10 +3,8 @@ import { BellRing, Check, Clock, SkipForward, X } from 'lucide-react';
 import {
   ActiveAlert,
   MEAL_TIMING_LABELS,
-  PROFILE_COLOR_STYLES,
 } from '../types/medication';
 import { formatDosageUk } from '../utils/schedule';
-import { MedicationFormIcon } from './MedicationFormIcon';
 import { ProfileAvatar } from './ProfileAvatar';
 
 interface ReminderAlertModalProps {
@@ -28,11 +26,11 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
 }) => {
   if (!alert) return null;
 
-  const style = PROFILE_COLOR_STYLES[alert.profile.color];
   const dosage = formatDosageUk(
     alert.medication.dosageAmount,
     alert.medication.form,
-    alert.medication.strength
+    alert.medication.strength,
+    alert.medication.customForm
   );
 
   return (
@@ -75,14 +73,7 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
         {/* Medication Summary */}
         <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 space-y-2">
           <div className="flex items-center gap-3.5">
-            <div className="relative shrink-0">
-              <ProfileAvatar profile={alert.profile} size="lg" ring />
-              <span
-                className={`absolute -bottom-1 -right-1 w-[22px] h-[22px] rounded-full border-2 border-white flex items-center justify-center shadow-xs ${style.bg} ${style.text}`}
-              >
-                <MedicationFormIcon form={alert.medication.form} className="w-3 h-3" />
-              </span>
-            </div>
+            <ProfileAvatar profile={alert.profile} size="lg" ring />
             <div className="min-w-0">
               <h2 id="reminder-alert-title" className="text-lg font-bold text-slate-900 truncate">
                 {alert.medication.name}

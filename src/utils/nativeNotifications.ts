@@ -50,8 +50,23 @@ export interface NativeBackgroundActionEvent {
   afterOneHourSnooze?: boolean;
 }
 
+export interface NativeSoundStatus {
+  notificationsEnabled: boolean;
+  ringerMode: 'normal' | 'vibrate' | 'silent';
+  notificationVolume: number;
+  maxNotificationVolume: number;
+  dndMuted: boolean;
+  channelMuted: boolean;
+  channelVibrationEnabled: boolean;
+}
+
 interface TabletkyAlarmPluginInterface {
   initChannels(): Promise<void>;
+  getSoundStatus(options?: { melody?: NotificationMelodyId }): Promise<NativeSoundStatus>;
+  openSoundSettings(options?: {
+    target?: 'sound' | 'notifications' | 'channel';
+    melody?: NotificationMelodyId;
+  }): Promise<void>;
   syncAlarms(options: { alarms: NativeAlarmPayload[] }): Promise<void>;
   scheduleSnooze(options: {
     alarm: NativeAlarmPayload;
@@ -148,6 +163,27 @@ export async function requestNativeNotificationPermission(): Promise<Notificatio
   }
 }
 
+export async function getNativeSoundStatus(
+  melody: NotificationMelodyId = DEFAULT_MELODY_ID
+): Promise<NativeSoundStatus | null> {
+  if (!isNativeAndroidApp()) return null;
+  try {
+    return await TabletkyAlarm.getSoundStatus({ melody });
+  } catch {
+    return null;
+  }
+}
+
+export async function openNativeSoundSettings(
+  target: 'sound' | 'notifications' | 'channel' = 'sound',
+  melody: NotificationMelodyId = DEFAULT_MELODY_ID
+): Promise<void> {
+  if (!isNativeAndroidApp()) return;
+  try {
+    await TabletkyAlarm.openSoundSettings({ target, melody });
+  } catch {}
+}
+
 export async function cancelNativeDoseNotifications(doseKey: string): Promise<void> {
   if (!isNativeAndroidApp()) return;
   try {
@@ -219,7 +255,7 @@ export async function syncNativeMedicationAlarms(
         const profile = profileMap.get(med.profileId);
         if (!profile) continue;
 
-        const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength);
+        const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
         const mealPart =
           med.mealTiming !== 'any' ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}` : '';
 
@@ -334,7 +370,7 @@ export async function scheduleNativeTestNotification(
     const perm = await requestNativeNotificationPermission();
     if (perm !== 'granted') return false;
 
-    const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength);
+    const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
     const triggerAtMs = Date.now() + Math.max(1, delaySeconds) * 1000;
 
     await TabletkyAlarm.scheduleTest({

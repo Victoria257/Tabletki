@@ -5,8 +5,8 @@ import {
   FlaskConical,
   Pill,
   Pipette,
+  Shapes,
   SprayCan,
-  Syringe,
   Tablets,
 } from 'lucide-react';
 import { MedicationForm } from '../types/medication';
@@ -33,10 +33,10 @@ export const MedicationFormIcon: React.FC<MedicationFormIconProps> = ({
       return <Pipette className={className} />;
     case 'spray':
       return <SprayCan className={className} />;
-    case 'injection':
-      return <Syringe className={className} />;
     case 'ointment':
       return <Bandage className={className} />;
+    case 'other':
+      return <Shapes className={className} />;
     default:
       return <Pill className={className} />;
   }

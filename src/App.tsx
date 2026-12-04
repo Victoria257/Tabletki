@@ -133,9 +133,9 @@ export default function App() {
             className="text-xl font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 flex items-center gap-2.5"
           >
             <img
-              src="/icon.svg"
+              src="/pwa-192x192.png"
               alt=""
-              className="w-7 h-7 rounded-lg"
+              className="w-8 h-8 rounded-lg bg-white border border-slate-200/80"
             />
             <span>Таблетки</span>
           </button>
@@ -180,7 +180,11 @@ export default function App() {
       {/* Mobile Non-Sticky Top Bar with top safe-area inset so status bar never overlaps buttons */}
       <header className="lg:hidden px-4 pt-safe pb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <img src="/icon.svg" alt="" className="w-7 h-7 rounded-lg shrink-0" />
+          <img
+            src="/pwa-192x192.png"
+            alt=""
+            className="w-8 h-8 rounded-lg bg-white border border-slate-200/80 shrink-0"
+          />
           <span className="text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap">
             Таблетки
           </span>
@@ -202,7 +206,7 @@ export default function App() {
       </header>
 
       {/* Main Responsive Content Container */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 lg:px-6 pt-2 lg:pt-8 pb-24 lg:pb-12">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 lg:px-6 pt-2 lg:pt-8 pb-36 lg:pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Primary Column */}
           <div className="lg:col-span-8">
@@ -216,6 +220,8 @@ export default function App() {
                 selectedProfileId={selectedProfileId}
                 now={store.now}
                 permission={store.permission}
+                notificationSettings={store.notificationSettings}
+                deviceSoundStatus={store.deviceSoundStatus}
                 onSelectDate={setSelectedDate}
                 onSelectProfile={setSelectedProfileId}
                 onLogDose={store.logDose}
@@ -225,6 +231,15 @@ export default function App() {
                 onOpenAddProfile={openAddProfile}
                 onEditMedication={openEditMedication}
                 onRequestNotifications={store.enablePhoneNotifications}
+                onEnableAppSoundAndVibration={() =>
+                  store.updateNotificationSettings({
+                    enabled: true,
+                    soundEnabled: true,
+                    vibrationEnabled: true,
+                  })
+                }
+                onOpenDeviceSettings={store.openDeviceSoundSettings}
+                onRefreshSoundStatus={store.refreshSoundStatus}
               />
             )}
 
@@ -265,12 +280,15 @@ export default function App() {
               <NotificationsView
                 permission={store.permission}
                 settings={store.notificationSettings}
+                deviceSoundStatus={store.deviceSoundStatus}
                 medications={store.medications}
                 profiles={store.profiles}
                 logs={store.logs}
                 scheduledTestCountdown={store.scheduledTestCountdown}
                 onEnableNotifications={store.enablePhoneNotifications}
                 onUpdateSettings={store.updateNotificationSettings}
+                onOpenDeviceSettings={store.openDeviceSoundSettings}
+                onRefreshSoundStatus={store.refreshSoundStatus}
                 onTestNow={() => store.triggerTestReminder(0)}
                 onTestDelayed={() => store.triggerTestReminder(5)}
                 onImportBackup={(backup) => {

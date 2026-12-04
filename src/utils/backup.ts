@@ -135,10 +135,21 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
       continue;
     }
 
-    const form: MedicationForm =
-      typeof m.form === 'string' && VALID_FORMS.has(m.form)
-        ? (m.form as MedicationForm)
-        : 'tablet';
+    const isLegacyInjection = m.form === 'injection';
+    const form: MedicationForm = isLegacyInjection
+      ? 'other'
+      : typeof m.form === 'string' && VALID_FORMS.has(m.form)
+      ? (m.form as MedicationForm)
+      : 'tablet';
+
+    const customForm =
+      form === 'other'
+        ? typeof m.customForm === 'string' && m.customForm.trim()
+          ? m.customForm.trim().slice(0, 60)
+          : isLegacyInjection
+          ? "Ін'єкція"
+          : undefined
+        : undefined;
 
     const rawTimes = Array.isArray(m.scheduleTimes)
       ? m.scheduleTimes.filter(
@@ -179,6 +190,7 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
       profileId,
       name: m.name.trim().slice(0, 120),
       form,
+      customForm,
       dosageAmount,
       strength: typeof m.strength === 'string' && m.strength.trim() ? m.strength.trim() : undefined,
       timesPerDay: scheduleTimes.length,

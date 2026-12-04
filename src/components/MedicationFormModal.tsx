@@ -51,6 +51,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   );
   const [name, setName] = useState('');
   const [form, setForm] = useState<MedicationForm>('tablet');
+  const [customForm, setCustomForm] = useState('');
   const [dosageAmount, setDosageAmount] = useState<number>(1);
   const [strength, setStrength] = useState('');
   const [timesPerDay, setTimesPerDay] = useState<number>(2);
@@ -68,7 +69,11 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     if (editingMedication) {
       setProfileId(editingMedication.profileId);
       setName(editingMedication.name);
-      setForm(editingMedication.form);
+      const isLegacyInjection = (editingMedication.form as string) === 'injection';
+      setForm(isLegacyInjection ? 'other' : editingMedication.form);
+      setCustomForm(
+        editingMedication.customForm || (isLegacyInjection ? "Ін'єкція" : '')
+      );
       setDosageAmount(editingMedication.dosageAmount);
       setStrength(editingMedication.strength || '');
       setTimesPerDay(editingMedication.timesPerDay);
@@ -86,6 +91,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setProfileId(initialProfileId || profiles[0]?.id || 'profile-self');
       setName('');
       setForm('tablet');
+      setCustomForm('');
       setDosageAmount(1);
       setStrength('');
       setTimesPerDay(2);
@@ -113,11 +119,14 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
   if (!isOpen) return null;
 
-  const formMeta = MEDICATION_FORMS[form];
+  const formMeta = MEDICATION_FORMS[form] || MEDICATION_FORMS.other;
+  const activeUnitLabel =
+    form === 'other' && customForm.trim() ? customForm.trim() : formMeta.shortUnit;
 
   const handleSelectForm = (nextForm: MedicationForm) => {
     setForm(nextForm);
     setDosageAmount(MEDICATION_FORMS[nextForm].defaultAmount);
+    if (error) setError(null);
   };
 
   const handleChangeTimesPerDay = (nextCount: number) => {
@@ -150,6 +159,11 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setError('Вкажіть назву ліків, наприклад: Ібупрофен або Вітамін D3.');
       return;
     }
+    const trimmedCustomForm = customForm.trim();
+    if (form === 'other' && !trimmedCustomForm) {
+      setError('Вкажіть форму ліків у полі нижче, наприклад: пластир, льодяники або розчин.');
+      return;
+    }
     const validTimes = scheduleTimes
       .map((t) => t.trim())
       .filter((t) => /^\d{2}:\d{2}$/.test(t))
@@ -165,6 +179,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
         profileId,
         name: trimmedName,
         form,
+        customForm: form === 'other' ? trimmedCustomForm : undefined,
         dosageAmount: Math.max(0.25, dosageAmount),
         strength: strength.trim() || undefined,
         timesPerDay: validTimes.length,
@@ -193,7 +208,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       {/* Backdrop click to dismiss */}
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative z-10 w-full sm:max-w-xl max-h-[92vh] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+      <div className="relative z-10 w-full sm:max-w-xl max-h-[90dvh] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
         {/* Mobile grab handle */}
         <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1.5 rounded-full bg-slate-300" />
@@ -317,6 +332,27 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                 );
               })}
             </div>
+
+            {form === 'other' && (
+              <div className="pt-1.5 space-y-1.5">
+                <label htmlFor="med-custom-form" className="block text-xs font-semibold text-slate-700">
+                  Введіть потрібну форму ліків
+                </label>
+                <input
+                  id="med-custom-form"
+                  type="text"
+                  value={customForm}
+                  onChange={(e) => {
+                    setCustomForm(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="Наприклад: пластир, льодяники, суспензія, свічки..."
+                  maxLength={60}
+                  autoFocus
+                  className="w-full min-h-[46px] px-3.5 rounded-xl bg-white border-2 border-[#0D7A72]/50 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/20 transition"
+                />
+              </div>
+            )}
           </div>
 
           {/* 4. Скільки штук / мл за один прийом */}
@@ -326,7 +362,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                 Скільки за один прийом
               </label>
               <span className="text-sm font-bold text-[#0D7A72] tabular-nums">
-                {formatDosageUk(dosageAmount, form)}
+                {formatDosageUk(dosageAmount, form, undefined, customForm)}
               </span>
             </div>
 
@@ -356,7 +392,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                   aria-label="Кількість на прийом"
                   className="w-20 text-center font-mono text-lg font-bold text-slate-900 bg-transparent focus:outline-none tabular-nums"
                 />
-                <span className="text-sm font-medium text-slate-500">{formMeta.shortUnit}</span>
+                <span className="text-sm font-medium text-slate-500 truncate max-w-[110px]">
+                  {activeUnitLabel}
+                </span>
               </div>
 
               <button
@@ -381,7 +419,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  {String(preset).replace('.', ',')} {formMeta.shortUnit}
+                  {String(preset).replace('.', ',')} {activeUnitLabel}
                 </button>
               ))}
             </div>

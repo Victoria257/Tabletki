@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bell,
@@ -15,7 +15,7 @@ import {
   DoseLogStatus,
   MEAL_TIMING_LABELS,
   Medication,
-  PROFILE_COLOR_STYLES,
+  NotificationSettings,
   Profile,
   SnoozedDose,
 } from '../types/medication';
@@ -31,9 +31,10 @@ import {
   ScheduledDose,
   TimePeriod,
 } from '../utils/schedule';
+import { NativeSoundStatus } from '../utils/nativeNotifications';
 import { NotificationPermissionState } from '../utils/notifications';
-import { MedicationFormIcon } from './MedicationFormIcon';
 import { ProfileAvatar } from './ProfileAvatar';
+import { SoundCheckBanner } from './SoundCheckBanner';
 
 interface TodayScheduleViewProps {
   profiles: Profile[];
@@ -44,6 +45,8 @@ interface TodayScheduleViewProps {
   selectedProfileId: string | 'all';
   now: Date;
   permission: NotificationPermissionState;
+  notificationSettings: NotificationSettings;
+  deviceSoundStatus: NativeSoundStatus | null;
   onSelectDate: (dateKey: string) => void;
   onSelectProfile: (profileId: string | 'all') => void;
   onLogDose: (medId: string, date: string, time: string, status: DoseLogStatus) => void;
@@ -59,6 +62,9 @@ interface TodayScheduleViewProps {
   onOpenAddProfile: () => void;
   onEditMedication: (med: Medication) => void;
   onRequestNotifications: () => void;
+  onEnableAppSoundAndVibration: () => void;
+  onOpenDeviceSettings: (target: 'sound' | 'notifications' | 'channel') => void;
+  onRefreshSoundStatus: () => void;
 }
 
 const PERIOD_ORDER: TimePeriod[] = ['morning', 'afternoon', 'evening'];
@@ -72,6 +78,8 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   selectedProfileId,
   now,
   permission,
+  notificationSettings,
+  deviceSoundStatus,
   onSelectDate,
   onSelectProfile,
   onLogDose,
@@ -81,10 +89,33 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   onOpenAddProfile,
   onEditMedication,
   onRequestNotifications,
+  onEnableAppSoundAndVibration,
+  onOpenDeviceSettings,
+  onRefreshSoundStatus,
 }) => {
   const [expandedDoseKey, setExpandedDoseKey] = useState<string | null>(null);
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const todayKey = getTodayKey();
   const weekDates = useMemo(() => getWeekStripDates(todayKey), [todayKey]);
+
+  // Smoothly scroll expanded medication card so its action buttons never hide behind the bottom nav bar
+  useEffect(() => {
+    if (!expandedDoseKey) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const cardEl = cardRefs.current.get(expandedDoseKey);
+      if (!cardEl) return;
+      const rect = cardEl.getBoundingClientRect();
+      const bottomBarClearance = window.innerWidth < 1024 ? 104 : 28;
+      const visibleBottom = window.innerHeight - bottomBarClearance;
+      if (rect.bottom > visibleBottom) {
+        window.scrollBy({
+          top: rect.bottom - visibleBottom + 16,
+          behavior: 'smooth',
+        });
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [expandedDoseKey]);
 
   const dailyDoses = useMemo(
     () => buildDailyDoses(medications, profiles, logs, selectedDate, selectedProfileId, now),
@@ -119,6 +150,16 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Sound & vibration readiness warning (phone mute, volume 0, DND, or app sound off) */}
+      <SoundCheckBanner
+        permission={permission}
+        settings={notificationSettings}
+        deviceSoundStatus={deviceSoundStatus}
+        onEnableAppSoundAndVibration={onEnableAppSoundAndVibration}
+        onOpenDeviceSettings={onOpenDeviceSettings}
+        onRefreshStatus={onRefreshSoundStatus}
+      />
+
       {/* Gentle phone notification permission prompt if not yet granted */}
       {permission === 'default' && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-[#E6F4F2] border border-[#0D7A72]/20 p-4">
@@ -327,19 +368,26 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                 <div className="space-y-2.5">
                   {doses.map((dose) => {
                     const isExpanded = expandedDoseKey === dose.doseKey;
-                    const colorStyle = PROFILE_COLOR_STYLES[dose.profile.color];
                     const snoozedInfo = snoozedMap.get(dose.doseKey);
                     const needsActionNow = dose.state === 'due' || dose.state === 'overdue';
                     const dosageLabel = formatDosageUk(
                       dose.medication.dosageAmount,
                       dose.medication.form,
-                      dose.medication.strength
+                      dose.medication.strength,
+                      dose.medication.customForm
                     );
 
                     return (
                       <div
                         key={dose.doseKey}
-                        className={`rounded-2xl bg-white overflow-hidden transition-colors ${
+                        ref={(el) => {
+                          if (el) {
+                            cardRefs.current.set(dose.doseKey, el);
+                          } else {
+                            cardRefs.current.delete(dose.doseKey);
+                          }
+                        }}
+                        className={`rounded-2xl bg-white overflow-hidden transition-colors scroll-mb-36 ${
                           needsActionNow
                             ? 'border-[2.5px] border-[#16A34A] shadow-xs'
                             : 'border border-slate-200/80'
@@ -369,32 +417,16 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                               >
                                 {dose.scheduledTime}
                               </span>
-                              <div className="relative mt-1.5">
-                                <ProfileAvatar
-                                  profile={dose.profile}
-                                  size="lg"
-                                  ring
-                                  className={`!w-[52px] !h-[52px] ${
-                                    dose.state === 'taken' || dose.state === 'skipped'
-                                      ? 'opacity-55'
-                                      : ''
-                                  }`}
-                                />
-                                <span
-                                  className={`absolute -bottom-1 -right-1 w-[22px] h-[22px] rounded-full border-2 border-white flex items-center justify-center shadow-xs ${
-                                    dose.state === 'taken'
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : dose.state === 'skipped'
-                                      ? 'bg-slate-100 text-slate-400'
-                                      : `${colorStyle.bg} ${colorStyle.text}`
-                                  }`}
-                                >
-                                  <MedicationFormIcon
-                                    form={dose.medication.form}
-                                    className="w-3 h-3"
-                                  />
-                                </span>
-                              </div>
+                              <ProfileAvatar
+                                profile={dose.profile}
+                                size="lg"
+                                ring
+                                className={`mt-1.5 !w-[52px] !h-[52px] ${
+                                  dose.state === 'taken' || dose.state === 'skipped'
+                                    ? 'opacity-55'
+                                    : ''
+                                }`}
+                              />
                             </div>
 
                             {/* Details */}

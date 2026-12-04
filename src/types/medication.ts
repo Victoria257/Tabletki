@@ -17,9 +17,9 @@ export type MedicationForm =
   | 'syrup'
   | 'drops'
   | 'powder'
-  | 'injection'
   | 'spray'
-  | 'ointment';
+  | 'ointment'
+  | 'other';
 
 export type MealTiming = 'any' | 'before' | 'during' | 'after';
 
@@ -28,6 +28,7 @@ export interface Medication {
   profileId: string;
   name: string;
   form: MedicationForm;
+  customForm?: string;
   dosageAmount: number;
   strength?: string;
   timesPerDay: number;
@@ -154,16 +155,6 @@ export const MEDICATION_FORMS: Record<MedicationForm, FormMeta> = {
     max: 10,
     forms: ['вприскування', 'вприскування', 'вприскувань'],
   },
-  injection: {
-    id: 'injection',
-    label: "Ін'єкція",
-    shortUnit: 'доза',
-    defaultAmount: 1,
-    step: 0.5,
-    min: 0.5,
-    max: 10,
-    forms: ['доза', 'дози', 'доз'],
-  },
   ointment: {
     id: 'ointment',
     label: 'Мазь / крем',
@@ -173,6 +164,16 @@ export const MEDICATION_FORMS: Record<MedicationForm, FormMeta> = {
     min: 1,
     max: 5,
     forms: ['нанесення', 'нанесення', 'нанесень'],
+  },
+  other: {
+    id: 'other',
+    label: 'Інше',
+    shortUnit: 'од.',
+    defaultAmount: 1,
+    step: 1,
+    min: 0.25,
+    max: 50,
+    forms: ['од.', 'од.', 'од.'],
   },
 };
 

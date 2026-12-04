@@ -26,9 +26,12 @@ import {
   checkNativeNotificationPermission,
   consumePendingNativeActions,
   consumePendingNativeTap,
+  getNativeSoundStatus,
   initNativeNotifications,
   isNativeAndroidApp,
   NativeBackgroundActionEvent,
+  NativeSoundStatus,
+  openNativeSoundSettings,
   requestNativeNotificationPermission,
   scheduleNativeSnoozeNotification,
   scheduleNativeTestNotification,
@@ -129,6 +132,7 @@ export function useMedicationStore() {
   const [activeAlert, setActiveAlert] = useState<ActiveAlert | null>(null);
   const [now, setNow] = useState<Date>(() => new Date());
   const [scheduledTestCountdown, setScheduledTestCountdown] = useState<number | null>(null);
+  const [deviceSoundStatus, setDeviceSoundStatus] = useState<NativeSoundStatus | null>(null);
 
   const notifiedKeysRef = useRef<Set<string>>(
     new Set(loadJSON<string[]>(STORAGE_KEYS.notified, []))
@@ -178,12 +182,45 @@ export function useMedicationStore() {
     return initAudioUnlock();
   }, []);
 
-  // Initialize native Android notification channel & permission state when running as APK
+  const refreshSoundStatus = useCallback(async () => {
+    if (!isNativeAndroidApp()) return;
+    const [perm, status] = await Promise.all([
+      checkNativeNotificationPermission(),
+      getNativeSoundStatus(notificationSettings.melody),
+    ]);
+    setPermission(perm);
+    if (status) {
+      setDeviceSoundStatus(status);
+    }
+  }, [notificationSettings.melody]);
+
+  const openDeviceSoundSettings = useCallback(
+    (target: 'sound' | 'notifications' | 'channel' = 'sound') => {
+      openNativeSoundSettings(target, notificationSettings.melody);
+    },
+    [notificationSettings.melody]
+  );
+
+  // Initialize native Android notification channel, permission & sound/vibration status on launch and resume
   useEffect(() => {
     if (!isNativeAndroidApp()) return;
-    initNativeNotifications();
-    checkNativeNotificationPermission().then((perm) => setPermission(perm));
-  }, []);
+    initNativeNotifications().then(() => {
+      refreshSoundStatus();
+    });
+
+    const handleResumeCheck = () => {
+      if (document.visibilityState === 'visible') {
+        refreshSoundStatus();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleResumeCheck);
+    window.addEventListener('focus', refreshSoundStatus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleResumeCheck);
+      window.removeEventListener('focus', refreshSoundStatus);
+    };
+  }, [refreshSoundStatus]);
 
   // Automatically sync upcoming medication alarms into Android AlarmManager (works offline & closed)
   useEffect(() => {
@@ -202,7 +239,7 @@ export function useMedicationStore() {
       afterOneHourSnooze = false
     ) => {
       const doseKey = makeDoseKey(med.id, date, scheduledTime);
-      const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength);
+      const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
       const mealPart =
         med.mealTiming !== 'any' ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}` : '';
       const title = isTest
@@ -533,7 +570,7 @@ export function useMedicationStore() {
         const medName = med?.name || fallbackMeta?.medName || 'Ліки';
         const profileName = profile?.name || fallbackMeta?.profileName || '';
         const dosageText = med
-          ? formatDosageUk(med.dosageAmount, med.form, med.strength)
+          ? formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm)
           : fallbackMeta?.dosageText || '';
         const mealPart = med
           ? med.mealTiming !== 'any'
@@ -824,6 +861,7 @@ export function useMedicationStore() {
     now,
     permission,
     notificationSettings,
+    deviceSoundStatus,
     activeAlert,
     scheduledTestCountdown,
     addProfile,
@@ -840,6 +878,8 @@ export function useMedicationStore() {
     dismissAlert,
     enablePhoneNotifications,
     updateNotificationSettings,
+    refreshSoundStatus,
+    openDeviceSoundSettings,
     triggerTestReminder,
     importBackup,
   };

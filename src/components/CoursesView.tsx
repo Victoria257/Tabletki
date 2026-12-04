@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import {
   DoseLog,
-  MEDICATION_FORMS,
   MEAL_TIMING_LABELS,
   Medication,
   PROFILE_COLOR_STYLES,
@@ -23,6 +22,7 @@ import {
   formatShortDate,
   formatTimesPerDayUk,
   getCourseProgress,
+  getFormDisplayLabel,
   getMedicationArchiveStats,
   isMedicationArchived,
 } from '../utils/schedule';
@@ -103,14 +103,14 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     const profile = profileMap.get(med.profileId);
     const colorStyle = profile ? PROFILE_COLOR_STYLES[profile.color] : PROFILE_COLOR_STYLES.teal;
     const progress = getCourseProgress(med);
-    const formMeta = MEDICATION_FORMS[med.form];
+    const formLabel = getFormDisplayLabel(med.form, med.customForm);
     const isConfirming = confirmDeleteId === med.id;
 
     return (
       <div key={med.id} className="p-4 sm:p-5 space-y-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3.5 min-w-0">
-            <div className="relative shrink-0">
+            <div className="shrink-0">
               {profile ? (
                 <ProfileAvatar profile={profile} size="lg" ring />
               ) : (
@@ -120,22 +120,15 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   <MedicationFormIcon form={med.form} className="w-5 h-5" />
                 </div>
               )}
-              {profile && (
-                <span
-                  className={`absolute -bottom-1 -right-1 w-[22px] h-[22px] rounded-full border-2 border-white flex items-center justify-center shadow-xs ${colorStyle.bg} ${colorStyle.text}`}
-                >
-                  <MedicationFormIcon form={med.form} className="w-3 h-3" />
-                </span>
-              )}
             </div>
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900 truncate">{med.name}</h3>
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
                 {profile && <span className="font-semibold text-slate-700">{profile.name}</span>}
                 <span aria-hidden="true">·</span>
-                <span>{formMeta.label}</span>
+                <span>{formLabel}</span>
                 <span aria-hidden="true">·</span>
-                <span>{formatDosageUk(med.dosageAmount, med.form, med.strength)}</span>
+                <span>{formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm)}</span>
               </div>
             </div>
           </div>
@@ -262,7 +255,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   const renderArchivedCard = (med: Medication) => {
     const profile = profileMap.get(med.profileId);
     const colorStyle = profile ? PROFILE_COLOR_STYLES[profile.color] : PROFILE_COLOR_STYLES.teal;
-    const formMeta = MEDICATION_FORMS[med.form];
+    const formLabel = getFormDisplayLabel(med.form, med.customForm);
     const stats = getMedicationArchiveStats(med, logs);
     const isConfirming = confirmDeleteId === med.id;
 
@@ -270,7 +263,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       <div key={med.id} className="p-4 sm:p-5 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3.5 min-w-0">
-            <div className="relative shrink-0 opacity-85">
+            <div className="shrink-0 opacity-85">
               {profile ? (
                 <ProfileAvatar profile={profile} size="lg" ring />
               ) : (
@@ -280,22 +273,15 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   <MedicationFormIcon form={med.form} className="w-5 h-5" />
                 </div>
               )}
-              {profile && (
-                <span
-                  className={`absolute -bottom-1 -right-1 w-[22px] h-[22px] rounded-full border-2 border-white flex items-center justify-center shadow-xs ${colorStyle.bg} ${colorStyle.text}`}
-                >
-                  <MedicationFormIcon form={med.form} className="w-3 h-3" />
-                </span>
-              )}
             </div>
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-800 truncate">{med.name}</h3>
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
                 {profile && <span className="font-semibold text-slate-700">{profile.name}</span>}
                 <span aria-hidden="true">·</span>
-                <span>{formMeta.label}</span>
+                <span>{formLabel}</span>
                 <span aria-hidden="true">·</span>
-                <span>{formatDosageUk(med.dosageAmount, med.form, med.strength)}</span>
+                <span>{formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm)}</span>
               </div>
             </div>
           </div>
