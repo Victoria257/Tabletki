@@ -2,11 +2,9 @@ import { useMemo, useState } from 'react';
 import {
   Bell,
   CalendarDays,
-  CalendarPlus,
   Pill,
   Plus,
   Users,
-  X,
 } from 'lucide-react';
 import { CoursesView } from './components/CoursesView';
 import { FamilyView } from './components/FamilyView';
@@ -21,9 +19,7 @@ import { useMedicationStore } from './hooks/useMedicationStore';
 import { Medication, PROFILE_COLOR_STYLES, Profile } from './types/medication';
 import {
   buildDailyDoses,
-  downloadICSFile,
   getTodayKey,
-  isMedicationArchived,
 } from './utils/schedule';
 
 type TabId = 'today' | 'courses' | 'family' | 'notifications';
@@ -51,7 +47,6 @@ export default function App() {
 
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
-  const [recentlyAddedMed, setRecentlyAddedMed] = useState<Medication | null>(null);
 
   const openAddMedication = (defaultProfileId?: string) => {
     setEditingMedication(null);
@@ -82,8 +77,7 @@ export default function App() {
     if (editingId) {
       store.updateMedication(editingId, data);
     } else {
-      const created = store.addMedication(data);
-      setRecentlyAddedMed(created);
+      store.addMedication(data);
     }
   };
 
@@ -182,8 +176,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mobile Non-Sticky Top Bar (scrolls naturally so only bottom tab bar is fixed < 10% viewport) */}
-      <header className="lg:hidden px-4 pt-3 pb-2 flex items-center justify-between gap-3">
+      {/* Mobile Non-Sticky Top Bar with top safe-area inset so status bar never overlaps buttons */}
+      <header className="lg:hidden px-4 pt-safe pb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <img src="/icon.svg" alt="" className="w-7 h-7 rounded-lg shrink-0" />
           <span className="text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap">
@@ -211,44 +205,6 @@ export default function App() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Primary Column */}
           <div className="lg:col-span-8">
-            {recentlyAddedMed && (
-              <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-[#E6F4F2] border border-[#0D7A72]/20 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900 truncate">
-                    «{recentlyAddedMed.name}» додано до розкладу
-                  </p>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    Додайте у календар телефону, щоб будильник спрацював офлайн навіть при закритому браузері.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      downloadICSFile(
-                        [recentlyAddedMed],
-                        store.profiles,
-                        `${recentlyAddedMed.name.toLowerCase().replace(/\s+/g, '-')}.ics`
-                      );
-                      setRecentlyAddedMed(null);
-                    }}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition inline-flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <CalendarPlus className="w-3.5 h-3.5" />
-                    <span>У календар (.ics)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRecentlyAddedMed(null)}
-                    aria-label="Закрити підказку"
-                    className="min-w-[40px] min-h-[40px] rounded-xl text-slate-500 hover:bg-white/60 flex items-center justify-center transition"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
-
             {activeTab === 'today' && (
               <TodayScheduleView
                 profiles={store.profiles}
@@ -371,11 +327,11 @@ export default function App() {
               </div>
             </div>
 
-            {/* Quick Phone Notification & Calendar Panel */}
+            {/* Quick Phone Notification Panel */}
             <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-3.5">
               <h2 className="text-sm font-bold text-slate-900">Нагадування на телефон</h2>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Перевірте, як працює сповіщення зі звуком, або додайте розклад у календар смартфона.
+                Перевірте, як працюють сповіщення зі звуком та вібрацією безпосередньо у додатку.
               </p>
 
               <div className="space-y-2">
@@ -395,20 +351,6 @@ export default function App() {
                   className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition"
                 >
                   Тестове нагадування
-                </button>
-
-                <button
-                  type="button"
-                  disabled={
-                    store.medications.filter((m) => m.active && !isMedicationArchived(m)).length ===
-                    0
-                  }
-                  onClick={() =>
-                    downloadICSFile(store.medications, store.profiles, 'tabletky-rozklad.ics')
-                  }
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold hover:bg-slate-200 disabled:opacity-50 transition"
-                >
-                  Експорт у календар (.ics)
                 </button>
               </div>
 
@@ -487,13 +429,24 @@ export default function App() {
             );
           }
         }}
-        onSnooze={() => {
+        onSnooze10={() => {
           if (!store.activeAlert) return;
           store.snoozeDose(
             store.activeAlert.medication.id,
             store.activeAlert.date,
             store.activeAlert.scheduledTime,
-            10
+            10,
+            Boolean(store.activeAlert.afterOneHourSnooze)
+          );
+        }}
+        onSnooze60={() => {
+          if (!store.activeAlert) return;
+          store.snoozeDose(
+            store.activeAlert.medication.id,
+            store.activeAlert.date,
+            store.activeAlert.scheduledTime,
+            60,
+            true
           );
         }}
         onSkip={() => {

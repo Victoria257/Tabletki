@@ -21,7 +21,6 @@ import {
 } from '../types/medication';
 import {
   buildDailyDoses,
-  formatCountdownToTime,
   formatDayNumber,
   formatDosageUk,
   formatUkrainianFullDate,
@@ -48,7 +47,13 @@ interface TodayScheduleViewProps {
   onSelectProfile: (profileId: string | 'all') => void;
   onLogDose: (medId: string, date: string, time: string, status: DoseLogStatus) => void;
   onClearDoseLog: (medId: string, date: string, time: string) => void;
-  onSnoozeDose: (medId: string, date: string, time: string, minutes?: number) => void;
+  onSnoozeDose: (
+    medId: string,
+    date: string,
+    time: string,
+    minutes?: number,
+    afterOneHourSnooze?: boolean
+  ) => void;
   onOpenAddMedication: (defaultProfileId?: string) => void;
   onOpenAddProfile: () => void;
   onEditMedication: (med: Medication) => void;
@@ -102,18 +107,6 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   const progressRatio = totalCount > 0 ? takenCount / totalCount : 0;
   const ringCircumference = 2 * Math.PI * 24;
   const ringOffset = ringCircumference * (1 - progressRatio);
-
-  const nextDose = useMemo(() => {
-    if (selectedDate !== todayKey) {
-      return dailyDoses.find((d) => d.state === 'upcoming' || d.state === 'due') || null;
-    }
-    return (
-      dailyDoses.find((d) => d.state === 'due') ||
-      dailyDoses.find((d) => d.state === 'upcoming') ||
-      dailyDoses.find((d) => d.state === 'overdue') ||
-      null
-    );
-  }, [dailyDoses, selectedDate, todayKey]);
 
   const snoozedMap = useMemo(() => new Map(snoozed.map((s) => [s.doseKey, s])), [snoozed]);
 
@@ -252,115 +245,49 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
         </div>
       </div>
 
-      {/* Daily Progress & Next Reminder Overview */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {/* Progress Ring Card */}
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-4 flex items-center gap-4">
-          <div className="relative w-14 h-14 shrink-0">
-            <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
-              <circle
-                cx="28"
-                cy="28"
-                r="24"
-                fill="none"
-                stroke="#E2E8F0"
-                strokeWidth="5"
-              />
-              <circle
-                cx="28"
-                cy="28"
-                r="24"
-                fill="none"
-                stroke="#0D7A72"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-                className="transition-all duration-300"
-              />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-xs font-bold text-slate-900 tabular-nums">
-                {totalCount > 0 ? `${Math.round(progressRatio * 100)}%` : '0%'}
-              </span>
-            </div>
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-slate-500">Виконання за день</p>
-            <p className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
-              {takenCount} з {totalCount}
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
-              {totalCount === 0
-                ? 'Немає запланованих прийомів'
-                : takenCount === totalCount
-                ? 'Усі ліки на цей день прийнято'
-                : `Залишилось ${totalCount - takenCount}`}
-            </p>
+      {/* Daily Progress Overview */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 p-4 flex items-center gap-4">
+        <div className="relative w-14 h-14 shrink-0">
+          <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
+            <circle
+              cx="28"
+              cy="28"
+              r="24"
+              fill="none"
+              stroke="#E2E8F0"
+              strokeWidth="5"
+            />
+            <circle
+              cx="28"
+              cy="28"
+              r="24"
+              fill="none"
+              stroke="#16A34A"
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={ringOffset}
+              className="transition-all duration-300"
+            />
+          </svg>
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className="text-xs font-bold text-slate-900 tabular-nums">
+              {totalCount > 0 ? `${Math.round(progressRatio * 100)}%` : '0%'}
+            </span>
           </div>
         </div>
-
-        {/* Next Reminder Card */}
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-4 flex items-center justify-between gap-3">
-          {nextDose ? (
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <Clock className="w-3.5 h-3.5 text-[#0D7A72] shrink-0" />
-                <span>
-                  {nextDose.state === 'overdue'
-                    ? 'Потребує відмітки'
-                    : nextDose.state === 'due'
-                    ? 'Час прийому'
-                    : 'Наступний прийом'}
-                </span>
-                {selectedDate === todayKey && nextDose.state !== 'overdue' && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-medium text-[#0D7A72]">
-                      {formatCountdownToTime(nextDose.scheduledTime, now)}
-                    </span>
-                  </>
-                )}
-              </div>
-              <p className="text-base font-bold text-slate-900 mt-1 truncate">
-                {nextDose.medication.name}
-              </p>
-              <p className="text-xs text-slate-500 mt-0.5 truncate">
-                <span className="font-mono font-semibold text-slate-800 tabular-nums">
-                  {nextDose.scheduledTime}
-                </span>
-                <span className="mx-1.5" aria-hidden="true">·</span>
-                <span>{formatDosageUk(nextDose.medication.dosageAmount, nextDose.medication.form)}</span>
-                <span className="mx-1.5" aria-hidden="true">·</span>
-                <span>{nextDose.profile.name}</span>
-              </p>
-            </div>
-          ) : (
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-slate-500">Наступний прийом</p>
-              <p className="text-base font-bold text-slate-900 mt-1">
-                {totalCount > 0 ? 'На сьогодні все виконано' : 'Розклад вільний'}
-              </p>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {totalCount > 0
-                  ? 'Чудова регулярність прийому.'
-                  : 'Додайте препарат, щоб отримувати нагадування.'}
-              </p>
-            </div>
-          )}
-
-          {nextDose && (
-            <button
-              type="button"
-              onClick={() =>
-                onLogDose(nextDose.medication.id, nextDose.date, nextDose.scheduledTime, 'taken')
-              }
-              aria-label={`Позначити ${nextDose.medication.name} як прийнято`}
-              className="min-w-[48px] min-h-[48px] rounded-xl bg-[#0D7A72] text-white flex items-center justify-center hover:bg-[#0A645D] active:scale-[0.96] transition shrink-0"
-            >
-              <Check className="w-5 h-5" />
-            </button>
-          )}
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-slate-500">Виконання за день</p>
+          <p className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
+            {takenCount} з {totalCount}
+          </p>
+          <p className="text-xs text-slate-500 mt-0.5 truncate">
+            {totalCount === 0
+              ? 'Немає запланованих прийомів'
+              : takenCount === totalCount
+              ? 'Усі ліки на цей день прийнято'
+              : `Залишилось ${totalCount - takenCount}`}
+          </p>
         </div>
       </div>
 
@@ -403,11 +330,12 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                   </span>
                 </div>
 
-                <div className="rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100 overflow-hidden">
+                <div className="space-y-2.5">
                   {doses.map((dose) => {
                     const isExpanded = expandedDoseKey === dose.doseKey;
                     const colorStyle = PROFILE_COLOR_STYLES[dose.profile.color];
                     const snoozedInfo = snoozedMap.get(dose.doseKey);
+                    const needsActionNow = dose.state === 'due' || dose.state === 'overdue';
                     const dosageLabel = formatDosageUk(
                       dose.medication.dosageAmount,
                       dose.medication.form,
@@ -415,7 +343,14 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                     );
 
                     return (
-                      <div key={dose.doseKey} className="transition-colors">
+                      <div
+                        key={dose.doseKey}
+                        className={`rounded-2xl bg-white overflow-hidden transition-colors ${
+                          needsActionNow
+                            ? 'border-[2.5px] border-[#16A34A] shadow-xs'
+                            : 'border border-slate-200/80'
+                        }`}
+                      >
                         <div className="flex items-center gap-3 p-4">
                           {/* Tap row body to expand actions */}
                           <button
@@ -423,7 +358,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                             onClick={() =>
                               setExpandedDoseKey(isExpanded ? null : dose.doseKey)
                             }
-                            className="flex items-center gap-3.5 flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D7A72] rounded-xl"
+                            className="flex items-center gap-3.5 flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A] rounded-xl"
                           >
                             {/* Time & Form Icon */}
                             <div className="flex flex-col items-center justify-center shrink-0 w-12">
@@ -434,7 +369,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                     : dose.state === 'overdue'
                                     ? 'text-amber-700'
                                     : dose.state === 'due'
-                                    ? 'text-[#0D7A72]'
+                                    ? 'text-[#16A34A]'
                                     : 'text-slate-800'
                                 }`}
                               >
@@ -482,7 +417,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                               </div>
 
                               {/* Explicit semantic state with icon + text (never color alone) */}
-                              <div className="mt-1 flex items-center gap-1.5 text-xs">
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
                                 {dose.state === 'taken' && (
                                   <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                                     <Check className="w-3.5 h-3.5" />
@@ -502,7 +437,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                   </span>
                                 )}
                                 {dose.state === 'due' && (
-                                  <span className="inline-flex items-center gap-1 text-[#0D7A72] font-semibold">
+                                  <span className="inline-flex items-center gap-1 text-[#16A34A] font-semibold">
                                     <BellRing className="w-3.5 h-3.5" />
                                     Час прийому зараз
                                   </span>
@@ -510,7 +445,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                 {snoozedInfo && dose.state !== 'taken' && dose.state !== 'skipped' && (
                                   <span className="inline-flex items-center gap-1 text-slate-500">
                                     <Clock className="w-3.5 h-3.5" />
-                                    Відкладено до{' '}
+                                    Нагадування о{' '}
                                     {`${String(new Date(snoozedInfo.snoozeUntil).getHours()).padStart(
                                       2,
                                       '0'
@@ -523,7 +458,9 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                             </div>
                           </button>
 
-                          {/* One-tap Complete / Undo Check Button (44x44px hitbox) */}
+                          {/* One-tap Complete / Undo Check Button (44x44px hitbox):
+                              Unaccepted = white background + green border + green checkmark;
+                              Taken = solid green + white checkmark */}
                           <button
                             type="button"
                             onClick={() => {
@@ -549,19 +486,17 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                             }
                             className={`min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition active:scale-[0.95] shrink-0 ${
                               dose.state === 'taken'
-                                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                : dose.state === 'due'
-                                ? 'bg-[#0D7A72] text-white hover:bg-[#0A645D]'
-                                : 'bg-slate-100 text-slate-500 hover:bg-[#E6F4F2] hover:text-[#0D7A72]'
+                                ? 'bg-[#16A34A] border-2 border-[#16A34A] text-white hover:bg-[#15803D]'
+                                : 'bg-white border-2 border-[#16A34A] text-[#16A34A] hover:bg-emerald-50'
                             }`}
                           >
-                            <Check className="w-5 h-5" />
+                            <Check className="w-5 h-5" strokeWidth={2.5} />
                           </button>
                         </div>
 
                         {/* Expandable Quick Action Strip */}
                         {isExpanded && (
-                          <div className="px-4 pb-4 pt-1 flex flex-wrap items-center gap-2 bg-slate-50/70 border-t border-slate-100">
+                          <div className="px-4 pb-4 pt-2.5 flex flex-wrap items-center gap-2 bg-slate-50/70 border-t border-slate-100">
                             {dose.state !== 'taken' && (
                               <button
                                 type="button"
@@ -574,7 +509,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                   );
                                   setExpandedDoseKey(null);
                                 }}
-                                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition flex items-center gap-1.5"
+                                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#16A34A] text-white text-xs font-semibold hover:bg-[#15803D] transition flex items-center gap-1.5"
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 Прийнято
@@ -590,7 +525,8 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                       dose.medication.id,
                                       dose.date,
                                       dose.scheduledTime,
-                                      10
+                                      10,
+                                      Boolean(snoozedInfo?.afterOneHourSnooze)
                                     );
                                     setExpandedDoseKey(null);
                                   }}
@@ -599,22 +535,43 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                   <Clock className="w-3.5 h-3.5" />
                                   Через 10 хв
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onLogDose(
-                                      dose.medication.id,
-                                      dose.date,
-                                      dose.scheduledTime,
-                                      'skipped'
-                                    );
-                                    setExpandedDoseKey(null);
-                                  }}
-                                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:border-slate-300 transition flex items-center gap-1.5"
-                                >
-                                  <SkipForward className="w-3.5 h-3.5" />
-                                  Пропустити
-                                </button>
+
+                                {snoozedInfo?.afterOneHourSnooze ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onLogDose(
+                                        dose.medication.id,
+                                        dose.date,
+                                        dose.scheduledTime,
+                                        'skipped'
+                                      );
+                                      setExpandedDoseKey(null);
+                                    }}
+                                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:border-slate-300 transition flex items-center gap-1.5"
+                                  >
+                                    <SkipForward className="w-3.5 h-3.5" />
+                                    Пропустити
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onSnoozeDose(
+                                        dose.medication.id,
+                                        dose.date,
+                                        dose.scheduledTime,
+                                        60,
+                                        true
+                                      );
+                                      setExpandedDoseKey(null);
+                                    }}
+                                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:border-slate-300 transition flex items-center gap-1.5"
+                                  >
+                                    <Clock className="w-3.5 h-3.5" />
+                                    Через 1 год
+                                  </button>
+                                )}
                               </>
                             )}
 

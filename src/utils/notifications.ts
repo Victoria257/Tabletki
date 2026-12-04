@@ -281,6 +281,7 @@ export interface PhoneNotificationPayload {
     date: string;
     scheduledTime: string;
     isTest?: boolean;
+    afterOneHourSnooze?: boolean;
   };
 }
 
@@ -320,7 +321,7 @@ export async function dispatchPhoneNotification(
       ? undefined
       : [
           { action: 'taken', title: 'Прийнято' },
-          { action: 'snooze', title: 'Через 10 хв' },
+          { action: 'snooze_10', title: 'Через 10 хв' },
         ],
   };
 

@@ -58,6 +58,7 @@ export interface SnoozedDose {
   date: string;
   scheduledTime: string;
   snoozeUntil: number; // epoch ms
+  afterOneHourSnooze?: boolean;
 }
 
 export interface NotificationSettings {
@@ -74,6 +75,7 @@ export interface ActiveAlert {
   date: string;
   scheduledTime: string;
   isTest?: boolean;
+  afterOneHourSnooze?: boolean;
 }
 
 export interface FormMeta {

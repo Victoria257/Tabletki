@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   Archive,
-  CalendarPlus,
   CheckCircle2,
   Pause,
   Pencil,
@@ -19,7 +18,6 @@ import {
   Profile,
 } from '../types/medication';
 import {
-  downloadICSFile,
   formatDaysUk,
   formatDosageUk,
   formatShortDate,
@@ -192,21 +190,6 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>Завершено</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              downloadICSFile(
-                [med],
-                profiles,
-                `${med.name.toLowerCase().replace(/\s+/g, '-')}.ics`
-              )
-            }
-            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200/80 transition inline-flex items-center gap-1.5"
-          >
-            <CalendarPlus className="w-3.5 h-3.5" />
-            <span>У календар</span>
           </button>
 
           <button

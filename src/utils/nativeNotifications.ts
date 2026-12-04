@@ -1,8 +1,8 @@
 import { Capacitor } from '@capacitor/core';
 import {
-  LocalNotifications,
-  LocalNotificationSchema,
   ActionPerformed,
+  LocalNotificationSchema,
+  LocalNotifications,
 } from '@capacitor/local-notifications';
 import {
   DoseLog,
@@ -10,7 +10,9 @@ import {
   Medication,
   NotificationSettings,
   Profile,
+  SnoozedDose,
 } from '../types/medication';
+import { NotificationPermissionState } from './notifications';
 import {
   addDays,
   formatDosageUk,
@@ -18,12 +20,18 @@ import {
   isMedicationActiveOnDate,
   makeDoseKey,
 } from './schedule';
-import { NotificationPermissionState } from './notifications';
 
-const CHANNEL_ID = 'tabletky-reminders';
-const ACTION_TYPE_ID = 'MEDICATION_DOSE';
-const MAX_SCHEDULED_NOTIFICATIONS = 60;
-const SCHEDULE_HORIZON_DAYS = 14;
+// New channel ID forces Android 8+ to apply the bundled WAV sound & IMPORTANCE_HIGH
+const CHANNEL_ID = 'tabletky-alarms-v2';
+const LEGACY_CHANNEL_ID = 'tabletky-reminders';
+const SOUND_FILE = 'reminder_chime.wav';
+
+const ACTION_TYPE_INITIAL = 'MEDICATION_DOSE_INITIAL';
+const ACTION_TYPE_AFTER_HOUR = 'MEDICATION_DOSE_AFTER_HOUR';
+
+const AUTO_FOLLOWUP_OFFSETS_MIN = [0, 10, 20, 30]; // Auto-reminds every 10 min if swiped/ignored
+const MAX_SCHEDULED_NOTIFICATIONS = 56;
+const SCHEDULE_HORIZON_DAYS = 7;
 
 export function isNativeAndroidApp(): boolean {
   try {
@@ -33,48 +41,69 @@ export function isNativeAndroidApp(): boolean {
   }
 }
 
-function hashToNotificationId(key: string): number {
+function hashToBaseId(key: string): number {
   let hash = 2166136261;
   for (let i = 0; i < key.length; i++) {
     hash ^= key.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  // Keep within safe positive 32-bit signed int range (1000..2000000000)
-  return (Math.abs(hash) % 1999999000) + 1000;
+  // Base ID aligned to multiples of 10 within 10000..1800000000
+  return ((Math.abs(hash) % 179999000) + 1000) * 10;
+}
+
+function getBaseAlarmIds(doseKey: string): number[] {
+  const base = hashToBaseId(`base:${doseKey}`);
+  return AUTO_FOLLOWUP_OFFSETS_MIN.map((_, idx) => base + idx);
+}
+
+function getSnoozeAlarmIds(doseKey: string): number[] {
+  const base = 1850000000 + (hashToBaseId(`snooze:${doseKey}`) % 200000000);
+  return [0, 1, 2, 3].map((idx) => base + idx);
 }
 
 export async function initNativeNotifications(): Promise<void> {
   if (!isNativeAndroidApp()) return;
 
+  // Clean up legacy silent channel if present
+  try {
+    await LocalNotifications.deleteChannel({ id: LEGACY_CHANNEL_ID });
+  } catch {
+    // Ignore if legacy channel doesn't exist
+  }
+
   try {
     await LocalNotifications.createChannel({
       id: CHANNEL_ID,
       name: 'Нагадування про прийом ліків',
-      description: 'Точні офлайн-сповіщення зі звуком та вібрацією про прийом ліків',
-      importance: 5, // IMPORTANCE_HIGH -> heads-up popup + sound
-      visibility: 1, // VISIBILITY_PUBLIC -> visible on lock screen
+      description: 'Офлайн-сповіщення зі звуком та вібрацією про прийом ліків',
+      importance: 4, // NotificationManager.IMPORTANCE_HIGH (heads-up + sound)
+      visibility: 1, // VISIBILITY_PUBLIC (lock screen)
+      sound: SOUND_FILE,
       vibration: true,
       lights: true,
       lightColor: '#16A34A',
     });
   } catch {
-    // Channel may already exist or platform doesn't use channels
+    // Channel creation optional on non-Android platforms
   }
 
   try {
     await LocalNotifications.registerActionTypes({
       types: [
         {
-          id: ACTION_TYPE_ID,
+          id: ACTION_TYPE_INITIAL,
           actions: [
-            {
-              id: 'taken',
-              title: 'Прийнято',
-            },
-            {
-              id: 'snooze',
-              title: 'Через 10 хв',
-            },
+            { id: 'taken', title: 'Прийнято' },
+            { id: 'snooze_10', title: 'Через 10 хв' },
+            { id: 'snooze_60', title: 'Через 1 год' },
+          ],
+        },
+        {
+          id: ACTION_TYPE_AFTER_HOUR,
+          actions: [
+            { id: 'taken', title: 'Прийнято' },
+            { id: 'snooze_10', title: 'Через 10 хв' },
+            { id: 'skip', title: 'Пропустити' },
           ],
         },
       ],
@@ -109,23 +138,43 @@ export async function requestNativeNotificationPermission(): Promise<Notificatio
   }
 }
 
+export async function cancelNativeDoseNotifications(doseKey: string): Promise<void> {
+  if (!isNativeAndroidApp()) return;
+  const ids = [...getBaseAlarmIds(doseKey), ...getSnoozeAlarmIds(doseKey)];
+  try {
+    await LocalNotifications.cancel({
+      notifications: ids.map((id) => ({ id })),
+    });
+  } catch {}
+  try {
+    await LocalNotifications.removeDeliveredNotifications({
+      notifications: ids.map((id) => ({
+        id,
+        title: '',
+        body: '',
+      })),
+    });
+  } catch {}
+}
+
 /**
- * Synchronizes all upcoming doses for the next 14 days directly into Android's
- * native AlarmManager (allowWhileIdle: true), so alarms fire offline with sound
- * even when the app is completely closed or swiped away.
+ * Synchronizes upcoming doses into Android's AlarmManager (allowWhileIdle: true)
+ * WITH automatic +10/+20/+30 min unattended follow-ups so swiping away or ignoring
+ * a tray notification automatically reminds again after 10 minutes — even while closed!
  */
 export async function syncNativeMedicationAlarms(
   medications: Medication[],
   profiles: Profile[],
   logs: Record<string, DoseLog>,
+  snoozed: SnoozedDose[],
   settings: NotificationSettings
 ): Promise<void> {
   if (!isNativeAndroidApp()) return;
 
   try {
-    // 1. Cancel previously pending scheduled medication notifications (preserve snooze/test > 2000000000)
     const pending = await LocalNotifications.getPending();
-    const toCancel = pending.notifications.filter((n) => n.id < 2000000000);
+    // Cancel base scheduled alarms (< 1850000000); preserve active explicit snoozes & test alarms
+    const toCancel = pending.notifications.filter((n) => n.id < 1850000000);
     if (toCancel.length > 0) {
       await LocalNotifications.cancel({
         notifications: toCancel.map((n) => ({ id: n.id })),
@@ -140,6 +189,9 @@ export async function syncNativeMedicationAlarms(
     await initNativeNotifications();
 
     const profileMap = new Map(profiles.map((p) => [p.id, p]));
+    const activeSnoozedKeys = new Set(
+      snoozed.filter((s) => s.snoozeUntil > Date.now()).map((s) => s.doseKey)
+    );
     const todayKey = getTodayKey();
     const nowMs = Date.now();
 
@@ -170,36 +222,50 @@ export async function syncNativeMedicationAlarms(
 
           const doseKey = makeDoseKey(med.id, dateKey, time);
           if (logs[doseKey]) continue;
+          if (activeSnoozedKeys.has(doseKey)) continue;
 
-          const triggerDate = new Date(year, month - 1, day, hh, mm, 0, 0);
-          if (triggerDate.getTime() <= nowMs + 1000) continue;
+          const baseTriggerMs = new Date(year, month - 1, day, hh, mm, 0, 0).getTime();
+          const ids = getBaseAlarmIds(doseKey);
 
-          candidates.push({
-            atMs: triggerDate.getTime(),
-            notification: {
-              id: hashToNotificationId(doseKey),
-              title: `Час прийому: ${med.name}`,
-              body: `${profile.name} · ${dosageText}${mealPart}`,
-              channelId: CHANNEL_ID,
-              actionTypeId: ACTION_TYPE_ID,
-              schedule: {
-                at: triggerDate,
-                allowWhileIdle: true,
+          AUTO_FOLLOWUP_OFFSETS_MIN.forEach((offsetMin, idx) => {
+            const triggerMs = baseTriggerMs + offsetMin * 60 * 1000;
+            if (triggerMs <= nowMs + 1000) return;
+
+            candidates.push({
+              atMs: triggerMs,
+              notification: {
+                id: ids[idx],
+                title:
+                  offsetMin === 0
+                    ? `Час прийому: ${med.name}`
+                    : `Повторне нагадування: ${med.name}`,
+                body: `${profile.name} · ${dosageText}${mealPart}`,
+                channelId: CHANNEL_ID,
+                sound: settings.soundEnabled ? SOUND_FILE : undefined,
+                actionTypeId: ACTION_TYPE_INITIAL,
+                schedule: {
+                  at: new Date(triggerMs),
+                  allowWhileIdle: true,
+                },
+                extra: {
+                  doseKey,
+                  medicationId: med.id,
+                  medName: med.name,
+                  profileName: profile.name,
+                  dosageText,
+                  mealPart,
+                  date: dateKey,
+                  scheduledTime: time,
+                  afterOneHourSnooze: false,
+                  isTest: false,
+                },
               },
-              extra: {
-                doseKey,
-                medicationId: med.id,
-                date: dateKey,
-                scheduledTime: time,
-                isTest: false,
-              },
-            },
+            });
           });
         }
       }
     }
 
-    // Sort chronologically and cap to safe Android AlarmManager batch size
     candidates.sort((a, b) => a.atMs - b.atMs);
     const batch = candidates.slice(0, MAX_SCHEDULED_NOTIFICATIONS).map((c) => c.notification);
 
@@ -211,50 +277,68 @@ export async function syncNativeMedicationAlarms(
   }
 }
 
-export async function scheduleNativeSnoozeNotification(
-  med: Medication,
-  profile: Profile,
-  date: string,
-  scheduledTime: string,
-  minutes = 10
-): Promise<void> {
+export async function scheduleNativeSnoozeNotification(params: {
+  doseKey: string;
+  medicationId: string;
+  medName: string;
+  profileName: string;
+  dosageText: string;
+  mealPart?: string;
+  date: string;
+  scheduledTime: string;
+  minutes: number;
+  afterOneHourSnooze: boolean;
+  soundEnabled: boolean;
+}): Promise<void> {
   if (!isNativeAndroidApp()) return;
   try {
     await initNativeNotifications();
-    const doseKey = makeDoseKey(med.id, date, scheduledTime);
-    const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength);
-    const triggerDate = new Date(Date.now() + minutes * 60 * 1000);
-    const id = 2000001000 + (hashToNotificationId(doseKey) % 100000);
+    await cancelNativeDoseNotifications(params.doseKey);
 
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          id,
-          title: `Нагадування: ${med.name}`,
-          body: `${profile.name} · ${dosageText}`,
-          channelId: CHANNEL_ID,
-          actionTypeId: ACTION_TYPE_ID,
-          schedule: {
-            at: triggerDate,
-            allowWhileIdle: true,
-          },
-          extra: {
-            doseKey,
-            medicationId: med.id,
-            date,
-            scheduledTime,
-            isTest: false,
-          },
+    const baseSnoozeMs = Date.now() + params.minutes * 60 * 1000;
+    const ids = getSnoozeAlarmIds(params.doseKey);
+    const actionTypeId = params.afterOneHourSnooze
+      ? ACTION_TYPE_AFTER_HOUR
+      : ACTION_TYPE_INITIAL;
+
+    // Schedule the snoozed alarm + automatic +10/+20 min follow-ups if swiped/ignored again
+    const notifications: LocalNotificationSchema[] = [0, 10, 20].map((extraOffset, idx) => {
+      const triggerMs = baseSnoozeMs + extraOffset * 60 * 1000;
+      return {
+        id: ids[idx],
+        title: `Нагадування: ${params.medName}`,
+        body: `${params.profileName} · ${params.dosageText}${params.mealPart || ''}`,
+        channelId: CHANNEL_ID,
+        sound: params.soundEnabled ? SOUND_FILE : undefined,
+        actionTypeId,
+        schedule: {
+          at: new Date(triggerMs),
+          allowWhileIdle: true,
         },
-      ],
+        extra: {
+          doseKey: params.doseKey,
+          medicationId: params.medicationId,
+          medName: params.medName,
+          profileName: params.profileName,
+          dosageText: params.dosageText,
+          mealPart: params.mealPart || '',
+          date: params.date,
+          scheduledTime: params.scheduledTime,
+          afterOneHourSnooze: params.afterOneHourSnooze,
+          isTest: false,
+        },
+      };
     });
+
+    await LocalNotifications.schedule({ notifications });
   } catch {}
 }
 
 export async function scheduleNativeTestNotification(
   med: Medication,
   profile: Profile,
-  delaySeconds = 0
+  delaySeconds = 0,
+  soundEnabled = true
 ): Promise<boolean> {
   if (!isNativeAndroidApp()) return false;
   try {
@@ -271,6 +355,7 @@ export async function scheduleNativeTestNotification(
           title: `Тестове нагадування: ${med.name}`,
           body: `${profile.name} · ${dosageText}`,
           channelId: CHANNEL_ID,
+          sound: soundEnabled ? SOUND_FILE : undefined,
           schedule: {
             at: triggerDate,
             allowWhileIdle: true,

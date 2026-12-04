@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Bell,
   BellRing,
-  CalendarPlus,
   CheckCircle2,
   Download,
   FileJson,
@@ -22,7 +21,6 @@ import {
 } from '../utils/backup';
 import { isNativeAndroidApp } from '../utils/nativeNotifications';
 import { NotificationPermissionState } from '../utils/notifications';
-import { downloadICSFile, isMedicationArchived } from '../utils/schedule';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface NotificationsViewProps {
@@ -52,7 +50,6 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   onTestDelayed,
   onImportBackup,
 }) => {
-  const activeCount = medications.filter((m) => m.active && !isMedicationArchived(m)).length;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [pendingImport, setPendingImport] = useState<ParsedBackupResult | null>(null);
@@ -111,7 +108,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           Сповіщення та дані
         </h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Налаштуйте нагадування на телефон, перенесення даних у JSON та календарні будильники.
+          Налаштуйте нагадування на телефон та перенесення даних у JSON.
         </p>
       </div>
 
@@ -133,17 +130,17 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                 ) : permission === 'denied' ? (
                   <span className="inline-flex items-center gap-1 text-amber-700">
                     <AlertCircle className="w-4 h-4" />
-                    Заблоковано в налаштуваннях браузера
+                    Заблоковано в налаштуваннях пристрою
                   </span>
                 ) : permission === 'unsupported' ? (
                   <span className="inline-flex items-center gap-1 text-slate-600">
                     <AlertCircle className="w-4 h-4" />
-                    Використовуються внутрішні сповіщення та експорт у календар
+                    Використовуються внутрішні сповіщення додатку
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[#0D7A72]">
                     <Bell className="w-4 h-4" />
-                    Потрібен дозвіл для push-сповіщень
+                    Потрібен дозвіл для сповіщень
                   </span>
                 )}
               </div>
@@ -163,7 +160,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
 
         {permission === 'denied' && (
           <p className="text-xs text-slate-600 leading-relaxed">
-            Щоб увімкнути системні сповіщення, відкрийте налаштування сайту в адресному рядку браузера та змініть «Сповіщення» на «Дозволити». Внутрішній сигнал та календарні нагадування працюють уже зараз.
+            Щоб увімкнути системні сповіщення, дозвольте їх для додатку «Таблетки» у налаштуваннях телефону або браузера.
           </p>
         )}
 
@@ -191,8 +188,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
 
         <p className="text-xs text-slate-500 leading-relaxed">
           {isNativeAndroidApp()
-            ? 'Увімкнено нативні офлайн-сповіщення Android: будильники приходять зі звуком та вібрацією навіть коли додаток повністю закритий і без інтернету.'
-            : 'У браузері звук та сповіщення працюють, коли додаток відкритий або згорнутий у фоні. Для офлайн-сповіщень при закритому додатку встановіть Android-версію (.apk) або додайте розклад у календар телефону нижче.'}
+            ? 'Увімкнено нативні офлайн-сповіщення Android: будильники приходять зі звуком та вібрацією навіть коли додаток згорнутий або закритий.'
+            : 'У браузері звук та сповіщення працюють, коли додаток відкритий або згорнутий у фоні. Для офлайн-сповіщень при закритому додатку використовуйте Android-версію (.apk).'}
         </p>
       </div>
 
@@ -375,33 +372,6 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             <span>{backupMessage.text}</span>
           </div>
         )}
-      </div>
-
-      {/* Native Phone Calendar Export (.ics) */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-3.5">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0">
-            <CalendarPlus className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Гарантовані будильники в календарі телефону
-            </h2>
-            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Експортуйте всі активні курси ({activeCount}) у рідний Календар iPhone або Google Календар. Так телефон сповістить вас точно вчасно навіть тоді, коли браузер повністю закритий.
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          disabled={activeCount === 0}
-          onClick={() => downloadICSFile(medications, profiles, 'tabletky-rozklad.ics')}
-          className="min-h-[48px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 disabled:opacity-50 transition inline-flex items-center justify-center gap-2"
-        >
-          <CalendarPlus className="w-4 h-4" />
-          <span>Додати всі нагадування у календар (.ics)</span>
-        </button>
       </div>
 
       {/* Install PWA on Phone (shown in browser, hidden when already running as native Android APK) */}
