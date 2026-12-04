@@ -11,6 +11,7 @@ import {
   ProfileRelation,
 } from '../types/medication';
 import { DEFAULT_MELODY_ID, isValidMelodyId } from './melodies';
+import { isNativeAndroidApp, saveNativeBackupFile } from './nativeNotifications';
 import { getTodayKey } from './schedule';
 
 export interface AppBackupData {
@@ -54,17 +55,26 @@ export function createBackupPayload(params: {
   };
 }
 
-export function downloadBackupJSON(backup: AppBackupData): void {
+export async function downloadBackupJSON(
+  backup: AppBackupData
+): Promise<{ filename: string; location: string }> {
   const json = JSON.stringify(backup, null, 2);
+  const filename = `tabletky-backup-${getTodayKey()}.json`;
+
+  if (isNativeAndroidApp()) {
+    return await saveNativeBackupFile(filename, json);
+  }
+
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `tabletky-backup-${getTodayKey()}.json`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+  return { filename, location: 'Завантаження (Downloads)' };
 }
 
 export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult {

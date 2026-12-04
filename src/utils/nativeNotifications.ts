@@ -77,6 +77,10 @@ interface TabletkyAlarmPluginInterface {
   scheduleTest(options: { alarm: NativeAlarmPayload }): Promise<void>;
   consumePendingActions(): Promise<{ actions?: NativeBackgroundActionEvent[] }>;
   consumeTapPayload(): Promise<{ alarm?: Record<string, unknown> }>;
+  saveBackupFile(options: {
+    filename: string;
+    content: string;
+  }): Promise<{ saved: boolean; filename: string; location: string }>;
   addListener(
     eventName: 'alarmTapped' | 'alarmReceivedInForeground',
     listenerFunc: (alarm: Record<string, unknown>) => void
@@ -182,6 +186,17 @@ export async function openNativeSoundSettings(
   try {
     await TabletkyAlarm.openSoundSettings({ target, melody });
   } catch {}
+}
+
+export async function saveNativeBackupFile(
+  filename: string,
+  content: string
+): Promise<{ filename: string; location: string }> {
+  const res = await TabletkyAlarm.saveBackupFile({ filename, content });
+  return {
+    filename: res?.filename || filename,
+    location: res?.location || 'Завантаження (Downloads)',
+  };
 }
 
 export async function cancelNativeDoseNotifications(doseKey: string): Promise<void> {

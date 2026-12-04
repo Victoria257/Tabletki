@@ -2,10 +2,15 @@ package ua.tabletky.app;
 
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import androidx.core.app.NotificationManagerCompat;
 import com.getcapacitor.JSArray;
@@ -14,6 +19,10 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -244,5 +253,76 @@ public class TabletkyAlarmPlugin extends Plugin {
             } catch (Exception ignored) {}
         }
         call.resolve(res);
+    }
+
+    @PluginMethod
+    public void saveBackupFile(PluginCall call) {
+        String rawName = call.getString("filename", "tabletky-backup.json");
+        String filename = (rawName == null || rawName.trim().isEmpty())
+            ? "tabletky-backup.json"
+            : rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+        String content = call.getString("content", "");
+        if (content == null || content.isEmpty()) {
+            call.reject("Empty backup content");
+            return;
+        }
+
+        Context context = getContext();
+        try {
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            String savedLocation;
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
+                values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                ContentResolver resolver = context.getContentResolver();
+                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) {
+                    call.reject("Could not create file in Downloads");
+                    return;
+                }
+                try (OutputStream os = resolver.openOutputStream(uri)) {
+                    if (os == null) {
+                        call.reject("Could not open output stream");
+                        return;
+                    }
+                    os.write(bytes);
+                    os.flush();
+                }
+                values.clear();
+                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(uri, values, null, null);
+                savedLocation = "Завантаження (Downloads)";
+            } else {
+                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (dir == null || (!dir.exists() && !dir.mkdirs())) {
+                    dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                }
+                if (dir == null) {
+                    dir = context.getFilesDir();
+                }
+                if (!dir.exists()) {
+                    dir.mkdirs();
+                }
+                File outFile = new File(dir, filename);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+                savedLocation = dir.getName();
+            }
+
+            JSObject res = new JSObject();
+            res.put("saved", true);
+            res.put("filename", filename);
+            res.put("location", savedLocation);
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject("Не вдалося зберегти файл: " + e.getMessage());
+        }
     }
 }

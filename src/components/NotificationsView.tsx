@@ -79,18 +79,29 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
     text: string;
   } | null>(null);
 
-  const handleExportJSON = () => {
+  const handleExportJSON = async () => {
+    setBackupMessage(null);
     const payload = createBackupPayload({
       profiles,
       medications,
       logs,
       notificationSettings: settings,
     });
-    downloadBackupJSON(payload);
-    setBackupMessage({
-      type: 'success',
-      text: 'Файл резервної копії збережено. Перешліть його на інший пристрій для імпорту.',
-    });
+    try {
+      const saved = await downloadBackupJSON(payload);
+      setBackupMessage({
+        type: 'success',
+        text: `Файл «${saved.filename}» збережено в папку «${saved.location}».`,
+      });
+    } catch (err) {
+      setBackupMessage({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Не вдалося зберегти файл резервної копії. Спробуйте ще раз.',
+      });
+    }
   };
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -399,7 +410,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json,application/json"
+          accept=".json,application/json,text/plain,application/octet-stream,*/*"
           onChange={handleFileSelected}
           className="hidden"
           aria-label="Обрати JSON-файл для імпорту"
