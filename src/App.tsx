@@ -362,7 +362,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => store.triggerTestReminder(0)}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition"
+                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition"
                 >
                   Тестове нагадування
                 </button>

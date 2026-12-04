@@ -193,7 +193,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
           onClick={() => onSelectProfile('all')}
           className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap shrink-0 ${
             selectedProfileId === 'all'
-              ? 'bg-slate-900 text-white'
+              ? 'bg-[#0D7A72] text-white'
               : 'bg-white text-slate-700 border border-slate-200/80 hover:border-slate-300'
           }`}
         >
@@ -209,7 +209,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
               onClick={() => onSelectProfile(profile.id)}
               className={`min-h-[48px] pl-2 pr-3.5 py-1.5 rounded-xl text-sm font-semibold transition flex items-center gap-2 whitespace-nowrap shrink-0 ${
                 isActive
-                  ? 'bg-slate-900 text-white'
+                  ? 'bg-[#0D7A72] text-white'
                   : 'bg-white text-slate-700 border border-slate-200/80 hover:border-slate-300'
               }`}
             >
@@ -258,7 +258,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                 onClick={() => onSelectDate(dateKey)}
                 className={`min-w-[52px] min-h-[60px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition shrink-0 ${
                   isSelected
-                    ? 'bg-slate-900 text-white'
+                    ? 'bg-[#0D7A72] text-white'
                     : isToday
                     ? 'bg-[#E6F4F2] text-[#0D7A72] hover:bg-[#d7eeea]'
                     : 'bg-white text-slate-700 border border-slate-200/70 hover:border-slate-300'
@@ -266,7 +266,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
               >
                 <span
                   className={`text-[11px] font-medium ${
-                    isSelected ? 'text-slate-300' : isToday ? 'text-[#0D7A72]' : 'text-slate-500'
+                    isSelected ? 'text-emerald-100' : isToday ? 'text-[#0D7A72]' : 'text-slate-500'
                   }`}
                 >
                   {formatWeekdayShort(dateKey)}

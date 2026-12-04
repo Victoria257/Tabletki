@@ -230,7 +230,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     onClick={() => setRelation(rel)}
                     className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
                       relation === rel
-                        ? 'bg-slate-900 text-white'
+                        ? 'bg-[#0D7A72] text-white'
                         : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300'
                     }`}
                   >

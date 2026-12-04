@@ -459,7 +459,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 onClick={() => onSelectProfile('all')}
                 className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-sm font-semibold transition whitespace-nowrap shrink-0 ${
                   selectedProfileId === 'all'
-                    ? 'bg-slate-900 text-white'
+                    ? 'bg-[#0D7A72] text-white'
                     : 'bg-white text-slate-700 border border-slate-200/80'
                 }`}
               >
@@ -474,7 +474,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     onClick={() => onSelectProfile(p.id)}
                     className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-sm font-semibold transition whitespace-nowrap shrink-0 ${
                       selectedProfileId === p.id
-                        ? 'bg-slate-900 text-white'
+                        ? 'bg-[#0D7A72] text-white'
                         : 'bg-white text-slate-700 border border-slate-200/80'
                     }`}
                   >

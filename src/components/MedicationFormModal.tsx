@@ -252,7 +252,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     onClick={() => setProfileId(p.id)}
                     className={`min-h-[46px] pl-2 pr-3.5 py-1.5 rounded-xl text-sm font-semibold transition flex items-center gap-2 ${
                       selected
-                        ? 'bg-slate-900 text-white'
+                        ? 'bg-[#0D7A72] text-white'
                         : 'bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300'
                     }`}
                   >
@@ -415,7 +415,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                   onClick={() => setDosageAmount(preset)}
                   className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold tabular-nums transition ${
                     dosageAmount === preset
-                      ? 'bg-slate-900 text-white'
+                      ? 'bg-[#0D7A72] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -508,7 +508,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                       onClick={() => setDurationDays(days)}
                       className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums transition ${
                         durationDays === days
-                          ? 'bg-slate-900 text-white'
+                          ? 'bg-[#0D7A72] text-white'
                           : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300'
                       }`}
                     >

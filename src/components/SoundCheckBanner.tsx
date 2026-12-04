@@ -228,7 +228,7 @@ export const SoundCheckBanner: React.FC<SoundCheckBannerProps> = ({
               className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1.5 active:scale-[0.98] ${
                 isCritical
                   ? 'bg-amber-900 text-white hover:bg-amber-950'
-                  : 'bg-slate-900 text-white hover:bg-slate-800'
+                  : 'bg-[#0D7A72] text-white hover:bg-[#0A645D]'
               }`}
             >
               {issue.showRefresh && <Settings className="w-3.5 h-3.5" />}
