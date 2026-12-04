@@ -1,5 +1,5 @@
 {
-  "name": "Вчасно — Нагадування про прийом ліків",
+  "name": "Таблетки — Нагадування про прийом ліків",
   "description": "Мобільний додаток для контролю прийому ліків для всієї родини з розкладом, дозуванням та сповіщеннями на телефон.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

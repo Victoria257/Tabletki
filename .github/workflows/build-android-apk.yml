@@ -151,6 +151,13 @@ jobs:
               --notes "$NOTES"
           fi
 
+      - name: Cache Android debug keystore (keeps signature consistent across debug builds)
+        if: steps.meta.outputs.signed_release != 'true'
+        uses: actions/cache@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+
       - name: Build Debug APK (fallback when signing secrets are not set yet)
         if: steps.meta.outputs.signed_release != 'true'
         working-directory: android
