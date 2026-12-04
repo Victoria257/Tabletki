@@ -10,6 +10,7 @@ import {
   SnoozedDose,
 } from '../types/medication';
 import { AppBackupData } from '../utils/backup';
+import { DEFAULT_MELODY_ID, isValidMelodyId } from '../utils/melodies';
 import {
   dispatchPhoneNotification,
   getNotificationPermission,
@@ -23,8 +24,11 @@ import {
   attachNativeNotificationListeners,
   cancelNativeDoseNotifications,
   checkNativeNotificationPermission,
+  consumePendingNativeActions,
+  consumePendingNativeTap,
   initNativeNotifications,
   isNativeAndroidApp,
+  NativeBackgroundActionEvent,
   requestNativeNotificationPermission,
   scheduleNativeSnoozeNotification,
   scheduleNativeTestNotification,
@@ -101,13 +105,16 @@ export function useMedicationStore() {
     return cleaned;
   });
 
-  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() =>
-    loadJSON<NotificationSettings>(STORAGE_KEYS.settings, {
-      enabled: true,
-      soundEnabled: true,
-      vibrationEnabled: true,
-    })
-  );
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() => {
+    const stored = loadJSON<Partial<NotificationSettings>>(STORAGE_KEYS.settings, {});
+    return {
+      enabled: typeof stored.enabled === 'boolean' ? stored.enabled : true,
+      soundEnabled: typeof stored.soundEnabled === 'boolean' ? stored.soundEnabled : true,
+      vibrationEnabled:
+        typeof stored.vibrationEnabled === 'boolean' ? stored.vibrationEnabled : true,
+      melody: isValidMelodyId(stored.melody) ? stored.melody : DEFAULT_MELODY_ID,
+    };
+  });
 
   const [permission, setPermission] = useState<NotificationPermissionState>(() =>
     getNotificationPermission()
@@ -214,11 +221,11 @@ export function useMedicationStore() {
         afterOneHourSnooze,
       });
 
-      // On native Android APK, native AlarmManager handles tray notifications with bundled WAV sound;
-      // in foreground we still play chime & show modal via dispatchPhoneNotification for web or chime for native
+      // On native Android APK, native AlarmManager handles tray notifications with the selected melody WAV;
+      // in foreground we play the selected chime & show modal directly
       if (isNativeAndroidApp()) {
         if (notificationSettings.soundEnabled) {
-          playReminderChime();
+          playReminderChime(notificationSettings.melody);
         }
         return;
       }
@@ -229,6 +236,7 @@ export function useMedicationStore() {
         tag: isTest ? `test-${Date.now()}` : doseKey,
         soundEnabled: notificationSettings.soundEnabled,
         vibrationEnabled: notificationSettings.vibrationEnabled,
+        melody: notificationSettings.melody,
         data: {
           doseKey,
           medicationId: med.id,
@@ -239,7 +247,11 @@ export function useMedicationStore() {
         },
       });
     },
-    [notificationSettings.soundEnabled, notificationSettings.vibrationEnabled]
+    [
+      notificationSettings.soundEnabled,
+      notificationSettings.vibrationEnabled,
+      notificationSettings.melody,
+    ]
   );
 
   // Resilient reminder checker: main interval + Web Worker ticker + visibility/focus catch-up
@@ -540,10 +552,18 @@ export function useMedicationStore() {
           minutes,
           afterOneHourSnooze: nextAfterHour,
           soundEnabled: notificationSettings.soundEnabled,
+          vibrationEnabled: notificationSettings.vibrationEnabled,
+          melody: notificationSettings.melody,
         });
       }
     },
-    [medications, profiles, notificationSettings.soundEnabled]
+    [
+      medications,
+      profiles,
+      notificationSettings.soundEnabled,
+      notificationSettings.vibrationEnabled,
+      notificationSettings.melody,
+    ]
   );
 
   // Closing/dismissing an active real reminder without choosing an action treats it as +10 min snooze
@@ -590,82 +610,122 @@ export function useMedicationStore() {
     };
   }, [logDose, snoozeDose]);
 
-  // Handle native Android lock-screen/tray notification taps & action buttons
-  useEffect(() => {
-    if (!isNativeAndroidApp()) return;
-    return attachNativeNotificationListeners({
-      onAction: (actionId, extra) => {
-        if (extra.isTest) {
-          setActiveAlert(null);
-          return;
-        }
-        const medicationId = typeof extra.medicationId === 'string' ? extra.medicationId : '';
-        const date = typeof extra.date === 'string' ? extra.date : getTodayKey();
-        const scheduledTime =
-          typeof extra.scheduledTime === 'string' ? extra.scheduledTime : getCurrentTimeHHMM();
-        const afterOneHourSnooze = Boolean(extra.afterOneHourSnooze);
+  // Apply silent background actions performed from Android tray buttons (no native re-scheduling needed)
+  const applyNativeBackgroundAction = useCallback(
+    (event: NativeBackgroundActionEvent) => {
+      const { actionId, medicationId, date, scheduledTime } = event;
+      if (!medicationId || !date || !scheduledTime) return;
+      const doseKey = event.doseKey || makeDoseKey(medicationId, date, scheduledTime);
+      markKeyNotified(doseKey);
 
-        if (!medicationId) return;
-
-        const fallbackMeta = {
-          medName: typeof extra.medName === 'string' ? extra.medName : undefined,
-          profileName: typeof extra.profileName === 'string' ? extra.profileName : undefined,
-          dosageText: typeof extra.dosageText === 'string' ? extra.dosageText : undefined,
-          mealPart: typeof extra.mealPart === 'string' ? extra.mealPart : undefined,
-        };
-
-        if (actionId === 'taken') {
-          logDose(medicationId, date, scheduledTime, 'taken');
-        } else if (actionId === 'skip') {
-          logDose(medicationId, date, scheduledTime, 'skipped');
-        } else if (actionId === 'snooze_10' || actionId === 'snooze') {
-          snoozeDose(medicationId, date, scheduledTime, 10, afterOneHourSnooze, fallbackMeta);
-        } else if (actionId === 'snooze_60') {
-          snoozeDose(medicationId, date, scheduledTime, 60, true, fallbackMeta);
-        } else {
-          // User tapped notification body ('tap') -> open in-app reminder modal with full options
-          const med = medications.find((m) => m.id === medicationId);
-          const profile = med ? profiles.find((p) => p.id === med.profileId) : undefined;
-          if (med && profile) {
-            const doseKey = makeDoseKey(med.id, date, scheduledTime);
-            markKeyNotified(doseKey);
-            setActiveAlert({
-              id: `${doseKey}_${Date.now()}`,
-              doseKey,
-              medication: med,
-              profile,
-              date,
-              scheduledTime,
-              isTest: false,
-              afterOneHourSnooze,
-            });
-          }
-        }
-      },
-      onForegroundReceived: (extra) => {
-        const medicationId = typeof extra.medicationId === 'string' ? extra.medicationId : '';
-        const date = typeof extra.date === 'string' ? extra.date : getTodayKey();
-        const scheduledTime =
-          typeof extra.scheduledTime === 'string' ? extra.scheduledTime : getCurrentTimeHHMM();
-        const med = medications.find((m) => m.id === medicationId);
-        const profile = med ? profiles.find((p) => p.id === med.profileId) : undefined;
-        if (med && profile) {
-          const doseKey = makeDoseKey(med.id, date, scheduledTime);
-          markKeyNotified(doseKey);
-          setActiveAlert({
-            id: `${doseKey}_${Date.now()}`,
+      if (actionId === 'taken' || actionId === 'skip') {
+        const status: DoseLogStatus = actionId === 'taken' ? 'taken' : 'skipped';
+        setLogs((prev) => ({
+          ...prev,
+          [doseKey]: {
             doseKey,
-            medication: med,
-            profile,
+            medicationId,
             date,
             scheduledTime,
-            isTest: Boolean(extra.isTest),
-            afterOneHourSnooze: Boolean(extra.afterOneHourSnooze),
-          });
-        }
+            status,
+            recordedAt: event.recordedAt || new Date().toISOString(),
+          },
+        }));
+        setSnoozed((prev) => prev.filter((s) => s.doseKey !== doseKey));
+        setActiveAlert((curr) => (curr?.doseKey === doseKey ? null : curr));
+      } else if (actionId === 'snooze_10' || actionId === 'snooze_60') {
+        const fallbackMinutes = actionId === 'snooze_60' ? 60 : 10;
+        const snoozeUntil = event.snoozeUntil || Date.now() + fallbackMinutes * 60 * 1000;
+        const afterOneHourSnooze =
+          actionId === 'snooze_60' || Boolean(event.afterOneHourSnooze);
+
+        setSnoozed((prev) => [
+          ...prev.filter((s) => s.doseKey !== doseKey),
+          {
+            doseKey,
+            medicationId,
+            date,
+            scheduledTime,
+            snoozeUntil,
+            afterOneHourSnooze,
+          },
+        ]);
+        setActiveAlert((curr) => (curr?.doseKey === doseKey ? null : curr));
+      }
+    },
+    [markKeyNotified]
+  );
+
+  const openAlertFromNativePayload = useCallback(
+    (extra: Record<string, unknown>) => {
+      if (extra.isTest) {
+        return;
+      }
+      const medicationId = typeof extra.medicationId === 'string' ? extra.medicationId : '';
+      const date = typeof extra.date === 'string' ? extra.date : getTodayKey();
+      const scheduledTime =
+        typeof extra.scheduledTime === 'string' ? extra.scheduledTime : getCurrentTimeHHMM();
+      const afterOneHourSnooze = Boolean(extra.afterOneHourSnooze);
+
+      const med = medications.find((m) => m.id === medicationId);
+      const profile = med ? profiles.find((p) => p.id === med.profileId) : undefined;
+      if (!med || !profile) return;
+
+      const doseKey = makeDoseKey(med.id, date, scheduledTime);
+      markKeyNotified(doseKey);
+      setActiveAlert({
+        id: `${doseKey}_${Date.now()}`,
+        doseKey,
+        medication: med,
+        profile,
+        date,
+        scheduledTime,
+        isTest: false,
+        afterOneHourSnooze,
+      });
+    },
+    [medications, profiles, markKeyNotified]
+  );
+
+  // Handle native Android tray notification taps, foreground alarms & silent background buttons
+  useEffect(() => {
+    if (!isNativeAndroidApp()) return;
+
+    const drainQueuedNativeEvents = () => {
+      consumePendingNativeActions().then((actions) => {
+        actions.forEach(applyNativeBackgroundAction);
+      });
+      consumePendingNativeTap().then((alarm) => {
+        if (alarm) openAlertFromNativePayload(alarm);
+      });
+    };
+
+    drainQueuedNativeEvents();
+
+    const detach = attachNativeNotificationListeners({
+      onTap: openAlertFromNativePayload,
+      onForegroundReceived: openAlertFromNativePayload,
+      onBackgroundAction: (event) => {
+        applyNativeBackgroundAction(event);
+        // Drain SharedPreferences queue so the same action isn't re-applied on next resume
+        consumePendingNativeActions();
       },
     });
-  }, [medications, profiles, logDose, snoozeDose, markKeyNotified]);
+
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') {
+        drainQueuedNativeEvents();
+      }
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', drainQueuedNativeEvents);
+
+    return () => {
+      detach();
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', drainQueuedNativeEvents);
+    };
+  }, [applyNativeBackgroundAction, openAlertFromNativePayload]);
 
   // Notification Permissions & Testing
   const enablePhoneNotifications = useCallback(async () => {
@@ -718,7 +778,7 @@ export function useMedicationStore() {
           sampleMed,
           sampleProfile,
           delaySeconds,
-          notificationSettings.soundEnabled
+          notificationSettings
         );
         if (delaySeconds <= 0) {
           fireReminder(sampleMed, sampleProfile, getTodayKey(), getCurrentTimeHHMM(), true, false);
@@ -753,7 +813,7 @@ export function useMedicationStore() {
         }
       }, 1000);
     },
-    [medications, profiles, fireReminder, notificationSettings.soundEnabled]
+    [medications, profiles, fireReminder, notificationSettings]
   );
 
   return {

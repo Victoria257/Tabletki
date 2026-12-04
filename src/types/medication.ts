@@ -61,10 +61,13 @@ export interface SnoozedDose {
   afterOneHourSnooze?: boolean;
 }
 
+export type NotificationMelodyId = 'bell' | 'marimba' | 'crystal' | 'morning' | 'alert';
+
 export interface NotificationSettings {
   enabled: boolean;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
+  melody: NotificationMelodyId;
 }
 
 export interface ActiveAlert {

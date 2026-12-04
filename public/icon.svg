@@ -1,51 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <!-- Crisp white background with green rounded border -->
-  <rect x="16" y="16" width="480" height="480" rx="104" fill="#FFFFFF" stroke="#16A34A" stroke-width="32"/>
+  <!-- Full-bleed soft light-green background (no square border, clean on circular & rounded icons) -->
+  <rect width="512" height="512" fill="#DCFCE7"/>
 
-  <!-- Top-left: Coral & cool-white capsule -->
-  <g transform="translate(162 152) rotate(-34)">
-    <rect x="-64" y="-29" width="128" height="58" rx="29" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="4"/>
-    <path d="M-64 0C-64 -16.0163 -51.0163 -29 -35 -29H0V29H-35C-51.0163 29 -64 16.0163 -64 0Z" fill="#F43F5E"/>
-    <line x1="0" y1="-29" x2="0" y2="29" stroke="#94A3B8" stroke-width="4"/>
-  </g>
+  <!-- Scattered colorful pills & capsules comfortably centered inside circular safe zone -->
+  <g transform="translate(256 256) scale(1.02) translate(-256 -256)">
+    <!-- Top-left: Coral & white capsule -->
+    <g transform="translate(166 156) rotate(-34)">
+      <rect x="-64" y="-29" width="128" height="58" rx="29" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="4"/>
+      <path d="M-64 0C-64 -16.0163 -51.0163 -29 -35 -29H0V29H-35C-51.0163 29 -64 16.0163 -64 0Z" fill="#F43F5E"/>
+      <line x1="0" y1="-29" x2="0" y2="29" stroke="#94A3B8" stroke-width="4"/>
+    </g>
 
-  <!-- Top-right: Amber round scored tablet -->
-  <g transform="translate(344 150) rotate(22)">
-    <circle cx="0" cy="0" r="44" fill="#FBBF24" stroke="#D97706" stroke-width="3"/>
-    <circle cx="0" cy="0" r="35" stroke="#FEF3C7" stroke-width="3.5" stroke-opacity="0.75"/>
-    <line x1="-24" y1="0" x2="24" y2="0" stroke="#B45309" stroke-width="6" stroke-linecap="round" stroke-opacity="0.65"/>
-  </g>
+    <!-- Top-right: Amber round scored tablet -->
+    <g transform="translate(342 154) rotate(22)">
+      <circle cx="0" cy="0" r="44" fill="#FBBF24" stroke="#D97706" stroke-width="3.5"/>
+      <circle cx="0" cy="0" r="35" stroke="#FEF3C7" stroke-width="3.5" stroke-opacity="0.8"/>
+      <line x1="-24" y1="0" x2="24" y2="0" stroke="#B45309" stroke-width="6" stroke-linecap="round" stroke-opacity="0.65"/>
+    </g>
 
-  <!-- Center: Sky-blue & cool-white capsule -->
-  <g transform="translate(260 258) rotate(26)">
-    <rect x="-70" y="-31" width="140" height="62" rx="31" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="4"/>
-    <path d="M0 -31H39C56.1208 -31 70 -17.1208 70 0C70 17.1208 56.1208 31 39 31H0V-31Z" fill="#0EA5E9"/>
-    <line x1="0" y1="-31" x2="0" y2="31" stroke="#94A3B8" stroke-width="4"/>
-  </g>
+    <!-- Center: Sky-blue & white capsule -->
+    <g transform="translate(260 258) rotate(26)">
+      <rect x="-70" y="-31" width="140" height="62" rx="31" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="4"/>
+      <path d="M0 -31H39C56.1208 -31 70 -17.1208 70 0C70 17.1208 56.1208 31 39 31H0V-31Z" fill="#0EA5E9"/>
+      <line x1="0" y1="-31" x2="0" y2="31" stroke="#94A3B8" stroke-width="4"/>
+    </g>
 
-  <!-- Mid-left: Rose-pink small scored tablet -->
-  <g transform="translate(126 268) rotate(-18)">
-    <circle cx="0" cy="0" r="31" fill="#FB7185" stroke="#E11D48" stroke-width="2.5"/>
-    <line x1="-17" y1="0" x2="17" y2="0" stroke="#9F1239" stroke-width="5" stroke-linecap="round" stroke-opacity="0.65"/>
-  </g>
+    <!-- Mid-left: Rose-pink small scored tablet -->
+    <g transform="translate(132 268) rotate(-18)">
+      <circle cx="0" cy="0" r="31" fill="#FB7185" stroke="#E11D48" stroke-width="3"/>
+      <line x1="-17" y1="0" x2="17" y2="0" stroke="#9F1239" stroke-width="5" stroke-linecap="round" stroke-opacity="0.65"/>
+    </g>
 
-  <!-- Bottom-left: Fresh green round scored tablet -->
-  <g transform="translate(178 370) rotate(-25)">
-    <circle cx="0" cy="0" r="42" fill="#22C55E" stroke="#15803D" stroke-width="3"/>
-    <circle cx="0" cy="0" r="33" stroke="#DCFCE7" stroke-width="3.5" stroke-opacity="0.75"/>
-    <line x1="-22" y1="0" x2="22" y2="0" stroke="#14532D" stroke-width="6" stroke-linecap="round" stroke-opacity="0.55"/>
-  </g>
+    <!-- Bottom-left: Rich emerald round scored tablet -->
+    <g transform="translate(182 366) rotate(-25)">
+      <circle cx="0" cy="0" r="42" fill="#16A34A" stroke="#15803D" stroke-width="3.5"/>
+      <circle cx="0" cy="0" r="33" stroke="#BBF7D0" stroke-width="3.5" stroke-opacity="0.75"/>
+      <line x1="-22" y1="0" x2="22" y2="0" stroke="#14532D" stroke-width="6" stroke-linecap="round" stroke-opacity="0.65"/>
+    </g>
 
-  <!-- Bottom-right: Violet & cool-white capsule -->
-  <g transform="translate(338 362) rotate(-22)">
-    <rect x="-62" y="-28" width="124" height="56" rx="28" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="4"/>
-    <path d="M-62 0C-62 -15.464 -49.464 -28 -34 -28H0V28H-34C-49.464 28 -62 15.464 -62 0Z" fill="#8B5CF6"/>
-    <line x1="0" y1="-28" x2="0" y2="28" stroke="#94A3B8" stroke-width="4"/>
-  </g>
+    <!-- Bottom-right: Violet & white capsule -->
+    <g transform="translate(334 358) rotate(-22)">
+      <rect x="-62" y="-28" width="124" height="56" rx="28" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="4"/>
+      <path d="M-62 0C-62 -15.464 -49.464 -28 -34 -28H0V28H-34C-49.464 28 -62 15.464 -62 0Z" fill="#8B5CF6"/>
+      <line x1="0" y1="-28" x2="0" y2="28" stroke="#94A3B8" stroke-width="4"/>
+    </g>
 
-  <!-- Mid-right: Warm orange small dragee -->
-  <g transform="translate(392 258)">
-    <circle cx="0" cy="0" r="25" fill="#F97316" stroke="#C2410C" stroke-width="2.5"/>
-    <circle cx="-7" cy="-7" r="5.5" fill="#FFEDD5" fill-opacity="0.8"/>
+    <!-- Mid-right: Warm orange small dragee -->
+    <g transform="translate(388 258)">
+      <circle cx="0" cy="0" r="25" fill="#F97316" stroke="#C2410C" stroke-width="3"/>
+      <circle cx="-7" cy="-7" r="5.5" fill="#FFEDD5" fill-opacity="0.85"/>
+    </g>
   </g>
 </svg>

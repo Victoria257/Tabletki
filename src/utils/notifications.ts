@@ -1,8 +1,15 @@
+import { NotificationMelodyId } from '../types/medication';
+import {
+  DEFAULT_MELODY_ID,
+  getMelodyDefinition,
+  synthesizeMelodyWavBuffer,
+} from './melodies';
+
 export type NotificationPermissionState = NotificationPermission | 'unsupported';
 
 let sharedAudioCtx: AudioContext | null = null;
 let sharedChimeAudio: HTMLAudioElement | null = null;
-let chimeBlobUrl: string | null = null;
+const melodyBlobUrls = new Map<NotificationMelodyId, string>();
 let audioUnlocked = false;
 let unlockListenersAttached = false;
 
@@ -26,75 +33,18 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   }
 }
 
-/**
- * Generates an unmistakable, warm double-chime 16-bit PCM WAV Blob URL in memory.
- * Playing through an unlocked HTMLAudioElement works reliably even from timers on mobile browsers.
- */
-function getChimeWavUrl(): string | null {
-  if (chimeBlobUrl) return chimeBlobUrl;
+function getMelodyWavUrl(melodyId: NotificationMelodyId = DEFAULT_MELODY_ID): string | null {
   if (typeof window === 'undefined') return null;
+  const cached = melodyBlobUrls.get(melodyId);
+  if (cached) return cached;
 
   try {
-    const sampleRate = 22050;
-    const durationSec = 1.35;
-    const numSamples = Math.floor(sampleRate * durationSec);
-    const buffer = new ArrayBuffer(44 + numSamples * 2);
-    const view = new DataView(buffer);
-
-    const writeString = (offset: number, str: string) => {
-      for (let i = 0; i < str.length; i++) {
-        view.setUint8(offset + i, str.charCodeAt(i));
-      }
-    };
-
-    writeString(0, 'RIFF');
-    view.setUint32(4, 36 + numSamples * 2, true);
-    writeString(8, 'WAVE');
-    writeString(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true); // PCM
-    view.setUint16(22, 1, true); // Mono
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeString(36, 'data');
-    view.setUint32(40, numSamples * 2, true);
-
-    // Two gentle bell phrases: D5-A5-D6 then A5-D6
-    const notes = [
-      { start: 0.0, dur: 0.34, freq: 587.33 },
-      { start: 0.14, dur: 0.34, freq: 880.0 },
-      { start: 0.28, dur: 0.42, freq: 1174.66 },
-      { start: 0.72, dur: 0.34, freq: 880.0 },
-      { start: 0.86, dur: 0.46, freq: 1174.66 },
-    ];
-
-    for (let i = 0; i < numSamples; i++) {
-      const t = i / sampleRate;
-      let sample = 0;
-
-      for (const note of notes) {
-        const localT = t - note.start;
-        if (localT >= 0 && localT <= note.dur) {
-          const attack = Math.min(1, localT / 0.015);
-          const decay = Math.exp(-localT * 6.5);
-          const env = attack * decay;
-          // Fundamental + soft 2nd harmonic for crisp phone speaker clarity
-          sample +=
-            env *
-            (0.65 * Math.sin(2 * Math.PI * note.freq * localT) +
-              0.22 * Math.sin(2 * Math.PI * note.freq * 2 * localT));
-        }
-      }
-
-      const clamped = Math.max(-0.95, Math.min(0.95, sample * 0.65));
-      view.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
-    }
-
+    const melody = getMelodyDefinition(melodyId);
+    const buffer = synthesizeMelodyWavBuffer(melody, 22050);
     const blob = new Blob([buffer], { type: 'audio/wav' });
-    chimeBlobUrl = URL.createObjectURL(blob);
-    return chimeBlobUrl;
+    const url = URL.createObjectURL(blob);
+    melodyBlobUrls.set(melodyId, url);
+    return url;
   } catch {
     return null;
   }
@@ -130,7 +80,6 @@ export function unlockNotificationAudio(): void {
       if (ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
       }
-      // Play 1-sample silent buffer to unlock iOS Safari Web Audio
       const silentBuf = ctx.createBuffer(1, 1, 22050);
       const src = ctx.createBufferSource();
       src.buffer = silentBuf;
@@ -140,7 +89,7 @@ export function unlockNotificationAudio(): void {
   } catch {}
 
   try {
-    const url = getChimeWavUrl();
+    const url = getMelodyWavUrl(DEFAULT_MELODY_ID);
     if (url && !sharedChimeAudio) {
       const audio = new Audio(url);
       audio.preload = 'auto';
@@ -190,35 +139,30 @@ export function initAudioUnlock(): () => void {
   return cleanup;
 }
 
-function playWebAudioFallback(): void {
+function playWebAudioFallback(melodyId: NotificationMelodyId = DEFAULT_MELODY_ID): void {
   const ctx = getSharedAudioContext();
   if (!ctx) return;
 
+  const melody = getMelodyDefinition(melodyId);
+
   const scheduleNotes = () => {
-    const notes = [
-      { delay: 0.0, freq: 587.33 },
-      { delay: 0.14, freq: 880.0 },
-      { delay: 0.28, freq: 1174.66 },
-      { delay: 0.72, freq: 880.0 },
-      { delay: 0.86, freq: 1174.66 },
-    ];
     const startTime = ctx.currentTime + 0.02;
 
-    notes.forEach(({ delay, freq }) => {
+    melody.notes.forEach((note) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, startTime + delay);
+      osc.frequency.setValueAtTime(note.freq, startTime + note.start);
 
-      gain.gain.setValueAtTime(0.001, startTime + delay);
-      gain.gain.exponentialRampToValueAtTime(0.45, startTime + delay + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + delay + 0.4);
+      gain.gain.setValueAtTime(0.001, startTime + note.start);
+      gain.gain.exponentialRampToValueAtTime(0.45, startTime + note.start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + note.start + note.dur);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
 
-      osc.start(startTime + delay);
-      osc.stop(startTime + delay + 0.42);
+      osc.start(startTime + note.start);
+      osc.stop(startTime + note.start + note.dur + 0.02);
     });
   };
 
@@ -232,14 +176,17 @@ function playWebAudioFallback(): void {
   }
 }
 
-export function playReminderChime(): void {
+export function playReminderChime(melodyId: NotificationMelodyId = DEFAULT_MELODY_ID): void {
   if (typeof window === 'undefined') return;
 
   try {
-    const url = getChimeWavUrl();
+    const url = getMelodyWavUrl(melodyId);
     if (url) {
       if (!sharedChimeAudio) {
         sharedChimeAudio = new Audio(url);
+      } else if (sharedChimeAudio.src !== url) {
+        sharedChimeAudio.pause();
+        sharedChimeAudio.src = url;
       }
       sharedChimeAudio.muted = false;
       sharedChimeAudio.volume = 1.0;
@@ -247,7 +194,7 @@ export function playReminderChime(): void {
       const playPromise = sharedChimeAudio.play();
       if (playPromise) {
         playPromise.catch(() => {
-          playWebAudioFallback();
+          playWebAudioFallback(melodyId);
         });
         return;
       }
@@ -256,7 +203,7 @@ export function playReminderChime(): void {
     // Fall back to Web Audio
   }
 
-  playWebAudioFallback();
+  playWebAudioFallback(melodyId);
 }
 
 export function triggerDeviceVibration(): void {
@@ -275,6 +222,7 @@ export interface PhoneNotificationPayload {
   tag: string;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
+  melody?: NotificationMelodyId;
   data?: {
     doseKey: string;
     medicationId: string;
@@ -289,7 +237,7 @@ export async function dispatchPhoneNotification(
   payload: PhoneNotificationPayload
 ): Promise<boolean> {
   if (payload.soundEnabled) {
-    playReminderChime();
+    playReminderChime(payload.melody || DEFAULT_MELODY_ID);
   }
   if (payload.vibrationEnabled) {
     triggerDeviceVibration();

@@ -10,6 +10,7 @@ import {
   ProfileColor,
   ProfileRelation,
 } from '../types/medication';
+import { DEFAULT_MELODY_ID, isValidMelodyId } from './melodies';
 import { getTodayKey } from './schedule';
 
 export interface AppBackupData {
@@ -223,6 +224,7 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
       enabled: typeof ns.enabled === 'boolean' ? ns.enabled : true,
       soundEnabled: typeof ns.soundEnabled === 'boolean' ? ns.soundEnabled : true,
       vibrationEnabled: typeof ns.vibrationEnabled === 'boolean' ? ns.vibrationEnabled : true,
+      melody: isValidMelodyId(ns.melody) ? ns.melody : DEFAULT_MELODY_ID,
     };
   }
 

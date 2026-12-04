@@ -1,5 +1,6 @@
 package ua.tabletky.app;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
@@ -12,6 +13,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(TabletkyAlarmPlugin.class);
         super.onCreate(savedInstanceState);
 
         View decorView = getWindow().getDecorView();
@@ -28,6 +30,36 @@ public class MainActivity extends BridgeActivity {
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return WindowInsetsCompat.CONSUMED;
             });
+        }
+
+        handleTapIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleTapIntent(intent);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        TabletkyAlarmPlugin.setAppInForeground(true);
+    }
+
+    @Override
+    public void onPause() {
+        TabletkyAlarmPlugin.setAppInForeground(false);
+        super.onPause();
+    }
+
+    private void handleTapIntent(Intent intent) {
+        if (intent == null) return;
+        String tapPayload = intent.getStringExtra(TabletkyAlarmHelper.EXTRA_TAP_PAYLOAD);
+        if (tapPayload != null && !tapPayload.isEmpty()) {
+            intent.removeExtra(TabletkyAlarmHelper.EXTRA_TAP_PAYLOAD);
+            TabletkyAlarmPlugin.deliverTapPayload(tapPayload);
         }
     }
 }

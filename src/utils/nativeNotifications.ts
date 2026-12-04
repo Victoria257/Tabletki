@@ -1,17 +1,15 @@
-import { Capacitor } from '@capacitor/core';
-import {
-  ActionPerformed,
-  LocalNotificationSchema,
-  LocalNotifications,
-} from '@capacitor/local-notifications';
+import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import {
   DoseLog,
   MEAL_TIMING_LABELS,
   Medication,
+  NotificationMelodyId,
   NotificationSettings,
   Profile,
   SnoozedDose,
 } from '../types/medication';
+import { DEFAULT_MELODY_ID } from './melodies';
 import { NotificationPermissionState } from './notifications';
 import {
   addDays,
@@ -21,17 +19,66 @@ import {
   makeDoseKey,
 } from './schedule';
 
-// New channel ID forces Android 8+ to apply the bundled WAV sound & IMPORTANCE_HIGH
-const CHANNEL_ID = 'tabletky-alarms-v2';
-const LEGACY_CHANNEL_ID = 'tabletky-reminders';
-const SOUND_FILE = 'reminder_chime.wav';
+export interface NativeAlarmPayload {
+  id: number;
+  triggerAtMs: number;
+  title: string;
+  body: string;
+  doseKey: string;
+  medicationId: string;
+  medName: string;
+  profileName: string;
+  dosageText: string;
+  mealPart: string;
+  date: string;
+  scheduledTime: string;
+  melody: NotificationMelodyId;
+  soundEnabled: boolean;
+  vibrationEnabled: boolean;
+  afterOneHourSnooze: boolean;
+  isTest: boolean;
+}
 
-const ACTION_TYPE_INITIAL = 'MEDICATION_DOSE_INITIAL';
-const ACTION_TYPE_AFTER_HOUR = 'MEDICATION_DOSE_AFTER_HOUR';
+export interface NativeBackgroundActionEvent {
+  actionId: string;
+  doseKey: string;
+  medicationId: string;
+  date: string;
+  scheduledTime: string;
+  recordedAt?: string;
+  snoozeUntil?: number;
+  afterOneHourSnooze?: boolean;
+}
+
+interface TabletkyAlarmPluginInterface {
+  initChannels(): Promise<void>;
+  syncAlarms(options: { alarms: NativeAlarmPayload[] }): Promise<void>;
+  scheduleSnooze(options: {
+    alarm: NativeAlarmPayload;
+    snoozeUntil: number;
+    afterOneHourSnooze: boolean;
+  }): Promise<void>;
+  cancelDose(options: { doseKey: string }): Promise<void>;
+  scheduleTest(options: { alarm: NativeAlarmPayload }): Promise<void>;
+  consumePendingActions(): Promise<{ actions?: NativeBackgroundActionEvent[] }>;
+  consumeTapPayload(): Promise<{ alarm?: Record<string, unknown> }>;
+  addListener(
+    eventName: 'alarmTapped' | 'alarmReceivedInForeground',
+    listenerFunc: (alarm: Record<string, unknown>) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'backgroundAction',
+    listenerFunc: (event: NativeBackgroundActionEvent) => void
+  ): Promise<PluginListenerHandle>;
+}
+
+const TabletkyAlarm = registerPlugin<TabletkyAlarmPluginInterface>('TabletkyAlarm');
 
 const AUTO_FOLLOWUP_OFFSETS_MIN = [0, 10, 20, 30]; // Auto-reminds every 10 min if swiped/ignored
 const MAX_SCHEDULED_NOTIFICATIONS = 56;
 const SCHEDULE_HORIZON_DAYS = 7;
+
+let legacyCleared = false;
 
 export function isNativeAndroidApp(): boolean {
   try {
@@ -47,7 +94,6 @@ function hashToBaseId(key: string): number {
     hash ^= key.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  // Base ID aligned to multiples of 10 within 10000..1800000000
   return ((Math.abs(hash) % 179999000) + 1000) * 10;
 }
 
@@ -56,61 +102,25 @@ function getBaseAlarmIds(doseKey: string): number[] {
   return AUTO_FOLLOWUP_OFFSETS_MIN.map((_, idx) => base + idx);
 }
 
-function getSnoozeAlarmIds(doseKey: string): number[] {
-  const base = 1850000000 + (hashToBaseId(`snooze:${doseKey}`) % 200000000);
-  return [0, 1, 2, 3].map((idx) => base + idx);
-}
-
 export async function initNativeNotifications(): Promise<void> {
   if (!isNativeAndroidApp()) return;
 
-  // Clean up legacy silent channel if present
-  try {
-    await LocalNotifications.deleteChannel({ id: LEGACY_CHANNEL_ID });
-  } catch {
-    // Ignore if legacy channel doesn't exist
+  // Cancel any leftover notifications from the legacy plugin so there are zero duplicates
+  if (!legacyCleared) {
+    legacyCleared = true;
+    try {
+      const pending = await LocalNotifications.getPending();
+      if (pending.notifications.length > 0) {
+        await LocalNotifications.cancel({
+          notifications: pending.notifications.map((n) => ({ id: n.id })),
+        });
+      }
+    } catch {}
   }
 
   try {
-    await LocalNotifications.createChannel({
-      id: CHANNEL_ID,
-      name: 'Нагадування про прийом ліків',
-      description: 'Офлайн-сповіщення зі звуком та вібрацією про прийом ліків',
-      importance: 4, // NotificationManager.IMPORTANCE_HIGH (heads-up + sound)
-      visibility: 1, // VISIBILITY_PUBLIC (lock screen)
-      sound: SOUND_FILE,
-      vibration: true,
-      lights: true,
-      lightColor: '#16A34A',
-    });
-  } catch {
-    // Channel creation optional on non-Android platforms
-  }
-
-  try {
-    await LocalNotifications.registerActionTypes({
-      types: [
-        {
-          id: ACTION_TYPE_INITIAL,
-          actions: [
-            { id: 'taken', title: 'Прийнято' },
-            { id: 'snooze_10', title: 'Через 10 хв' },
-            { id: 'snooze_60', title: 'Через 1 год' },
-          ],
-        },
-        {
-          id: ACTION_TYPE_AFTER_HOUR,
-          actions: [
-            { id: 'taken', title: 'Прийнято' },
-            { id: 'snooze_10', title: 'Через 10 хв' },
-            { id: 'skip', title: 'Пропустити' },
-          ],
-        },
-      ],
-    });
-  } catch {
-    // Action types registration optional
-  }
+    await TabletkyAlarm.initChannels();
+  } catch {}
 }
 
 export async function checkNativeNotificationPermission(): Promise<NotificationPermissionState> {
@@ -140,27 +150,35 @@ export async function requestNativeNotificationPermission(): Promise<Notificatio
 
 export async function cancelNativeDoseNotifications(doseKey: string): Promise<void> {
   if (!isNativeAndroidApp()) return;
-  const ids = [...getBaseAlarmIds(doseKey), ...getSnoozeAlarmIds(doseKey)];
   try {
-    await LocalNotifications.cancel({
-      notifications: ids.map((id) => ({ id })),
-    });
-  } catch {}
-  try {
-    await LocalNotifications.removeDeliveredNotifications({
-      notifications: ids.map((id) => ({
-        id,
-        title: '',
-        body: '',
-      })),
-    });
+    await TabletkyAlarm.cancelDose({ doseKey });
   } catch {}
 }
 
+export async function consumePendingNativeActions(): Promise<NativeBackgroundActionEvent[]> {
+  if (!isNativeAndroidApp()) return [];
+  try {
+    const res = await TabletkyAlarm.consumePendingActions();
+    return Array.isArray(res?.actions) ? res.actions : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function consumePendingNativeTap(): Promise<Record<string, unknown> | null> {
+  if (!isNativeAndroidApp()) return null;
+  try {
+    const res = await TabletkyAlarm.consumeTapPayload();
+    return res?.alarm || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Synchronizes upcoming doses into Android's AlarmManager (allowWhileIdle: true)
- * WITH automatic +10/+20/+30 min unattended follow-ups so swiping away or ignoring
- * a tray notification automatically reminds again after 10 minutes — even while closed!
+ * Synchronizes upcoming doses into our native Android AlarmManager plugin (allowWhileIdle)
+ * with the selected melody channel, silent BroadcastReceiver tray buttons (no app launch!),
+ * and automatic +10/+20/+30 min unattended follow-ups when swiped/ignored.
  */
 export async function syncNativeMedicationAlarms(
   medications: Medication[],
@@ -172,16 +190,10 @@ export async function syncNativeMedicationAlarms(
   if (!isNativeAndroidApp()) return;
 
   try {
-    const pending = await LocalNotifications.getPending();
-    // Cancel base scheduled alarms (< 1850000000); preserve active explicit snoozes & test alarms
-    const toCancel = pending.notifications.filter((n) => n.id < 1850000000);
-    if (toCancel.length > 0) {
-      await LocalNotifications.cancel({
-        notifications: toCancel.map((n) => ({ id: n.id })),
-      });
+    if (!settings.enabled) {
+      await TabletkyAlarm.syncAlarms({ alarms: [] });
+      return;
     }
-
-    if (!settings.enabled) return;
 
     const perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') return;
@@ -194,13 +206,9 @@ export async function syncNativeMedicationAlarms(
     );
     const todayKey = getTodayKey();
     const nowMs = Date.now();
+    const melody = settings.melody || DEFAULT_MELODY_ID;
 
-    interface CandidateAlarm {
-      atMs: number;
-      notification: LocalNotificationSchema;
-    }
-
-    const candidates: CandidateAlarm[] = [];
+    const candidates: NativeAlarmPayload[] = [];
 
     for (let dayOffset = 0; dayOffset < SCHEDULE_HORIZON_DAYS; dayOffset++) {
       const dateKey = addDays(todayKey, dayOffset);
@@ -232,46 +240,36 @@ export async function syncNativeMedicationAlarms(
             if (triggerMs <= nowMs + 1000) return;
 
             candidates.push({
-              atMs: triggerMs,
-              notification: {
-                id: ids[idx],
-                title:
-                  offsetMin === 0
-                    ? `Час прийому: ${med.name}`
-                    : `Повторне нагадування: ${med.name}`,
-                body: `${profile.name} · ${dosageText}${mealPart}`,
-                channelId: CHANNEL_ID,
-                sound: settings.soundEnabled ? SOUND_FILE : undefined,
-                actionTypeId: ACTION_TYPE_INITIAL,
-                schedule: {
-                  at: new Date(triggerMs),
-                  allowWhileIdle: true,
-                },
-                extra: {
-                  doseKey,
-                  medicationId: med.id,
-                  medName: med.name,
-                  profileName: profile.name,
-                  dosageText,
-                  mealPart,
-                  date: dateKey,
-                  scheduledTime: time,
-                  afterOneHourSnooze: false,
-                  isTest: false,
-                },
-              },
+              id: ids[idx],
+              triggerAtMs: triggerMs,
+              title:
+                offsetMin === 0
+                  ? `Час прийому: ${med.name}`
+                  : `Повторне нагадування: ${med.name}`,
+              body: `${profile.name} · ${dosageText}${mealPart}`,
+              doseKey,
+              medicationId: med.id,
+              medName: med.name,
+              profileName: profile.name,
+              dosageText,
+              mealPart,
+              date: dateKey,
+              scheduledTime: time,
+              melody,
+              soundEnabled: settings.soundEnabled,
+              vibrationEnabled: settings.vibrationEnabled,
+              afterOneHourSnooze: false,
+              isTest: false,
             });
           });
         }
       }
     }
 
-    candidates.sort((a, b) => a.atMs - b.atMs);
-    const batch = candidates.slice(0, MAX_SCHEDULED_NOTIFICATIONS).map((c) => c.notification);
+    candidates.sort((a, b) => a.triggerAtMs - b.triggerAtMs);
+    const batch = candidates.slice(0, MAX_SCHEDULED_NOTIFICATIONS);
 
-    if (batch.length > 0) {
-      await LocalNotifications.schedule({ notifications: batch });
-    }
+    await TabletkyAlarm.syncAlarms({ alarms: batch });
   } catch {
     // Gracefully ignore scheduling errors on unsupported platforms
   }
@@ -289,48 +287,39 @@ export async function scheduleNativeSnoozeNotification(params: {
   minutes: number;
   afterOneHourSnooze: boolean;
   soundEnabled: boolean;
+  vibrationEnabled: boolean;
+  melody: NotificationMelodyId;
 }): Promise<void> {
   if (!isNativeAndroidApp()) return;
   try {
     await initNativeNotifications();
-    await cancelNativeDoseNotifications(params.doseKey);
+    const snoozeUntil = Date.now() + params.minutes * 60 * 1000;
 
-    const baseSnoozeMs = Date.now() + params.minutes * 60 * 1000;
-    const ids = getSnoozeAlarmIds(params.doseKey);
-    const actionTypeId = params.afterOneHourSnooze
-      ? ACTION_TYPE_AFTER_HOUR
-      : ACTION_TYPE_INITIAL;
+    const alarm: NativeAlarmPayload = {
+      id: 0, // assigned natively in scheduleSnoozeFamily
+      triggerAtMs: snoozeUntil,
+      title: `Нагадування: ${params.medName}`,
+      body: `${params.profileName} · ${params.dosageText}${params.mealPart || ''}`,
+      doseKey: params.doseKey,
+      medicationId: params.medicationId,
+      medName: params.medName,
+      profileName: params.profileName,
+      dosageText: params.dosageText,
+      mealPart: params.mealPart || '',
+      date: params.date,
+      scheduledTime: params.scheduledTime,
+      melody: params.melody || DEFAULT_MELODY_ID,
+      soundEnabled: params.soundEnabled,
+      vibrationEnabled: params.vibrationEnabled,
+      afterOneHourSnooze: params.afterOneHourSnooze,
+      isTest: false,
+    };
 
-    // Schedule the snoozed alarm + automatic +10/+20 min follow-ups if swiped/ignored again
-    const notifications: LocalNotificationSchema[] = [0, 10, 20].map((extraOffset, idx) => {
-      const triggerMs = baseSnoozeMs + extraOffset * 60 * 1000;
-      return {
-        id: ids[idx],
-        title: `Нагадування: ${params.medName}`,
-        body: `${params.profileName} · ${params.dosageText}${params.mealPart || ''}`,
-        channelId: CHANNEL_ID,
-        sound: params.soundEnabled ? SOUND_FILE : undefined,
-        actionTypeId,
-        schedule: {
-          at: new Date(triggerMs),
-          allowWhileIdle: true,
-        },
-        extra: {
-          doseKey: params.doseKey,
-          medicationId: params.medicationId,
-          medName: params.medName,
-          profileName: params.profileName,
-          dosageText: params.dosageText,
-          mealPart: params.mealPart || '',
-          date: params.date,
-          scheduledTime: params.scheduledTime,
-          afterOneHourSnooze: params.afterOneHourSnooze,
-          isTest: false,
-        },
-      };
+    await TabletkyAlarm.scheduleSnooze({
+      alarm,
+      snoozeUntil,
+      afterOneHourSnooze: params.afterOneHourSnooze,
     });
-
-    await LocalNotifications.schedule({ notifications });
   } catch {}
 }
 
@@ -338,7 +327,7 @@ export async function scheduleNativeTestNotification(
   med: Medication,
   profile: Profile,
   delaySeconds = 0,
-  soundEnabled = true
+  settings?: NotificationSettings
 ): Promise<boolean> {
   if (!isNativeAndroidApp()) return false;
   try {
@@ -346,26 +335,28 @@ export async function scheduleNativeTestNotification(
     if (perm !== 'granted') return false;
 
     const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength);
-    const triggerDate = new Date(Date.now() + Math.max(1, delaySeconds) * 1000);
+    const triggerAtMs = Date.now() + Math.max(1, delaySeconds) * 1000;
 
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          id: 2100000001,
-          title: `Тестове нагадування: ${med.name}`,
-          body: `${profile.name} · ${dosageText}`,
-          channelId: CHANNEL_ID,
-          sound: soundEnabled ? SOUND_FILE : undefined,
-          schedule: {
-            at: triggerDate,
-            allowWhileIdle: true,
-          },
-          extra: {
-            isTest: true,
-            medicationId: med.id,
-          },
-        },
-      ],
+    await TabletkyAlarm.scheduleTest({
+      alarm: {
+        id: 2100000001,
+        triggerAtMs,
+        title: `Тестове нагадування: ${med.name}`,
+        body: `${profile.name} · ${dosageText}`,
+        doseKey: `test_${med.id}`,
+        medicationId: med.id,
+        medName: med.name,
+        profileName: profile.name,
+        dosageText,
+        mealPart: '',
+        date: getTodayKey(),
+        scheduledTime: '',
+        melody: settings?.melody || DEFAULT_MELODY_ID,
+        soundEnabled: settings?.soundEnabled ?? true,
+        vibrationEnabled: settings?.vibrationEnabled ?? true,
+        afterOneHourSnooze: false,
+        isTest: true,
+      },
     });
     return true;
   } catch {
@@ -374,26 +365,31 @@ export async function scheduleNativeTestNotification(
 }
 
 export interface NativeActionHandlers {
-  onAction: (actionId: string, extra: Record<string, unknown>) => void;
-  onForegroundReceived: (extra: Record<string, unknown>) => void;
+  onTap: (alarm: Record<string, unknown>) => void;
+  onForegroundReceived: (alarm: Record<string, unknown>) => void;
+  onBackgroundAction: (event: NativeBackgroundActionEvent) => void;
 }
 
 export function attachNativeNotificationListeners(handlers: NativeActionHandlers): () => void {
   if (!isNativeAndroidApp()) return () => {};
 
-  const handles: Promise<{ remove: () => Promise<void> }>[] = [];
+  const handles: Promise<PluginListenerHandle>[] = [];
 
   handles.push(
-    LocalNotifications.addListener('localNotificationActionPerformed', (event: ActionPerformed) => {
-      const extra = (event.notification.extra || {}) as Record<string, unknown>;
-      handlers.onAction(event.actionId, extra);
+    TabletkyAlarm.addListener('alarmTapped', (alarm) => {
+      handlers.onTap(alarm);
     })
   );
 
   handles.push(
-    LocalNotifications.addListener('localNotificationReceived', (notification) => {
-      const extra = (notification.extra || {}) as Record<string, unknown>;
-      handlers.onForegroundReceived(extra);
+    TabletkyAlarm.addListener('alarmReceivedInForeground', (alarm) => {
+      handlers.onForegroundReceived(alarm);
+    })
+  );
+
+  handles.push(
+    TabletkyAlarm.addListener('backgroundAction', (event) => {
+      handlers.onBackgroundAction(event);
     })
   );
 
