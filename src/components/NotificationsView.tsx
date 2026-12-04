@@ -1,0 +1,427 @@
+import React, { useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Bell,
+  BellRing,
+  CalendarPlus,
+  CheckCircle2,
+  Download,
+  FileJson,
+  Smartphone,
+  Upload,
+  Vibrate,
+  Volume2,
+} from 'lucide-react';
+import { DoseLog, Medication, NotificationSettings, Profile } from '../types/medication';
+import {
+  AppBackupData,
+  createBackupPayload,
+  downloadBackupJSON,
+  parseAndValidateBackupJSON,
+  ParsedBackupResult,
+} from '../utils/backup';
+import { isNativeAndroidApp } from '../utils/nativeNotifications';
+import { NotificationPermissionState } from '../utils/notifications';
+import { downloadICSFile, isMedicationArchived } from '../utils/schedule';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface NotificationsViewProps {
+  permission: NotificationPermissionState;
+  settings: NotificationSettings;
+  medications: Medication[];
+  profiles: Profile[];
+  logs: Record<string, DoseLog>;
+  scheduledTestCountdown: number | null;
+  onEnableNotifications: () => void;
+  onUpdateSettings: (updates: Partial<NotificationSettings>) => void;
+  onTestNow: () => void;
+  onTestDelayed: () => void;
+  onImportBackup: (backup: AppBackupData) => void;
+}
+
+export const NotificationsView: React.FC<NotificationsViewProps> = ({
+  permission,
+  settings,
+  medications,
+  profiles,
+  logs,
+  scheduledTestCountdown,
+  onEnableNotifications,
+  onUpdateSettings,
+  onTestNow,
+  onTestDelayed,
+  onImportBackup,
+}) => {
+  const activeCount = medications.filter((m) => m.active && !isMedicationArchived(m)).length;
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [pendingImport, setPendingImport] = useState<ParsedBackupResult | null>(null);
+  const [backupMessage, setBackupMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const handleExportJSON = () => {
+    const payload = createBackupPayload({
+      profiles,
+      medications,
+      logs,
+      notificationSettings: settings,
+    });
+    downloadBackupJSON(payload);
+    setBackupMessage({
+      type: 'success',
+      text: 'Файл резервної копії збережено. Перешліть його на інший пристрій для імпорту.',
+    });
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setBackupMessage(null);
+    try {
+      const text = await file.text();
+      const parsed = parseAndValidateBackupJSON(text);
+      setPendingImport(parsed);
+    } catch (err) {
+      setPendingImport(null);
+      setBackupMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Не вдалося прочитати файл JSON.',
+      });
+    }
+  };
+
+  const handleConfirmImport = () => {
+    if (!pendingImport) return;
+    onImportBackup(pendingImport.data);
+    setBackupMessage({
+      type: 'success',
+      text: `Дані успішно перенесено: профілів — ${pendingImport.stats.profilesCount}, ліків — ${pendingImport.stats.medicationsCount}, відміток історії — ${pendingImport.stats.logsCount}.`,
+    });
+    setPendingImport(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+          Сповіщення та дані
+        </h1>
+        <p className="text-sm text-slate-500 mt-0.5">
+          Налаштуйте нагадування на телефон, перенесення даних у JSON та календарні будильники.
+        </p>
+      </div>
+
+      {/* System Notification Permission Card */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
+              <BellRing className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Системні сповіщення</h2>
+              <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold">
+                {permission === 'granted' ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-700">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Дозволено на цьому пристрої
+                  </span>
+                ) : permission === 'denied' ? (
+                  <span className="inline-flex items-center gap-1 text-amber-700">
+                    <AlertCircle className="w-4 h-4" />
+                    Заблоковано в налаштуваннях браузера
+                  </span>
+                ) : permission === 'unsupported' ? (
+                  <span className="inline-flex items-center gap-1 text-slate-600">
+                    <AlertCircle className="w-4 h-4" />
+                    Використовуються внутрішні сповіщення та експорт у календар
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[#0D7A72]">
+                    <Bell className="w-4 h-4" />
+                    Потрібен дозвіл для push-сповіщень
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {permission === 'default' && (
+          <button
+            type="button"
+            onClick={onEnableNotifications}
+            className="w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition"
+          >
+            Дозволити сповіщення на телефон
+          </button>
+        )}
+
+        {permission === 'denied' && (
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Щоб увімкнути системні сповіщення, відкрийте налаштування сайту в адресному рядку браузера та змініть «Сповіщення» на «Дозволити». Внутрішній сигнал та календарні нагадування працюють уже зараз.
+          </p>
+        )}
+
+        {/* Test Buttons */}
+        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onTestNow}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 active:scale-[0.98] transition"
+          >
+            Перевірити сповіщення зараз
+          </button>
+
+          <button
+            type="button"
+            disabled={scheduledTestCountdown !== null}
+            onClick={onTestDelayed}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold hover:bg-slate-200 disabled:opacity-60 transition tabular-nums"
+          >
+            {scheduledTestCountdown !== null
+              ? `Спрацює через ${scheduledTestCountdown} с...`
+              : 'Тест через 5 секунд'}
+          </button>
+        </div>
+
+        <p className="text-xs text-slate-500 leading-relaxed">
+          {isNativeAndroidApp()
+            ? 'Увімкнено нативні офлайн-сповіщення Android: будильники приходять зі звуком та вібрацією навіть коли додаток повністю закритий і без інтернету.'
+            : 'У браузері звук та сповіщення працюють, коли додаток відкритий або згорнутий у фоні. Для офлайн-сповіщень при закритому додатку встановіть Android-версію (.apk) або додайте розклад у календар телефону нижче.'}
+        </p>
+      </div>
+
+      {/* Sound & Vibration Settings */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100">
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+              <Bell className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Нагадування за розкладом</p>
+              <p className="text-xs text-slate-500">Автоматично нагадувати у вказаний час</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.enabled}
+            onClick={() => onUpdateSettings({ enabled: !settings.enabled })}
+            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+              settings.enabled ? 'bg-[#0D7A72]' : 'bg-slate-200'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                settings.enabled ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+              <Volume2 className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Звуковий сигнал</p>
+              <p className="text-xs text-slate-500">М&apos;який мелодійний сигнал під час нагадування</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.soundEnabled}
+            onClick={() => onUpdateSettings({ soundEnabled: !settings.soundEnabled })}
+            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+              settings.soundEnabled ? 'bg-[#0D7A72]' : 'bg-slate-200'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                settings.soundEnabled ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+              <Vibrate className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Вібрація телефону</p>
+              <p className="text-xs text-slate-500">Тактильний відгук на Android-смартфонах</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.vibrationEnabled}
+            onClick={() => onUpdateSettings({ vibrationEnabled: !settings.vibrationEnabled })}
+            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+              settings.vibrationEnabled ? 'bg-[#0D7A72]' : 'bg-slate-200'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                settings.vibrationEnabled ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+      </div>
+
+      {/* JSON Export / Import for Device Transfer */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
+            <FileJson className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Перенесення даних на інший пристрій (JSON)
+            </h2>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              Збережіть усі профілі, активні курси, архів та історію прийомів у JSON-файл, щоб відновити їх на іншому телефоні або комп&apos;ютері.
+            </p>
+          </div>
+        </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          onChange={handleFileSelected}
+          className="hidden"
+          aria-label="Обрати JSON-файл для імпорту"
+        />
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleExportJSON}
+            className="min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <Download className="w-4 h-4" />
+            <span>Експорт у JSON</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Імпорт із JSON</span>
+          </button>
+        </div>
+
+        {/* Inline confirmation before overwriting local data */}
+        {pendingImport && (
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 space-y-3">
+            <div className="text-xs text-slate-800 space-y-1">
+              <p className="font-bold text-slate-900">Підтвердіть імпорт даних</p>
+              <p className="tabular-nums">
+                У файлі знайдено: профілів — <strong>{pendingImport.stats.profilesCount}</strong> ·
+                курсів ліків (разом з архівом) — <strong>{pendingImport.stats.medicationsCount}</strong> ·
+                відміток історії — <strong>{pendingImport.stats.logsCount}</strong>.
+              </p>
+              <p className="text-amber-800">
+                Поточні дані на цьому пристрої будуть замінені даними з файлу.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleConfirmImport}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition"
+              >
+                Замінити та імпортувати
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
+              >
+                Скасувати
+              </button>
+            </div>
+          </div>
+        )}
+
+        {backupMessage && (
+          <div
+            role="status"
+            className={`rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${
+              backupMessage.type === 'success'
+                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border border-rose-200 text-rose-800'
+            }`}
+          >
+            {backupMessage.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            )}
+            <span>{backupMessage.text}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Native Phone Calendar Export (.ics) */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-3.5">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0">
+            <CalendarPlus className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Гарантовані будильники в календарі телефону
+            </h2>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              Експортуйте всі активні курси ({activeCount}) у рідний Календар iPhone або Google Календар. Так телефон сповістить вас точно вчасно навіть тоді, коли браузер повністю закритий.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={activeCount === 0}
+          onClick={() => downloadICSFile(medications, profiles, 'tabletky-rozklad.ics')}
+          className="min-h-[48px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 disabled:opacity-50 transition inline-flex items-center justify-center gap-2"
+        >
+          <CalendarPlus className="w-4 h-4" />
+          <span>Додати всі нагадування у календар (.ics)</span>
+        </button>
+      </div>
+
+      {/* Install PWA on Phone (shown in browser, hidden when already running as native Android APK) */}
+      {!isNativeAndroidApp() && (
+        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-3.5">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
+              <Smartphone className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Встановити додаток на телефон</h2>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                «Таблетки» працює як окремий мобільний додаток на головному екрані iPhone та Android без інтернету.
+              </p>
+            </div>
+          </div>
+
+          <PWAInstallButton variant="primary" showFallbackGuide />
+        </div>
+      )}
+    </div>
+  );
+};

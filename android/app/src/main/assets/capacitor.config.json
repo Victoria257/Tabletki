@@ -1,0 +1,14 @@
+{
+	"appId": "ua.tabletky.app",
+	"appName": "Таблетки",
+	"webDir": "dist",
+	"android": {
+		"allowMixedContent": false,
+		"backgroundColor": "#F6F8F9"
+	},
+	"plugins": {
+		"LocalNotifications": {
+			"iconColor": "#16A34A"
+		}
+	}
+}

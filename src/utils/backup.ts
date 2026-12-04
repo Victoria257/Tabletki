@@ -1,0 +1,247 @@
+import {
+  DoseLog,
+  MEDICATION_FORMS,
+  MealTiming,
+  Medication,
+  MedicationForm,
+  NotificationSettings,
+  PROFILE_COLOR_STYLES,
+  Profile,
+  ProfileColor,
+  ProfileRelation,
+} from '../types/medication';
+import { getTodayKey } from './schedule';
+
+export interface AppBackupData {
+  version: 1;
+  app: 'tabletky';
+  exportedAt: string;
+  profiles: Profile[];
+  medications: Medication[];
+  logs: Record<string, DoseLog>;
+  notificationSettings?: NotificationSettings;
+}
+
+export interface ParsedBackupResult {
+  data: AppBackupData;
+  stats: {
+    profilesCount: number;
+    medicationsCount: number;
+    logsCount: number;
+  };
+}
+
+const VALID_FORMS = new Set<string>(Object.keys(MEDICATION_FORMS));
+const VALID_COLORS = new Set<string>(Object.keys(PROFILE_COLOR_STYLES));
+const VALID_RELATIONS = new Set<ProfileRelation>(['self', 'child', 'parent', 'partner', 'other']);
+const VALID_MEAL_TIMINGS = new Set<MealTiming>(['any', 'before', 'during', 'after']);
+
+export function createBackupPayload(params: {
+  profiles: Profile[];
+  medications: Medication[];
+  logs: Record<string, DoseLog>;
+  notificationSettings: NotificationSettings;
+}): AppBackupData {
+  return {
+    version: 1,
+    app: 'tabletky',
+    exportedAt: new Date().toISOString(),
+    profiles: params.profiles,
+    medications: params.medications,
+    logs: params.logs,
+    notificationSettings: params.notificationSettings,
+  };
+}
+
+export function downloadBackupJSON(backup: AppBackupData): void {
+  const json = JSON.stringify(backup, null, 2);
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `tabletky-backup-${getTodayKey()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('Файл пошкоджено або це не коректний JSON.');
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Невірний формат файлу резервної копії.');
+  }
+
+  const obj = parsed as Record<string, unknown>;
+
+  if (!Array.isArray(obj.profiles) || !Array.isArray(obj.medications)) {
+    throw new Error('У файлі відсутні списки профілів або ліків.');
+  }
+
+  // Validate & sanitize profiles
+  const profiles: Profile[] = [];
+  const profileIds = new Set<string>();
+
+  for (const item of obj.profiles) {
+    if (!item || typeof item !== 'object') continue;
+    const p = item as Record<string, unknown>;
+    if (typeof p.id !== 'string' || !p.id.trim() || typeof p.name !== 'string' || !p.name.trim()) {
+      continue;
+    }
+    const relation: ProfileRelation =
+      typeof p.relation === 'string' && VALID_RELATIONS.has(p.relation as ProfileRelation)
+        ? (p.relation as ProfileRelation)
+        : 'other';
+    const color: ProfileColor =
+      typeof p.color === 'string' && VALID_COLORS.has(p.color)
+        ? (p.color as ProfileColor)
+        : 'teal';
+
+    profiles.push({
+      id: p.id.trim(),
+      name: p.name.trim().slice(0, 60),
+      relation,
+      color,
+      isDefault: Boolean(p.isDefault),
+    });
+    profileIds.add(p.id.trim());
+  }
+
+  if (profiles.length === 0) {
+    throw new Error('У файлі не знайдено жодного коректного профілю.');
+  }
+
+  const fallbackProfileId = profiles[0].id;
+
+  // Validate & sanitize medications
+  const medications: Medication[] = [];
+  for (const item of obj.medications) {
+    if (!item || typeof item !== 'object') continue;
+    const m = item as Record<string, unknown>;
+    if (typeof m.id !== 'string' || !m.id.trim() || typeof m.name !== 'string' || !m.name.trim()) {
+      continue;
+    }
+
+    const form: MedicationForm =
+      typeof m.form === 'string' && VALID_FORMS.has(m.form)
+        ? (m.form as MedicationForm)
+        : 'tablet';
+
+    const rawTimes = Array.isArray(m.scheduleTimes)
+      ? m.scheduleTimes.filter(
+          (t): t is string => typeof t === 'string' && /^\d{2}:\d{2}$/.test(t)
+        )
+      : [];
+    const scheduleTimes = rawTimes.length > 0 ? Array.from(new Set(rawTimes)).sort() : ['09:00'];
+
+    const dosageAmount =
+      typeof m.dosageAmount === 'number' && Number.isFinite(m.dosageAmount) && m.dosageAmount > 0
+        ? m.dosageAmount
+        : 1;
+
+    const durationDays =
+      m.durationDays === null
+        ? null
+        : typeof m.durationDays === 'number' && Number.isFinite(m.durationDays) && m.durationDays >= 1
+        ? Math.round(m.durationDays)
+        : null;
+
+    const startDate =
+      typeof m.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(m.startDate)
+        ? m.startDate
+        : getTodayKey();
+
+    const mealTiming: MealTiming =
+      typeof m.mealTiming === 'string' && VALID_MEAL_TIMINGS.has(m.mealTiming as MealTiming)
+        ? (m.mealTiming as MealTiming)
+        : 'any';
+
+    const profileId =
+      typeof m.profileId === 'string' && profileIds.has(m.profileId)
+        ? m.profileId
+        : fallbackProfileId;
+
+    medications.push({
+      id: m.id.trim(),
+      profileId,
+      name: m.name.trim().slice(0, 120),
+      form,
+      dosageAmount,
+      strength: typeof m.strength === 'string' && m.strength.trim() ? m.strength.trim() : undefined,
+      timesPerDay: scheduleTimes.length,
+      scheduleTimes,
+      durationDays,
+      startDate,
+      mealTiming,
+      notes: typeof m.notes === 'string' && m.notes.trim() ? m.notes.trim() : undefined,
+      active: typeof m.active === 'boolean' ? m.active : true,
+      archived: typeof m.archived === 'boolean' ? m.archived : undefined,
+      archivedAt:
+        typeof m.archivedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(m.archivedAt)
+          ? m.archivedAt
+          : undefined,
+      createdAt:
+        typeof m.createdAt === 'string' && m.createdAt ? m.createdAt : new Date().toISOString(),
+    });
+  }
+
+  // Validate & sanitize dose logs
+  const logs: Record<string, DoseLog> = {};
+  if (obj.logs && typeof obj.logs === 'object' && !Array.isArray(obj.logs)) {
+    for (const [key, value] of Object.entries(obj.logs as Record<string, unknown>)) {
+      if (!value || typeof value !== 'object') continue;
+      const entry = value as Record<string, unknown>;
+      if (
+        typeof entry.medicationId === 'string' &&
+        typeof entry.date === 'string' &&
+        typeof entry.scheduledTime === 'string' &&
+        (entry.status === 'taken' || entry.status === 'skipped')
+      ) {
+        logs[key] = {
+          doseKey: typeof entry.doseKey === 'string' ? entry.doseKey : key,
+          medicationId: entry.medicationId,
+          date: entry.date,
+          scheduledTime: entry.scheduledTime,
+          status: entry.status,
+          recordedAt:
+            typeof entry.recordedAt === 'string' ? entry.recordedAt : new Date().toISOString(),
+        };
+      }
+    }
+  }
+
+  let notificationSettings: NotificationSettings | undefined;
+  if (obj.notificationSettings && typeof obj.notificationSettings === 'object') {
+    const ns = obj.notificationSettings as Record<string, unknown>;
+    notificationSettings = {
+      enabled: typeof ns.enabled === 'boolean' ? ns.enabled : true,
+      soundEnabled: typeof ns.soundEnabled === 'boolean' ? ns.soundEnabled : true,
+      vibrationEnabled: typeof ns.vibrationEnabled === 'boolean' ? ns.vibrationEnabled : true,
+    };
+  }
+
+  const data: AppBackupData = {
+    version: 1,
+    app: 'tabletky',
+    exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : new Date().toISOString(),
+    profiles,
+    medications,
+    logs,
+    notificationSettings,
+  };
+
+  return {
+    data,
+    stats: {
+      profilesCount: profiles.length,
+      medicationsCount: medications.length,
+      logsCount: Object.keys(logs).length,
+    },
+  };
+}

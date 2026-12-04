@@ -1,0 +1,620 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActiveAlert,
+  DoseLog,
+  DoseLogStatus,
+  MEAL_TIMING_LABELS,
+  Medication,
+  NotificationSettings,
+  Profile,
+  SnoozedDose,
+} from '../types/medication';
+import { AppBackupData } from '../utils/backup';
+import {
+  dispatchPhoneNotification,
+  getNotificationPermission,
+  initAudioUnlock,
+  NotificationPermissionState,
+  requestNotificationPermission,
+  unlockNotificationAudio,
+} from '../utils/notifications';
+import {
+  attachNativeNotificationListeners,
+  checkNativeNotificationPermission,
+  initNativeNotifications,
+  isNativeAndroidApp,
+  requestNativeNotificationPermission,
+  scheduleNativeSnoozeNotification,
+  scheduleNativeTestNotification,
+  syncNativeMedicationAlarms,
+} from '../utils/nativeNotifications';
+import {
+  formatDosageUk,
+  getCurrentTimeHHMM,
+  getTodayKey,
+  isMedicationActiveOnDate,
+  makeDoseKey,
+} from '../utils/schedule';
+
+const STORAGE_KEYS = {
+  profiles: 'vchasno_profiles_v1',
+  medications: 'vchasno_medications_v1',
+  logs: 'vchasno_dose_logs_v1',
+  settings: 'vchasno_notif_settings_v1',
+  notified: 'vchasno_notified_keys_v1',
+};
+
+const DEFAULT_PROFILES: Profile[] = [
+  {
+    id: 'profile-self',
+    name: 'Мені',
+    relation: 'self',
+    color: 'teal',
+    isDefault: true,
+  },
+  {
+    id: 'profile-child',
+    name: 'Дитині',
+    relation: 'child',
+    color: 'sky',
+    isDefault: true,
+  },
+];
+
+const LEGACY_STARTER_IDS = new Set([
+  'med-starter-1',
+  'med-starter-2',
+  'med-starter-3',
+]);
+
+function loadJSON<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function useMedicationStore() {
+  const [profiles, setProfiles] = useState<Profile[]>(() =>
+    loadJSON<Profile[]>(STORAGE_KEYS.profiles, DEFAULT_PROFILES)
+  );
+
+  const [medications, setMedications] = useState<Medication[]>(() => {
+    const stored = loadJSON<Medication[]>(STORAGE_KEYS.medications, []);
+    return stored.filter((m) => !LEGACY_STARTER_IDS.has(m.id));
+  });
+
+  const [logs, setLogs] = useState<Record<string, DoseLog>>(() => {
+    const stored = loadJSON<Record<string, DoseLog>>(STORAGE_KEYS.logs, {});
+    const cleaned: Record<string, DoseLog> = {};
+    for (const [key, entry] of Object.entries(stored)) {
+      if (!LEGACY_STARTER_IDS.has(entry.medicationId)) {
+        cleaned[key] = entry;
+      }
+    }
+    return cleaned;
+  });
+
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() =>
+    loadJSON<NotificationSettings>(STORAGE_KEYS.settings, {
+      enabled: true,
+      soundEnabled: true,
+      vibrationEnabled: true,
+    })
+  );
+
+  const [permission, setPermission] = useState<NotificationPermissionState>(() =>
+    getNotificationPermission()
+  );
+
+  const [snoozed, setSnoozed] = useState<SnoozedDose[]>([]);
+  const [activeAlert, setActiveAlert] = useState<ActiveAlert | null>(null);
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [scheduledTestCountdown, setScheduledTestCountdown] = useState<number | null>(null);
+
+  const notifiedKeysRef = useRef<Set<string>>(
+    new Set(loadJSON<string[]>(STORAGE_KEYS.notified, []))
+  );
+
+  // Sync to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.profiles, JSON.stringify(profiles));
+    } catch {}
+  }, [profiles]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.medications, JSON.stringify(medications));
+    } catch {}
+  }, [medications]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.logs, JSON.stringify(logs));
+    } catch {}
+  }, [logs]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(notificationSettings));
+    } catch {}
+  }, [notificationSettings]);
+
+  const markKeyNotified = useCallback((key: string) => {
+    notifiedKeysRef.current.add(key);
+    try {
+      const recent = Array.from(notifiedKeysRef.current).slice(-200);
+      localStorage.setItem(STORAGE_KEYS.notified, JSON.stringify(recent));
+    } catch {}
+  }, []);
+
+  // Unlock audio on first user interaction so scheduled chimes are audible
+  useEffect(() => {
+    return initAudioUnlock();
+  }, []);
+
+  // Initialize native Android notification channel & permission state when running as APK
+  useEffect(() => {
+    if (!isNativeAndroidApp()) return;
+    initNativeNotifications();
+    checkNativeNotificationPermission().then((perm) => setPermission(perm));
+  }, []);
+
+  // Automatically sync upcoming 14-day medication alarms into Android AlarmManager (works offline & closed)
+  useEffect(() => {
+    if (!isNativeAndroidApp()) return;
+    syncNativeMedicationAlarms(medications, profiles, logs, notificationSettings);
+  }, [medications, profiles, logs, notificationSettings, permission]);
+
+  // Trigger a reminder alert (both OS phone notification and in-app alarm modal)
+  const fireReminder = useCallback(
+    (med: Medication, profile: Profile, date: string, scheduledTime: string, isTest = false) => {
+      const doseKey = makeDoseKey(med.id, date, scheduledTime);
+      const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength);
+      const mealPart =
+        med.mealTiming !== 'any' ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}` : '';
+      const title = isTest
+        ? `Тестове нагадування: ${med.name}`
+        : `Час прийому: ${med.name}`;
+      const body = `${profile.name} · ${dosageText}${mealPart}`;
+
+      setActiveAlert({
+        id: `${doseKey}_${Date.now()}`,
+        doseKey,
+        medication: med,
+        profile,
+        date,
+        scheduledTime,
+        isTest,
+      });
+
+      dispatchPhoneNotification({
+        title,
+        body,
+        tag: isTest ? `test-${Date.now()}` : doseKey,
+        soundEnabled: notificationSettings.soundEnabled,
+        vibrationEnabled: notificationSettings.vibrationEnabled,
+        data: {
+          doseKey,
+          medicationId: med.id,
+          date,
+          scheduledTime,
+          isTest,
+        },
+      });
+    },
+    [notificationSettings.soundEnabled, notificationSettings.vibrationEnabled]
+  );
+
+  // Resilient reminder checker: main interval + Web Worker ticker + visibility/focus catch-up
+  useEffect(() => {
+    const checkReminders = () => {
+      const current = new Date();
+      setNow(current);
+
+      if (!notificationSettings.enabled) return;
+
+      const todayKey = getTodayKey();
+      const nowMinutes = current.getHours() * 60 + current.getMinutes();
+      const profileMap = new Map(profiles.map((p) => [p.id, p]));
+
+      // 1. Check snoozed reminders first
+      const dueSnoozes = snoozed.filter((s) => s.snoozeUntil <= current.getTime());
+      if (dueSnoozes.length > 0) {
+        const dueSet = new Set(dueSnoozes.map((s) => s.doseKey));
+        setSnoozed((prev) => prev.filter((s) => !dueSet.has(s.doseKey)));
+        const first = dueSnoozes[0];
+        const med = medications.find((m) => m.id === first.medicationId);
+        const profile = med ? profileMap.get(med.profileId) : undefined;
+        if (med && profile && !logs[first.doseKey]) {
+          fireReminder(med, profile, first.date, first.scheduledTime, false);
+          return;
+        }
+      }
+
+      // 2. Check scheduled reminders for today with a 15-minute catch-up window
+      // (so background tab throttling never silently skips a scheduled minute)
+      for (const med of medications) {
+        if (!isMedicationActiveOnDate(med, todayKey)) continue;
+        const profile = profileMap.get(med.profileId);
+        if (!profile) continue;
+
+        for (const time of med.scheduleTimes) {
+          const [hh, mm] = time.split(':').map(Number);
+          if (Number.isNaN(hh) || Number.isNaN(mm)) continue;
+          const schedMinutes = hh * 60 + mm;
+          const elapsed = nowMinutes - schedMinutes;
+          if (elapsed < 0 || elapsed > 15) continue;
+
+          const doseKey = makeDoseKey(med.id, todayKey, time);
+          if (logs[doseKey]) continue;
+          if (notifiedKeysRef.current.has(doseKey)) continue;
+
+          markKeyNotified(doseKey);
+          fireReminder(med, profile, todayKey, time, false);
+          return;
+        }
+      }
+    };
+
+    // Run immediately on dependency/schedule change
+    checkReminders();
+
+    const interval = window.setInterval(checkReminders, 10000);
+
+    // Web Worker ticker resists background/minimized tab throttling better than main-thread timers
+    let worker: Worker | null = null;
+    let workerUrl: string | null = null;
+    try {
+      const workerCode = `setInterval(() => postMessage('tick'), 5000);`;
+      const blob = new Blob([workerCode], { type: 'application/javascript' });
+      workerUrl = URL.createObjectURL(blob);
+      worker = new Worker(workerUrl);
+      worker.onmessage = () => checkReminders();
+    } catch {
+      // Fallback to standard setInterval if Worker is restricted
+    }
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        checkReminders();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      if (worker) worker.terminate();
+      if (workerUrl) URL.revokeObjectURL(workerUrl);
+    };
+  }, [
+    medications,
+    profiles,
+    logs,
+    snoozed,
+    notificationSettings.enabled,
+    fireReminder,
+    markKeyNotified,
+  ]);
+
+  // CRUD: Profiles
+  const addProfile = useCallback((profileData: Omit<Profile, 'id'>): Profile => {
+    const newProfile: Profile = {
+      ...profileData,
+      id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    };
+    setProfiles((prev) => [...prev, newProfile]);
+    return newProfile;
+  }, []);
+
+  const updateProfile = useCallback((id: string, updates: Partial<Omit<Profile, 'id'>>) => {
+    setProfiles((prev) => prev.map((p) => (p.id === id ? { ...p, ...updates } : p)));
+  }, []);
+
+  const deleteProfile = useCallback((id: string) => {
+    setProfiles((prev) => {
+      if (prev.length <= 1) return prev;
+      return prev.filter((p) => p.id !== id);
+    });
+    setMedications((prev) => prev.filter((m) => m.profileId !== id));
+  }, []);
+
+  // CRUD: Medications
+  const addMedication = useCallback(
+    (medData: Omit<Medication, 'id' | 'createdAt' | 'active'>): Medication => {
+      const newMed: Medication = {
+        ...medData,
+        id: `med-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        active: true,
+        createdAt: new Date().toISOString(),
+      };
+      setMedications((prev) => [newMed, ...prev]);
+      return newMed;
+    },
+    []
+  );
+
+  const updateMedication = useCallback((id: string, updates: Partial<Omit<Medication, 'id'>>) => {
+    setMedications((prev) => prev.map((m) => (m.id === id ? { ...m, ...updates } : m)));
+  }, []);
+
+  const deleteMedication = useCallback((id: string) => {
+    setMedications((prev) => prev.filter((m) => m.id !== id));
+    setLogs((prev) => {
+      const next = { ...prev };
+      Object.keys(next).forEach((key) => {
+        if (next[key].medicationId === id) {
+          delete next[key];
+        }
+      });
+      return next;
+    });
+  }, []);
+
+  const completeMedication = useCallback((id: string) => {
+    const todayKey = getTodayKey();
+    setMedications((prev) =>
+      prev.map((m) =>
+        m.id === id
+          ? { ...m, active: false, archived: true, archivedAt: todayKey }
+          : m
+      )
+    );
+    setSnoozed((prev) => prev.filter((s) => s.medicationId !== id));
+    setActiveAlert((curr) => (curr?.medication.id === id ? null : curr));
+  }, []);
+
+  const repeatCourse = useCallback((id: string) => {
+    const todayKey = getTodayKey();
+    setMedications((prev) =>
+      prev.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              active: true,
+              archived: false,
+              archivedAt: undefined,
+              startDate: todayKey,
+            }
+          : m
+      )
+    );
+  }, []);
+
+  // Dose tracking
+  const logDose = useCallback(
+    (medicationId: string, date: string, scheduledTime: string, status: DoseLogStatus) => {
+      const doseKey = makeDoseKey(medicationId, date, scheduledTime);
+      setLogs((prev) => ({
+        ...prev,
+        [doseKey]: {
+          doseKey,
+          medicationId,
+          date,
+          scheduledTime,
+          status,
+          recordedAt: new Date().toISOString(),
+        },
+      }));
+      setSnoozed((prev) => prev.filter((s) => s.doseKey !== doseKey));
+      setActiveAlert((curr) => (curr?.doseKey === doseKey ? null : curr));
+    },
+    []
+  );
+
+  const clearDoseLog = useCallback((medicationId: string, date: string, scheduledTime: string) => {
+    const doseKey = makeDoseKey(medicationId, date, scheduledTime);
+    setLogs((prev) => {
+      const next = { ...prev };
+      delete next[doseKey];
+      return next;
+    });
+  }, []);
+
+  const snoozeDose = useCallback(
+    (medicationId: string, date: string, scheduledTime: string, minutes = 10) => {
+      const doseKey = makeDoseKey(medicationId, date, scheduledTime);
+      const snoozeUntil = Date.now() + minutes * 60 * 1000;
+      setSnoozed((prev) => [
+        ...prev.filter((s) => s.doseKey !== doseKey),
+        { doseKey, medicationId, date, scheduledTime, snoozeUntil },
+      ]);
+      setActiveAlert((curr) => (curr?.doseKey === doseKey ? null : curr));
+
+      if (isNativeAndroidApp()) {
+        const med = medications.find((m) => m.id === medicationId);
+        const profile = med ? profiles.find((p) => p.id === med.profileId) : undefined;
+        if (med && profile) {
+          scheduleNativeSnoozeNotification(med, profile, date, scheduledTime, minutes);
+        }
+      }
+    },
+    [medications, profiles]
+  );
+
+  const dismissAlert = useCallback(() => {
+    setActiveAlert(null);
+  }, []);
+
+  // Handle Taken / Snooze actions clicked directly in phone notification banner
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const handleSwMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (!msg || msg.type !== 'NOTIFICATION_ACTION' || !msg.data) return;
+      const { medicationId, date, scheduledTime, isTest } = msg.data;
+      if (isTest) {
+        dismissAlert();
+        return;
+      }
+      if (!medicationId || !date || !scheduledTime) return;
+      if (msg.action === 'taken') {
+        logDose(medicationId, date, scheduledTime, 'taken');
+      } else if (msg.action === 'snooze') {
+        snoozeDose(medicationId, date, scheduledTime, 10);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, [logDose, snoozeDose, dismissAlert]);
+
+  // Handle native Android lock-screen notification actions (Taken / Snooze)
+  useEffect(() => {
+    if (!isNativeAndroidApp()) return;
+    return attachNativeNotificationListeners({
+      onAction: (actionId, extra) => {
+        if (extra.isTest) {
+          dismissAlert();
+          return;
+        }
+        const medicationId = typeof extra.medicationId === 'string' ? extra.medicationId : '';
+        const date = typeof extra.date === 'string' ? extra.date : '';
+        const scheduledTime = typeof extra.scheduledTime === 'string' ? extra.scheduledTime : '';
+        if (!medicationId || !date || !scheduledTime) return;
+
+        if (actionId === 'taken') {
+          logDose(medicationId, date, scheduledTime, 'taken');
+        } else if (actionId === 'snooze') {
+          snoozeDose(medicationId, date, scheduledTime, 10);
+        }
+      },
+      onForegroundReceived: (extra) => {
+        const medicationId = typeof extra.medicationId === 'string' ? extra.medicationId : '';
+        const date = typeof extra.date === 'string' ? extra.date : getTodayKey();
+        const scheduledTime =
+          typeof extra.scheduledTime === 'string' ? extra.scheduledTime : getCurrentTimeHHMM();
+        const med = medications.find((m) => m.id === medicationId);
+        const profile = med ? profiles.find((p) => p.id === med.profileId) : undefined;
+        if (med && profile) {
+          const doseKey = makeDoseKey(med.id, date, scheduledTime);
+          markKeyNotified(doseKey);
+          setActiveAlert({
+            id: `${doseKey}_${Date.now()}`,
+            doseKey,
+            medication: med,
+            profile,
+            date,
+            scheduledTime,
+            isTest: Boolean(extra.isTest),
+          });
+        }
+      },
+    });
+  }, [medications, profiles, logDose, snoozeDose, dismissAlert, markKeyNotified]);
+
+  // Notification Permissions & Testing
+  const enablePhoneNotifications = useCallback(async () => {
+    const perm = isNativeAndroidApp()
+      ? await requestNativeNotificationPermission()
+      : await requestNotificationPermission();
+    setPermission(perm);
+    setNotificationSettings((prev) => ({ ...prev, enabled: true }));
+    return perm;
+  }, []);
+
+  const updateNotificationSettings = useCallback((updates: Partial<NotificationSettings>) => {
+    setNotificationSettings((prev) => ({ ...prev, ...updates }));
+  }, []);
+
+  const importBackup = useCallback((backup: AppBackupData) => {
+    setProfiles(backup.profiles);
+    setMedications(backup.medications);
+    setLogs(backup.logs);
+    if (backup.notificationSettings) {
+      setNotificationSettings(backup.notificationSettings);
+    }
+    setSnoozed([]);
+    setActiveAlert(null);
+  }, []);
+
+  const triggerTestReminder = useCallback(
+    (delaySeconds = 0) => {
+      unlockNotificationAudio();
+      const sampleMed: Medication = medications[0] || {
+        id: 'test-med',
+        profileId: profiles[0]?.id || 'profile-self',
+        name: 'Вітамін D3',
+        form: 'tablet',
+        dosageAmount: 1,
+        strength: '2000 МО',
+        timesPerDay: 1,
+        scheduleTimes: [getCurrentTimeHHMM()],
+        durationDays: 14,
+        startDate: getTodayKey(),
+        mealTiming: 'after',
+        active: true,
+        createdAt: new Date().toISOString(),
+      };
+      const sampleProfile =
+        profiles.find((p) => p.id === sampleMed.profileId) || profiles[0] || DEFAULT_PROFILES[0];
+
+      // On Android APK, schedule directly into Android's native LocalNotifications
+      if (isNativeAndroidApp()) {
+        scheduleNativeTestNotification(sampleMed, sampleProfile, delaySeconds);
+        if (delaySeconds <= 0) {
+          fireReminder(sampleMed, sampleProfile, getTodayKey(), getCurrentTimeHHMM(), true);
+          return;
+        }
+      }
+
+      if (delaySeconds <= 0) {
+        fireReminder(sampleMed, sampleProfile, getTodayKey(), getCurrentTimeHHMM(), true);
+        return;
+      }
+
+      setScheduledTestCountdown(delaySeconds);
+      let remaining = delaySeconds;
+      const timer = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          window.clearInterval(timer);
+          setScheduledTestCountdown(null);
+          if (!isNativeAndroidApp()) {
+            fireReminder(sampleMed, sampleProfile, getTodayKey(), getCurrentTimeHHMM(), true);
+          }
+        } else {
+          setScheduledTestCountdown(remaining);
+        }
+      }, 1000);
+    },
+    [medications, profiles, fireReminder]
+  );
+
+  return {
+    profiles,
+    medications,
+    logs,
+    snoozed,
+    now,
+    permission,
+    notificationSettings,
+    activeAlert,
+    scheduledTestCountdown,
+    addProfile,
+    updateProfile,
+    deleteProfile,
+    addMedication,
+    updateMedication,
+    deleteMedication,
+    completeMedication,
+    repeatCourse,
+    logDose,
+    clearDoseLog,
+    snoozeDose,
+    dismissAlert,
+    enablePhoneNotifications,
+    updateNotificationSettings,
+    triggerTestReminder,
+    importBackup,
+  };
+}
