@@ -86,12 +86,14 @@ interface TabletkyAlarmPluginInterface {
     filename: string;
     content: string;
     mimeType?: string;
+    isBase64?: boolean;
   }): Promise<{ saved: boolean; filename: string; location: string }>;
   shareFile(options: {
     title: string;
     filename: string;
     content: string;
     mimeType?: string;
+    isBase64?: boolean;
   }): Promise<void>;
   consumeIncomingBackup(): Promise<{ content?: string }>;
   shareText(options: { title: string; text: string }): Promise<void>;
@@ -211,9 +213,15 @@ export async function openNativeSoundSettings(
 export async function saveNativeBackupFile(
   filename: string,
   content: string,
-  mimeType = 'text/plain'
+  mimeType = 'text/plain',
+  isBase64 = false
 ): Promise<{ filename: string; location: string }> {
-  const res = await TabletkyAlarm.saveBackupFile({ filename, content, mimeType });
+  const res = await TabletkyAlarm.saveBackupFile({
+    filename,
+    content,
+    mimeType,
+    isBase64,
+  });
   return {
     filename: res?.filename || filename,
     location: res?.location || 'Завантаження (Downloads)',
@@ -225,6 +233,7 @@ export async function shareNativeFile(params: {
   filename: string;
   content: string;
   mimeType?: string;
+  isBase64?: boolean;
 }): Promise<boolean> {
   if (!isNativeAndroidApp()) return false;
   try {
@@ -233,6 +242,7 @@ export async function shareNativeFile(params: {
       filename: params.filename,
       content: params.content,
       mimeType: params.mimeType || 'text/plain',
+      isBase64: Boolean(params.isBase64),
     });
     return true;
   } catch {

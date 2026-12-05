@@ -1,3 +1,4 @@
+import * as XLSX from 'xlsx';
 import {
   CABINET_CATEGORY_LABELS,
   CabinetAudience,
@@ -392,112 +393,91 @@ export function formatCabinetShareText(
   return lines.join('\n');
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /**
- * Generates an Excel-compatible spreadsheet (.xls) with styled columns, colors for expired/warnings,
- * and UTF-8 encoding so it opens cleanly in Excel, Google Sheets, WPS Office, or any phone viewer.
+ * Generates a real binary Excel (.xlsx) workbook with auto-sized columns
+ * that opens natively in Microsoft Excel, Google Sheets, WPS Office, and iOS/Android Excel apps.
  */
-export function buildCabinetExcelContent(
+export function buildCabinetXlsxWorkbook(
   items: CabinetItem[],
-  profiles: Profile[],
-  filterTitle?: string
-): string {
+  profiles: Profile[]
+): XLSX.WorkBook {
   const todayKey = getTodayKey();
-  const titleText =
-    filterTitle && filterTitle !== 'Усі'
-      ? `Домашня аптечка (${filterTitle}) — станом на ${formatFullDateDot(todayKey)}`
-      : `Домашня аптечка — станом на ${formatFullDateDot(todayKey)}`;
 
-  const rowsHtml = items
-    .map((item, idx) => {
-      const expiry = getEffectiveExpiryInfo(item, todayKey);
-      const audience = formatAudienceLabel(item.audience, profiles);
-      const qty = formatQuantityWithUnit(item.quantity, item.unit);
-      const generalExp = expiry.generalExpiryDate
-        ? formatFullDateDot(expiry.generalExpiryDate)
-        : '—';
-      const afterOpenRule = getAfterOpeningLabel(item);
-      const openedInfo = item.openedAt
-        ? `Розпаковано ${formatFullDateDot(item.openedAt)}${
-            expiry.afterOpeningExpiryDate
-              ? ` (до ${formatFullDateDot(expiry.afterOpeningExpiryDate)})`
-              : ''
-          }`
-        : afterOpenRule
-        ? `Після відкриття: ${afterOpenRule}`
-        : '—';
-      const effectiveExp = expiry.effectiveExpiryDate
-        ? `${formatFullDateDot(expiry.effectiveExpiryDate)}${
-            expiry.isExpired ? ' (ПРОТЕРМІНОВАНО)' : ''
-          }`
-        : '—';
+  const headers = [
+    '№',
+    'Назва препарату',
+    'Призначення',
+    'Кількість',
+    'Для кого',
+    'Дійсний до (раніший)',
+    'Статус терміну',
+    'Термін на упаковці',
+    'Після розпечатування',
+    'Застереження',
+    'Примітки',
+  ];
 
-      const expStyle = expiry.isExpired
-        ? 'color:#b91c1c;font-weight:bold;background-color:#fee2e2;'
-        : expiry.urgency === 'critical' || expiry.urgency === 'warning'
-        ? 'color:#b45309;font-weight:bold;background-color:#fef3c7;'
-        : '';
+  const rows: (string | number)[][] = [headers];
 
-      const warnStyle = item.warnings?.trim()
-        ? 'color:#b91c1c;font-weight:bold;background-color:#fef2f2;'
-        : '';
+  items.forEach((item, idx) => {
+    const expiry = getEffectiveExpiryInfo(item, todayKey);
+    const audience = formatAudienceLabel(item.audience, profiles);
+    const qty = formatQuantityWithUnit(item.quantity, item.unit);
+    const generalExp = expiry.generalExpiryDate
+      ? formatFullDateDot(expiry.generalExpiryDate)
+      : '—';
+    const afterOpenRule = getAfterOpeningLabel(item);
+    const openedInfo = item.openedAt
+      ? `Розпаковано ${formatFullDateDot(item.openedAt)}${
+          expiry.afterOpeningExpiryDate
+            ? ` (до ${formatFullDateDot(expiry.afterOpeningExpiryDate)})`
+            : ''
+        }`
+      : afterOpenRule
+      ? `Після відкриття: ${afterOpenRule}`
+      : '—';
+    const effectiveExp = expiry.effectiveExpiryDate
+      ? formatFullDateDot(expiry.effectiveExpiryDate)
+      : '—';
+    const expiryStatus = expiry.effectiveExpiryDate
+      ? expiry.isExpired
+        ? 'ПРОТЕРМІНОВАНО (утилізувати)'
+        : formatExpiryCountdownLabel(expiry) || 'Придатний'
+      : '—';
 
-      return `<tr>
-        <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${idx + 1}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px;font-weight:bold;">${escapeHtml(item.name)}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(item.purpose || '—')}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;font-weight:bold;">${escapeHtml(qty)}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(audience)}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;${expStyle}">${escapeHtml(effectiveExp)}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(generalExp)}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(openedInfo)}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px;${warnStyle}">${escapeHtml(item.warnings || '—')}</td>
-        <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(item.notes || '—')}</td>
-      </tr>`;
-    })
-    .join('\n');
+    rows.push([
+      idx + 1,
+      item.name,
+      item.purpose || '—',
+      qty,
+      audience,
+      effectiveExp,
+      expiryStatus,
+      generalExp,
+      openedInfo,
+      item.warnings ? `УВАГА: ${item.warnings}` : '—',
+      item.notes || '—',
+    ]);
+  });
 
-  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-<style>
-  body { font-family: Arial, sans-serif; font-size: 11pt; }
-  table { border-collapse: collapse; width: 100%; }
-  th { background-color: #0D7A72; color: #ffffff; font-weight: bold; border: 1px solid #0A645D; padding: 8px; text-align: left; }
-</style>
-</head>
-<body>
-  <table>
-    <tr>
-      <td colspan="10" style="font-size:13pt;font-weight:bold;padding:10px 6px;color:#0D7A72;">${escapeHtml(titleText)}</td>
-    </tr>
-    <thead>
-      <tr>
-        <th>№</th>
-        <th>Назва препарату</th>
-        <th>Призначення</th>
-        <th>Кількість</th>
-        <th>Для кого</th>
-        <th>Дійсний до (раніший)</th>
-        <th>Термін на упаковці</th>
-        <th>Після розпечатування</th>
-        <th>Застереження</th>
-        <th>Примітки</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rowsHtml}
-    </tbody>
-  </table>
-</body>
-</html>`;
+  const worksheet = XLSX.utils.aoa_to_sheet(rows);
+  worksheet['!cols'] = [
+    { wch: 5 },
+    { wch: 26 },
+    { wch: 26 },
+    { wch: 14 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 26 },
+    { wch: 18 },
+    { wch: 28 },
+    { wch: 30 },
+    { wch: 30 },
+  ];
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Аптечка');
+  return workbook;
 }
 
 export async function shareCabinetExcelFile(
@@ -505,30 +485,42 @@ export async function shareCabinetExcelFile(
   profiles: Profile[],
   filterTitle?: string
 ): Promise<{ shared: boolean; filename: string; location?: string }> {
-  const excelHtml = buildCabinetExcelContent(items, profiles, filterTitle);
-  const filename = `Аптечка-${getTodayKey()}.xls`;
+  const workbook = buildCabinetXlsxWorkbook(items, profiles);
+  const filename = `Аптечка-${getTodayKey()}.xlsx`;
+  const mimeType =
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const title =
     filterTitle && filterTitle !== 'Усі'
       ? `Домашня аптечка (${filterTitle})`
       : 'Домашня аптечка';
 
   if (isNativeAndroidApp()) {
+    const base64Data = XLSX.write(workbook, {
+      bookType: 'xlsx',
+      type: 'base64',
+    }) as string;
     const ok = await shareNativeFile({
       title,
       filename,
-      content: excelHtml,
-      mimeType: 'application/vnd.ms-excel',
+      content: base64Data,
+      mimeType,
+      isBase64: true,
     });
     if (ok) {
       return { shared: true, filename };
     }
-    const saved = await saveNativeBackupFile(filename, excelHtml, 'application/vnd.ms-excel');
+    const saved = await saveNativeBackupFile(filename, base64Data, mimeType, true);
     return { shared: false, filename: saved.filename, location: saved.location };
   }
 
+  const arrayBuffer = XLSX.write(workbook, {
+    bookType: 'xlsx',
+    type: 'array',
+  }) as ArrayBuffer;
+
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
-      const file = new File([excelHtml], filename, { type: 'application/vnd.ms-excel' });
+      const file = new File([arrayBuffer], filename, { type: mimeType });
       if (!navigator.canShare || navigator.canShare({ files: [file] })) {
         await navigator.share({ title, files: [file] });
         return { shared: true, filename };
@@ -540,9 +532,7 @@ export async function shareCabinetExcelFile(
     }
   }
 
-  const blob = new Blob(['\uFEFF', excelHtml], {
-    type: 'application/vnd.ms-excel;charset=utf-8',
-  });
+  const blob = new Blob([arrayBuffer], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

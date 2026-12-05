@@ -29,7 +29,6 @@ import {
   Profile,
 } from '../types/medication';
 import {
-  downloadCabinetBackupJSON,
   formatAudienceLabel,
   formatExpiryCountdownLabel,
   formatFullDateDot,
@@ -216,7 +215,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   const handleShareCabinetBackup = async () => {
     setStatusMessage(null);
     if (items.length === 0) {
-      setStatusMessage({ type: 'error', text: 'Аптечка порожня — немає що відправляти.' });
+      setStatusMessage({ type: 'error', text: 'Аптечка порожня — немає що експортувати.' });
       return;
     }
     try {
@@ -224,27 +223,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
     } catch (err) {
       setStatusMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Не вдалося надіслати файл аптечки.',
-      });
-    }
-  };
-
-  const handleExportCabinet = async () => {
-    setStatusMessage(null);
-    if (items.length === 0) {
-      setStatusMessage({ type: 'error', text: 'Аптечка порожня — немає що експортувати.' });
-      return;
-    }
-    try {
-      const saved = await downloadCabinetBackupJSON(items);
-      setStatusMessage({
-        type: 'success',
-        text: `Аптечку збережено у файл «${saved.filename}» (${saved.location}).`,
-      });
-    } catch (err) {
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Не вдалося зберегти файл аптечки.',
+        text: err instanceof Error ? err.message : 'Не вдалося експортувати файл аптечки.',
       });
     }
   };
@@ -381,18 +360,8 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             disabled={items.length === 0}
             className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
           >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>Надіслати копію в месенджер</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportCabinet}
-            disabled={items.length === 0}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
             <Download className="w-3.5 h-3.5" />
-            <span>Зберегти файл аптечки</span>
+            <span>Експорт аптечки</span>
           </button>
 
           <button

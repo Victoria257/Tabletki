@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
@@ -277,6 +278,7 @@ public class TabletkyAlarmPlugin extends Plugin {
             ? "tabletky-backup.txt"
             : rawName.replaceAll("[^a-zA-Z0-9а-яА-ЯіїєґІЇЄҐ._-]", "_");
         String mimeType = call.getString("mimeType", "text/plain");
+        Boolean isBase64 = call.getBoolean("isBase64", false);
         String content = call.getString("content", "");
         if (content == null || content.isEmpty()) {
             call.reject("Empty backup content");
@@ -285,7 +287,9 @@ public class TabletkyAlarmPlugin extends Plugin {
 
         Context context = getContext();
         try {
-            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = Boolean.TRUE.equals(isBase64)
+                ? Base64.decode(content, Base64.DEFAULT)
+                : content.getBytes(StandardCharsets.UTF_8);
             String savedLocation;
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -372,6 +376,7 @@ public class TabletkyAlarmPlugin extends Plugin {
             ? "tabletky-backup.txt"
             : rawName.replaceAll("[^a-zA-Z0-9а-яА-ЯіїєґІЇЄҐ._-]", "_");
         String mimeType = call.getString("mimeType", "text/plain");
+        Boolean isBase64 = call.getBoolean("isBase64", false);
         String content = call.getString("content", "");
         if (content == null || content.isEmpty()) {
             call.reject("Empty file content");
@@ -385,7 +390,9 @@ public class TabletkyAlarmPlugin extends Plugin {
                 shareDir.mkdirs();
             }
             File outFile = new File(shareDir, filename);
-            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = Boolean.TRUE.equals(isBase64)
+                ? Base64.decode(content, Base64.DEFAULT)
+                : content.getBytes(StandardCharsets.UTF_8);
             try (FileOutputStream fos = new FileOutputStream(outFile)) {
                 fos.write(bytes);
                 fos.flush();
