@@ -1,4 +1,5 @@
 import {
+  CabinetItem,
   DoseLog,
   MEDICATION_FORMS,
   MealTiming,
@@ -10,6 +11,7 @@ import {
   ProfileColor,
   ProfileRelation,
 } from '../types/medication';
+import { sanitizeCabinetItems } from './cabinet';
 import { DEFAULT_MELODY_ID, isValidMelodyId } from './melodies';
 import { isNativeAndroidApp, saveNativeBackupFile } from './nativeNotifications';
 import { getTodayKey } from './schedule';
@@ -21,6 +23,7 @@ export interface AppBackupData {
   profiles: Profile[];
   medications: Medication[];
   logs: Record<string, DoseLog>;
+  cabinetItems?: CabinetItem[];
   notificationSettings?: NotificationSettings;
 }
 
@@ -30,6 +33,7 @@ export interface ParsedBackupResult {
     profilesCount: number;
     medicationsCount: number;
     logsCount: number;
+    cabinetCount: number;
   };
 }
 
@@ -42,6 +46,7 @@ export function createBackupPayload(params: {
   profiles: Profile[];
   medications: Medication[];
   logs: Record<string, DoseLog>;
+  cabinetItems?: CabinetItem[];
   notificationSettings: NotificationSettings;
 }): AppBackupData {
   return {
@@ -51,6 +56,7 @@ export function createBackupPayload(params: {
     profiles: params.profiles,
     medications: params.medications,
     logs: params.logs,
+    cabinetItems: params.cabinetItems,
     notificationSettings: params.notificationSettings,
   };
 }
@@ -198,6 +204,10 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
     medications.push({
       id: m.id.trim(),
       profileId,
+      cabinetItemId:
+        typeof m.cabinetItemId === 'string' && m.cabinetItemId.trim()
+          ? m.cabinetItemId.trim()
+          : undefined,
       name: m.name.trim().slice(0, 120),
       form,
       customForm,
@@ -245,6 +255,8 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
     }
   }
 
+  const cabinetItems = sanitizeCabinetItems(obj.cabinetItems);
+
   let notificationSettings: NotificationSettings | undefined;
   if (obj.notificationSettings && typeof obj.notificationSettings === 'object') {
     const ns = obj.notificationSettings as Record<string, unknown>;
@@ -253,6 +265,7 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
       soundEnabled: typeof ns.soundEnabled === 'boolean' ? ns.soundEnabled : true,
       vibrationEnabled: typeof ns.vibrationEnabled === 'boolean' ? ns.vibrationEnabled : true,
       melody: isValidMelodyId(ns.melody) ? ns.melody : DEFAULT_MELODY_ID,
+      hideMedNameInTray: Boolean(ns.hideMedNameInTray),
     };
   }
 
@@ -263,6 +276,7 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
     profiles,
     medications,
     logs,
+    cabinetItems,
     notificationSettings,
   };
 
@@ -272,6 +286,7 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
       profilesCount: profiles.length,
       medicationsCount: medications.length,
       logsCount: Object.keys(logs).length,
+      cabinetCount: cabinetItems.length,
     },
   };
 }

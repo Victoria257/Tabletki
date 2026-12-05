@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Minus, Plus, UserPlus, X } from 'lucide-react';
+import { BriefcaseMedical, Link2, Minus, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import {
+  CabinetItem,
   MEDICATION_FORM_LIST,
   MEDICATION_FORMS,
   MEAL_TIMING_LABELS,
@@ -9,11 +10,13 @@ import {
   MedicationForm,
   Profile,
 } from '../types/medication';
+import { formatQuantityWithUnit } from '../utils/cabinet';
 import {
   addDays,
   formatDaysUk,
   formatDosageUk,
   formatShortDate,
+  getCurrentTimeHHMM,
   getDefaultTimesForFrequency,
   getTodayKey,
 } from '../utils/schedule';
@@ -23,7 +26,11 @@ import { ProfileAvatar } from './ProfileAvatar';
 interface MedicationFormModalProps {
   isOpen: boolean;
   profiles: Profile[];
+  cabinetItems: CabinetItem[];
   initialProfileId?: string;
+  initialStartDate?: string;
+  initialSingleDose?: boolean;
+  initialCabinetItemId?: string;
   editingMedication?: Medication | null;
   onClose: () => void;
   onSave: (
@@ -33,14 +40,18 @@ interface MedicationFormModalProps {
   onQuickAddProfile: () => void;
 }
 
-const DURATION_PRESETS = [3, 5, 7, 10, 14, 30];
+const DURATION_PRESETS = [1, 3, 5, 7, 10, 14, 30];
 const FREQUENCY_OPTIONS = [1, 2, 3, 4, 5, 6];
 const MEAL_OPTIONS: MealTiming[] = ['any', 'before', 'during', 'after'];
 
 export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   isOpen,
   profiles,
+  cabinetItems,
   initialProfileId,
+  initialStartDate,
+  initialSingleDose,
+  initialCabinetItemId,
   editingMedication,
   onClose,
   onSave,
@@ -49,6 +60,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   const [profileId, setProfileId] = useState<string>(
     initialProfileId || profiles[0]?.id || 'profile-self'
   );
+  const [cabinetItemId, setCabinetItemId] = useState<string | undefined>(undefined);
   const [name, setName] = useState('');
   const [form, setForm] = useState<MedicationForm>('tablet');
   const [customForm, setCustomForm] = useState('');
@@ -63,11 +75,38 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  const applyCabinetItemSelection = (selectedId: string | undefined) => {
+    setCabinetItemId(selectedId);
+    if (!selectedId) return;
+    const item = cabinetItems.find((c) => c.id === selectedId);
+    if (!item) return;
+
+    setName(item.name);
+    if (item.form && MEDICATION_FORMS[item.form]) {
+      setForm(item.form);
+      setDosageAmount(MEDICATION_FORMS[item.form].defaultAmount);
+      if (item.form === 'other' && item.customForm) {
+        setCustomForm(item.customForm);
+      }
+    }
+    if (!notes.trim() && item.notes) {
+      setNotes(item.notes);
+    }
+    if (item.audience.kind === 'profile') {
+      const targetProfileId = item.audience.profileId;
+      if (profiles.some((p) => p.id === targetProfileId)) {
+        setProfileId(targetProfileId);
+      }
+    }
+    if (error) setError(null);
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
     if (editingMedication) {
       setProfileId(editingMedication.profileId);
+      setCabinetItemId(editingMedication.cabinetItemId);
       setName(editingMedication.name);
       const isLegacyInjection = (editingMedication.form as string) === 'injection';
       setForm(isLegacyInjection ? 'other' : editingMedication.form);
@@ -88,21 +127,45 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setMealTiming(editingMedication.mealTiming);
       setNotes(editingMedication.notes || '');
     } else {
-      setProfileId(initialProfileId || profiles[0]?.id || 'profile-self');
-      setName('');
-      setForm('tablet');
-      setCustomForm('');
-      setDosageAmount(1);
+      const preItem = initialCabinetItemId
+        ? cabinetItems.find((c) => c.id === initialCabinetItemId)
+        : undefined;
+
+      const preAudienceProfileId =
+        preItem?.audience.kind === 'profile' ? preItem.audience.profileId : undefined;
+      const resolvedProfileId =
+        initialProfileId ||
+        (preAudienceProfileId && profiles.some((p) => p.id === preAudienceProfileId)
+          ? preAudienceProfileId
+          : profiles[0]?.id || 'profile-self');
+
+      setProfileId(resolvedProfileId);
+      setCabinetItemId(preItem?.id);
+      setName(preItem?.name || '');
+
+      const resolvedForm: MedicationForm =
+        preItem?.form && MEDICATION_FORMS[preItem.form] ? preItem.form : 'tablet';
+      setForm(resolvedForm);
+      setCustomForm(resolvedForm === 'other' ? preItem?.customForm || '' : '');
+      setDosageAmount(MEDICATION_FORMS[resolvedForm].defaultAmount);
       setStrength('');
-      setTimesPerDay(2);
-      setScheduleTimes(getDefaultTimesForFrequency(2));
-      setIsOngoing(false);
-      setDurationDays(7);
-      setStartDate(getTodayKey());
+
+      if (initialSingleDose) {
+        setTimesPerDay(1);
+        setScheduleTimes([getCurrentTimeHHMM()]);
+        setIsOngoing(false);
+        setDurationDays(1);
+      } else {
+        setTimesPerDay(2);
+        setScheduleTimes(getDefaultTimesForFrequency(2));
+        setIsOngoing(false);
+        setDurationDays(7);
+      }
+      setStartDate(initialStartDate || getTodayKey());
       setMealTiming('any');
-      setNotes('');
+      setNotes(preItem?.notes || '');
     }
-  }, [isOpen, editingMedication]);
+  }, [isOpen, editingMedication, initialCabinetItemId, initialStartDate, initialSingleDose]);
 
   useEffect(() => {
     if (isOpen && initialProfileId) {
@@ -110,7 +173,6 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     }
   }, [isOpen, initialProfileId]);
 
-  // If a new profile was added while modal is open, keep selection valid
   useEffect(() => {
     if (isOpen && profiles.length > 0 && !profiles.some((p) => p.id === profileId)) {
       setProfileId(profiles[profiles.length - 1].id);
@@ -122,6 +184,10 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   const formMeta = MEDICATION_FORMS[form] || MEDICATION_FORMS.other;
   const activeUnitLabel =
     form === 'other' && customForm.trim() ? customForm.trim() : formMeta.shortUnit;
+
+  const selectedCabinetItem = cabinetItemId
+    ? cabinetItems.find((c) => c.id === cabinetItemId)
+    : undefined;
 
   const handleSelectForm = (nextForm: MedicationForm) => {
     setForm(nextForm);
@@ -136,6 +202,23 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
   const handleTimeSlotChange = (index: number, value: string) => {
     setScheduleTimes((prev) => prev.map((t, i) => (i === index ? value : t)));
+  };
+
+  const handleAddTimeSlot = () => {
+    setScheduleTimes((prev) => {
+      const next = [...prev, getCurrentTimeHHMM()];
+      setTimesPerDay(next.length);
+      return next;
+    });
+  };
+
+  const handleRemoveTimeSlot = (index: number) => {
+    setScheduleTimes((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((_, i) => i !== index);
+      setTimesPerDay(next.length);
+      return next;
+    });
   };
 
   const stepDosage = (direction: -1 | 1) => {
@@ -177,6 +260,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     onSave(
       {
         profileId,
+        cabinetItemId: cabinetItemId || undefined,
         name: trimmedName,
         form,
         customForm: form === 'other' ? trimmedCustomForm : undefined,
@@ -205,11 +289,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       aria-modal="true"
       aria-labelledby="med-form-title"
     >
-      {/* Backdrop click to dismiss */}
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
       <div className="relative z-10 w-full sm:max-w-xl max-h-[90dvh] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-        {/* Mobile grab handle */}
         <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1.5 rounded-full bg-slate-300" />
         </div>
@@ -217,7 +299,11 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 shrink-0">
           <h2 id="med-form-title" className="text-lg font-bold text-slate-900">
-            {editingMedication ? 'Редагувати ліки' : 'Нове нагадування'}
+            {editingMedication
+              ? 'Редагувати ліки'
+              : initialSingleDose
+              ? 'Разова доза'
+              : 'Нове нагадування'}
           </h2>
           <button
             type="button"
@@ -234,6 +320,58 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
           {error && (
             <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-800">
               {error}
+            </div>
+          )}
+
+          {/* 0. Обрати ліки з аптечки (якщо аптечка не порожня) */}
+          {cabinetItems.length > 0 && (
+            <div className="rounded-2xl bg-[#E6F4F2]/55 border border-[#0D7A72]/20 p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="med-cabinet-select"
+                  className="flex items-center gap-1.5 text-xs font-bold text-[#0D7A72]"
+                >
+                  <BriefcaseMedical className="w-4 h-4" />
+                  <span>Обрати препарат з аптечки</span>
+                </label>
+                {selectedCabinetItem && (
+                  <button
+                    type="button"
+                    onClick={() => setCabinetItemId(undefined)}
+                    className="text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                  >
+                    Відв&apos;язати
+                  </button>
+                )}
+              </div>
+
+              <select
+                id="med-cabinet-select"
+                value={cabinetItemId || ''}
+                onChange={(e) => applyCabinetItemSelection(e.target.value || undefined)}
+                className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-900 focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/20 transition"
+              >
+                <option value="">— Ввести вручну (не прив&apos;язувати) —</option>
+                {cabinetItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} ({formatQuantityWithUnit(item.quantity, item.unit)})
+                    {item.purpose ? ` · ${item.purpose}` : ''}
+                  </option>
+                ))}
+              </select>
+
+              {selectedCabinetItem && (
+                <p className="text-[11px] text-slate-600 flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5 text-[#0D7A72] shrink-0" />
+                  <span>
+                    В аптечці зараз{' '}
+                    <strong className="text-slate-900">
+                      {formatQuantityWithUnit(selectedCabinetItem.quantity, selectedCabinetItem.unit)}
+                    </strong>
+                    . Після кожного прийняття кількість списуватиметься автоматично.
+                  </span>
+                </p>
+              )}
             </div>
           )}
 
@@ -425,11 +563,21 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
             </div>
           </div>
 
-          {/* 5. Скільки разів на день + точний час */}
+          {/* 5. Скільки разів на день + точний час + кнопка + Додати прийом */}
           <div className="space-y-3">
-            <label className="block text-sm font-semibold text-slate-800">
-              Скільки разів на день приймати
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-sm font-semibold text-slate-800">
+                Скільки разів на день приймати
+              </label>
+              <button
+                type="button"
+                onClick={handleAddTimeSlot}
+                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Додати час</span>
+              </button>
+            </div>
             <div className="grid grid-cols-6 gap-1.5">
               {FREQUENCY_OPTIONS.map((count) => {
                 const selected = timesPerDay === count;
@@ -452,20 +600,32 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {scheduleTimes.map((time, idx) => (
-                <label
+                <div
                   key={idx}
                   className="flex flex-col gap-1 p-2.5 rounded-xl bg-slate-50 border border-slate-200 focus-within:border-[#0D7A72] focus-within:bg-white transition"
                 >
-                  <span className="text-[11px] font-medium text-slate-500">
-                    Прийом {idx + 1}
-                  </span>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-medium text-slate-500">
+                      Прийом {idx + 1}
+                    </span>
+                    {scheduleTimes.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTimeSlot(idx)}
+                        aria-label={`Видалити прийом ${idx + 1}`}
+                        className="text-slate-400 hover:text-rose-600 transition p-0.5"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="time"
                     value={time}
                     onChange={(e) => handleTimeSlotChange(idx, e.target.value)}
                     className="font-mono text-base font-bold text-slate-900 bg-transparent focus:outline-none tabular-nums"
                   />
-                </label>
+                </div>
               ))}
             </div>
           </div>
@@ -512,7 +672,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                           : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300'
                       }`}
                     >
-                      {formatDaysUk(days)}
+                      {days === 1 ? '1 день (разово)' : formatDaysUk(days)}
                     </button>
                   ))}
                 </div>

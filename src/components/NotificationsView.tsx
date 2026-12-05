@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   Download,
+  EyeOff,
   FileJson,
   Music,
   Play,
@@ -15,6 +16,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  CabinetItem,
   DoseLog,
   Medication,
   NotificationMelodyId,
@@ -45,6 +47,7 @@ interface NotificationsViewProps {
   medications: Medication[];
   profiles: Profile[];
   logs: Record<string, DoseLog>;
+  cabinetItems: CabinetItem[];
   scheduledTestCountdown: number | null;
   onEnableNotifications: () => void;
   onUpdateSettings: (updates: Partial<NotificationSettings>) => void;
@@ -62,6 +65,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   medications,
   profiles,
   logs,
+  cabinetItems,
   scheduledTestCountdown,
   onEnableNotifications,
   onUpdateSettings,
@@ -85,6 +89,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
       profiles,
       medications,
       logs,
+      cabinetItems,
       notificationSettings: settings,
     });
     try {
@@ -389,6 +394,39 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             />
           </button>
         </div>
+
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+              <EyeOff className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                Прибрати назву ліків у повідомленні в треї
+              </p>
+              <p className="text-xs text-slate-500">
+                У шторці буде лише нагадування без назви — препарат видно після натискання
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(settings.hideMedNameInTray)}
+            onClick={() =>
+              onUpdateSettings({ hideMedNameInTray: !Boolean(settings.hideMedNameInTray) })
+            }
+            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+              settings.hideMedNameInTray ? 'bg-[#0D7A72]' : 'bg-slate-200'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                settings.hideMedNameInTray ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
       </div>
 
       {/* JSON Export / Import for Device Transfer */}
@@ -444,6 +482,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
               <p className="tabular-nums">
                 У файлі знайдено: профілів — <strong>{pendingImport.stats.profilesCount}</strong> ·
                 курсів ліків (разом з архівом) — <strong>{pendingImport.stats.medicationsCount}</strong> ·
+                аптечка — <strong>{pendingImport.stats.cabinetCount}</strong> ·
                 відміток історії — <strong>{pendingImport.stats.logsCount}</strong>.
               </p>
               <p className="text-amber-800">

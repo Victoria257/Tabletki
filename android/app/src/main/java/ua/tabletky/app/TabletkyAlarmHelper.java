@@ -224,12 +224,25 @@ public final class TabletkyAlarmHelper {
         saveStoredAlarms(context, stored);
     }
 
+    public static int getTrayNotificationId(String doseKey, int fallbackId) {
+        if (doseKey == null || doseKey.isEmpty()) {
+            return fallbackId != 0 ? fallbackId : 1;
+        }
+        int hash = ("tray:" + doseKey).hashCode();
+        int positive = (hash == Integer.MIN_VALUE) ? 1 : Math.abs(hash);
+        return 1_000_000 + (positive % 800_000_000);
+    }
+
     public static void cancelDoseAlarms(Context context, String doseKey, int extraNotificationId) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null && extraNotificationId != 0) {
             nm.cancel(extraNotificationId);
         }
         if (doseKey == null || doseKey.isEmpty()) return;
+
+        if (nm != null) {
+            nm.cancel(getTrayNotificationId(doseKey, 0));
+        }
 
         JSONObject stored = loadStoredAlarms(context);
         List<Integer> matchingIds = new ArrayList<>();
@@ -291,7 +304,9 @@ public final class TabletkyAlarmHelper {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
-        int id = alarm.optInt("id", (int) (System.currentTimeMillis() & 0x7fffffff));
+        int alarmId = alarm.optInt("id", (int) (System.currentTimeMillis() & 0x7fffffff));
+        String doseKey = alarm.optString("doseKey", "");
+        int trayId = getTrayNotificationId(doseKey, alarmId);
         String title = alarm.optString("title", "Час прийому ліків");
         String body = alarm.optString("body", "");
         String melody = normalizeMelody(alarm.optString("melody", "bell"));
@@ -299,17 +314,31 @@ public final class TabletkyAlarmHelper {
         boolean vibrationEnabled = alarm.optBoolean("vibrationEnabled", true);
         boolean afterOneHourSnooze = alarm.optBoolean("afterOneHourSnooze", false);
         boolean isTest = alarm.optBoolean("isTest", false);
+        boolean isCabinetAlert = alarm.optBoolean("isCabinetAlert", false);
+        boolean hideMedName = alarm.optBoolean("hideMedName", false);
+
+        if (hideMedName && !isCabinetAlert) {
+            if (isTest) {
+                title = "Тестове нагадування";
+            } else if (title.startsWith("Повторне")) {
+                title = "Повторне нагадування про прийом";
+            } else if (title.startsWith("Нагадування")) {
+                title = "Нагадування про прийом";
+            } else {
+                title = "Час прийому ліків";
+            }
+        }
 
         String channelId = getChannelId(melody, soundEnabled);
 
-        // Tapping notification body opens MainActivity and shows the reminder dialog
+        // Tapping notification body opens MainActivity and shows the reminder dialog (with full med name)
         Intent tapIntent = new Intent(context, MainActivity.class);
-        tapIntent.setAction("ua.tabletky.app.TAP_" + id);
+        tapIntent.setAction("ua.tabletky.app.TAP_" + trayId);
         tapIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         tapIntent.putExtra(EXTRA_TAP_PAYLOAD, alarm.toString());
         PendingIntent tapPendingIntent = PendingIntent.getActivity(
             context,
-            id,
+            trayId,
             tapIntent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
@@ -336,22 +365,23 @@ public final class TabletkyAlarmHelper {
         }
 
         // Action buttons use PendingIntent.getBroadcast so clicking them NEVER launches/opens the app!
-        if (!isTest) {
-            builder.addAction(buildSilentAction(context, id, "taken", "Прийнято", alarm));
-            builder.addAction(buildSilentAction(context, id, "snooze_10", "Через 10 хв", alarm));
+        if (!isTest && !isCabinetAlert) {
+            builder.addAction(buildSilentAction(context, trayId, "taken", "Прийнято", alarm));
+            builder.addAction(buildSilentAction(context, trayId, "snooze_10", "Через 10 хв", alarm));
             if (afterOneHourSnooze) {
-                builder.addAction(buildSilentAction(context, id, "skip", "Пропустити", alarm));
+                builder.addAction(buildSilentAction(context, trayId, "skip", "Пропустити", alarm));
             } else {
-                builder.addAction(buildSilentAction(context, id, "snooze_60", "Через 1 год", alarm));
+                builder.addAction(buildSilentAction(context, trayId, "snooze_60", "Через 1 год", alarm));
             }
         }
 
-        nm.notify(id, builder.build());
+        // Use deterministic trayId per doseKey so follow-up reminders replace the single tray item instead of stacking duplicates
+        nm.notify(trayId, builder.build());
 
         // Remove this fired alarm entry from pending map
         JSONObject stored = loadStoredAlarms(context);
-        if (stored.has(String.valueOf(id))) {
-            stored.remove(String.valueOf(id));
+        if (stored.has(String.valueOf(alarmId))) {
+            stored.remove(String.valueOf(alarmId));
             saveStoredAlarms(context, stored);
         }
     }
@@ -436,8 +466,11 @@ public final class TabletkyAlarmHelper {
                 copy.put("id", baseId + i);
                 copy.put("triggerAtMs", baseSnoozeMs + extraOffsetsMin[i] * 60_000L);
                 copy.put("afterOneHourSnooze", afterOneHourSnooze);
+                boolean hideMedName = copy.optBoolean("hideMedName", false);
                 String medName = copy.optString("medName", "");
-                if (!medName.isEmpty()) {
+                if (hideMedName) {
+                    copy.put("title", "Нагадування про прийом");
+                } else if (!medName.isEmpty()) {
                     copy.put("title", "Нагадування: " + medName);
                 }
                 scheduleAlarm(context, copy);

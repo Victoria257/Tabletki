@@ -325,4 +325,38 @@ public class TabletkyAlarmPlugin extends Plugin {
             call.reject("Не вдалося зберегти файл: " + e.getMessage());
         }
     }
+
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String title = call.getString("title", "Аптечка");
+        String text = call.getString("text", "");
+        if (text == null || text.trim().isEmpty()) {
+            call.reject("Empty share text");
+            return;
+        }
+        try {
+            Intent sendIntent = new Intent(Intent.ACTION_SEND);
+            sendIntent.setType("text/plain");
+            sendIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+            sendIntent.putExtra(Intent.EXTRA_TEXT, text);
+            Intent chooser = Intent.createChooser(sendIntent, title);
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Не вдалося відкрити меню поширення: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void showInfoNotification(PluginCall call) {
+        JSObject alarm = call.getObject("alarm");
+        if (alarm != null) {
+            try {
+                alarm.put("isCabinetAlert", true);
+                TabletkyAlarmHelper.showNotification(getContext(), alarm);
+            } catch (Exception ignored) {}
+        }
+        call.resolve();
+    }
 }

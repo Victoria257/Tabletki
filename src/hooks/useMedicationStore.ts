@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActiveAlert,
+  CabinetAlert,
+  CabinetItem,
   DoseLog,
   DoseLogStatus,
   MEAL_TIMING_LABELS,
@@ -10,6 +12,11 @@ import {
   SnoozedDose,
 } from '../types/medication';
 import { AppBackupData } from '../utils/backup';
+import {
+  getCabinetStockInfo,
+  getEffectiveExpiryInfo,
+  getExpiryMilestones,
+} from '../utils/cabinet';
 import { DEFAULT_MELODY_ID, isValidMelodyId } from '../utils/melodies';
 import {
   dispatchPhoneNotification,
@@ -35,9 +42,11 @@ import {
   requestNativeNotificationPermission,
   scheduleNativeSnoozeNotification,
   scheduleNativeTestNotification,
+  showNativeInfoNotification,
   syncNativeMedicationAlarms,
 } from '../utils/nativeNotifications';
 import {
+  formatDaysUk,
   formatDosageUk,
   getCurrentTimeHHMM,
   getTodayKey,
@@ -52,6 +61,7 @@ const STORAGE_KEYS = {
   snoozed: 'vchasno_snoozed_v1',
   settings: 'vchasno_notif_settings_v1',
   notified: 'vchasno_notified_keys_v1',
+  cabinet: 'vchasno_cabinet_v1',
 };
 
 const DEFAULT_PROFILES: Profile[] = [
@@ -87,6 +97,10 @@ function loadJSON<T>(key: string, fallback: T): T {
   }
 }
 
+function roundQty(value: number): number {
+  return Math.max(0, Math.round(value * 100) / 100);
+}
+
 export function useMedicationStore() {
   const [profiles, setProfiles] = useState<Profile[]>(() =>
     loadJSON<Profile[]>(STORAGE_KEYS.profiles, DEFAULT_PROFILES)
@@ -108,6 +122,10 @@ export function useMedicationStore() {
     return cleaned;
   });
 
+  const [cabinetItems, setCabinetItems] = useState<CabinetItem[]>(() =>
+    loadJSON<CabinetItem[]>(STORAGE_KEYS.cabinet, [])
+  );
+
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() => {
     const stored = loadJSON<Partial<NotificationSettings>>(STORAGE_KEYS.settings, {});
     return {
@@ -116,6 +134,7 @@ export function useMedicationStore() {
       vibrationEnabled:
         typeof stored.vibrationEnabled === 'boolean' ? stored.vibrationEnabled : true,
       melody: isValidMelodyId(stored.melody) ? stored.melody : DEFAULT_MELODY_ID,
+      hideMedNameInTray: Boolean(stored.hideMedNameInTray),
     };
   });
 
@@ -138,6 +157,16 @@ export function useMedicationStore() {
     new Set(loadJSON<string[]>(STORAGE_KEYS.notified, []))
   );
 
+  // Refs for synchronous reads inside callbacks
+  const medicationsRef = useRef(medications);
+  medicationsRef.current = medications;
+  const logsRef = useRef(logs);
+  logsRef.current = logs;
+  const cabinetRef = useRef(cabinetItems);
+  cabinetRef.current = cabinetItems;
+  const settingsRef = useRef(notificationSettings);
+  settingsRef.current = notificationSettings;
+
   // Sync to localStorage
   useEffect(() => {
     try {
@@ -159,6 +188,12 @@ export function useMedicationStore() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(STORAGE_KEYS.cabinet, JSON.stringify(cabinetItems));
+    } catch {}
+  }, [cabinetItems]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(STORAGE_KEYS.snoozed, JSON.stringify(snoozed));
     } catch {}
   }, [snoozed]);
@@ -172,7 +207,7 @@ export function useMedicationStore() {
   const markKeyNotified = useCallback((key: string) => {
     notifiedKeysRef.current.add(key);
     try {
-      const recent = Array.from(notifiedKeysRef.current).slice(-200);
+      const recent = Array.from(notifiedKeysRef.current).slice(-350);
       localStorage.setItem(STORAGE_KEYS.notified, JSON.stringify(recent));
     } catch {}
   }, []);
@@ -222,11 +257,175 @@ export function useMedicationStore() {
     };
   }, [refreshSoundStatus]);
 
-  // Automatically sync upcoming medication alarms into Android AlarmManager (works offline & closed)
+  // Automatically sync upcoming medication + cabinet expiry/stock alarms into Android AlarmManager
   useEffect(() => {
     if (!isNativeAndroidApp()) return;
-    syncNativeMedicationAlarms(medications, profiles, logs, snoozed, notificationSettings);
-  }, [medications, profiles, logs, snoozed, notificationSettings, permission]);
+    syncNativeMedicationAlarms(
+      medications,
+      profiles,
+      logs,
+      snoozed,
+      notificationSettings,
+      cabinetItems
+    );
+  }, [medications, profiles, logs, snoozed, notificationSettings, cabinetItems, permission]);
+
+  // Helper to dispatch an informational cabinet/stock notification once per key
+  const dispatchCabinetAlertOnce = useCallback(
+    (dedupeKey: string, title: string, body: string) => {
+      if (!settingsRef.current.enabled) return;
+      if (notifiedKeysRef.current.has(dedupeKey)) return;
+      markKeyNotified(dedupeKey);
+
+      if (isNativeAndroidApp()) {
+        showNativeInfoNotification({
+          tagKey: dedupeKey,
+          title,
+          body,
+          settings: settingsRef.current,
+        });
+      } else {
+        dispatchPhoneNotification({
+          title,
+          body,
+          tag: dedupeKey,
+          soundEnabled: settingsRef.current.soundEnabled,
+          vibrationEnabled: settingsRef.current.vibrationEnabled,
+          melody: settingsRef.current.melody,
+        });
+      }
+    },
+    [markKeyNotified]
+  );
+
+  // Compute live cabinet alerts (expiry milestones & 5/3/1-day low stock) for UI banners
+  const todayKey = getTodayKey();
+  const cabinetAlerts = useMemo<CabinetAlert[]>(() => {
+    const alerts: CabinetAlert[] = [];
+
+    for (const item of cabinetItems) {
+      const expiryInfo = getEffectiveExpiryInfo(item, todayKey);
+      if (expiryInfo.effectiveExpiryDate && expiryInfo.daysLeft !== null) {
+        if (expiryInfo.isExpired) {
+          alerts.push({
+            id: `exp-expired-${item.id}`,
+            cabinetItemId: item.id,
+            itemName: item.name,
+            kind: 'expired',
+            severity: 'danger',
+            title: `${item.name} — протерміновано`,
+            body: 'Термін придатності минув. Ці ліки потрібно утилізувати.',
+          });
+        } else if (expiryInfo.daysLeft <= 1) {
+          alerts.push({
+            id: `exp-1d-${item.id}`,
+            cabinetItemId: item.id,
+            itemName: item.name,
+            kind: 'expiry_1d',
+            severity: 'danger',
+            title: `${item.name} — залишився ${expiryInfo.daysLeft === 0 ? 'останній день' : '1 день'}`,
+            body: `Термін придатності закінчується ${expiryInfo.daysLeft === 0 ? 'сьогодні' : 'завтра'}.`,
+          });
+        } else if (expiryInfo.daysLeft <= 7) {
+          alerts.push({
+            id: `exp-1w-${item.id}`,
+            cabinetItemId: item.id,
+            itemName: item.name,
+            kind: 'expiry_1w',
+            severity: 'warning',
+            title: `${item.name} — менше тижня до кінця терміну`,
+            body: `Залишилось ${formatDaysUk(expiryInfo.daysLeft)}.`,
+          });
+        } else if (expiryInfo.daysLeft <= 31) {
+          alerts.push({
+            id: `exp-1m-${item.id}`,
+            cabinetItemId: item.id,
+            itemName: item.name,
+            kind: 'expiry_1m',
+            severity: 'warning',
+            title: `${item.name} — залишився менше 1 місяця`,
+            body: `До кінця терміну дії залишилось ${formatDaysUk(expiryInfo.daysLeft)}.`,
+          });
+        } else if (expiryInfo.daysLeft <= 92) {
+          alerts.push({
+            id: `exp-3m-${item.id}`,
+            cabinetItemId: item.id,
+            itemName: item.name,
+            kind: 'expiry_3m',
+            severity: 'info',
+            title: `${item.name} — залишилось до 3 місяців`,
+            body: `Перевірте запас — до закінчення строку дії ${formatDaysUk(expiryInfo.daysLeft)}.`,
+          });
+        }
+      }
+
+      const stockInfo = getCabinetStockInfo(item, medications, todayKey);
+      if (stockInfo.lowStockMilestone !== null) {
+        if (stockInfo.lowStockMilestone === 0) {
+          alerts.push({
+            id: `stock-0-${item.id}`,
+            cabinetItemId: item.id,
+            itemName: item.name,
+            kind: 'low_stock',
+            severity: 'danger',
+            title: `${item.name} — закінчилися в аптечці`,
+            body: 'Запас в аптечці вичерпано (0). Поповніть препарат.',
+          });
+        } else {
+          const threshold = stockInfo.lowStockMilestone;
+          alerts.push({
+            id: `stock-${threshold}-${item.id}`,
+            cabinetItemId: item.id,
+            itemName: item.name,
+            kind: 'low_stock',
+            severity: threshold === 1 ? 'danger' : 'warning',
+            title: `${item.name} — залишилось на ${formatDaysUk(threshold)}`,
+            body: `Ліки майже закінчилися: за поточним курсом їх вистачить орієнтовно на ${formatDaysUk(threshold)}.`,
+          });
+        }
+      }
+    }
+
+    const rank = { danger: 0, warning: 1, info: 2 };
+    return alerts.sort((a, b) => rank[a.severity] - rank[b.severity]);
+  }, [cabinetItems, medications, todayKey]);
+
+  // Fire cabinet expiry & low-stock notifications when milestones are reached today
+  useEffect(() => {
+    if (!notificationSettings.enabled) return;
+
+    for (const item of cabinetItems) {
+      const milestones = getExpiryMilestones(item);
+      for (const m of milestones) {
+        if (m.triggerDate === todayKey) {
+          const key = `cab_exp_${item.id}_${m.kind}_${m.triggerDate}`;
+          dispatchCabinetAlertOnce(key, m.title, m.body);
+        } else if (m.kind === 'expired' && m.triggerDate < todayKey) {
+          // Also notify once if user opens the app after the first expired day
+          const key = `cab_exp_${item.id}_expired_${m.triggerDate}`;
+          dispatchCabinetAlertOnce(key, m.title, m.body);
+        }
+      }
+
+      const stockInfo = getCabinetStockInfo(item, medications, todayKey);
+      if (stockInfo.lowStockMilestone === 5 || stockInfo.lowStockMilestone === 3 || stockInfo.lowStockMilestone === 1) {
+        const threshold = stockInfo.lowStockMilestone;
+        const key = `cab_stock_${item.id}_${threshold}_${todayKey}`;
+        dispatchCabinetAlertOnce(
+          key,
+          `Закінчуються ліки: ${item.name}`,
+          `Препарату в аптечці залишилось на ${formatDaysUk(threshold)} (залишок: ${item.quantity} ${item.unit}).`
+        );
+      } else if (stockInfo.lowStockMilestone === 0) {
+        const key = `cab_stock_${item.id}_0_${todayKey}`;
+        dispatchCabinetAlertOnce(
+          key,
+          `Закінчилися ліки: ${item.name}`,
+          `В аптечці більше не залишилось препарату «${item.name}».`
+        );
+      }
+    }
+  }, [cabinetItems, medications, todayKey, notificationSettings.enabled, dispatchCabinetAlertOnce]);
 
   // Trigger a reminder alert (both OS phone notification and in-app alarm modal)
   const fireReminder = useCallback(
@@ -242,7 +441,12 @@ export function useMedicationStore() {
       const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
       const mealPart =
         med.mealTiming !== 'any' ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}` : '';
-      const title = isTest
+      const hideMedName = Boolean(notificationSettings.hideMedNameInTray);
+      const title = hideMedName
+        ? isTest
+          ? 'Тестове нагадування'
+          : 'Час прийому ліків'
+        : isTest
         ? `Тестове нагадування: ${med.name}`
         : `Час прийому: ${med.name}`;
       const body = `${profile.name} · ${dosageText}${mealPart}`;
@@ -258,8 +462,6 @@ export function useMedicationStore() {
         afterOneHourSnooze,
       });
 
-      // On native Android APK, native AlarmManager handles tray notifications with the selected melody WAV;
-      // in foreground we play the selected chime & show modal directly
       if (isNativeAndroidApp()) {
         if (notificationSettings.soundEnabled) {
           playReminderChime(notificationSettings.melody);
@@ -288,6 +490,7 @@ export function useMedicationStore() {
       notificationSettings.soundEnabled,
       notificationSettings.vibrationEnabled,
       notificationSettings.melody,
+      notificationSettings.hideMedNameInTray,
     ]
   );
 
@@ -299,11 +502,9 @@ export function useMedicationStore() {
 
       if (!notificationSettings.enabled) return;
 
-      // On native Android APK, TabletkyAlarmReceiver plays the exact chosen WAV channel once
-      // and delivers foreground/tap events silently to JS — never re-fire or replay sound in JS!
       if (isNativeAndroidApp()) return;
 
-      const todayKey = getTodayKey();
+      const currentTodayKey = getTodayKey();
       const nowMinutes = current.getHours() * 60 + current.getMinutes();
       const profileMap = new Map(profiles.map((p) => [p.id, p]));
 
@@ -334,7 +535,7 @@ export function useMedicationStore() {
       );
 
       for (const med of medications) {
-        if (!isMedicationActiveOnDate(med, todayKey)) continue;
+        if (!isMedicationActiveOnDate(med, currentTodayKey)) continue;
         const profile = profileMap.get(med.profileId);
         if (!profile) continue;
 
@@ -345,13 +546,13 @@ export function useMedicationStore() {
           const elapsed = nowMinutes - schedMinutes;
           if (elapsed < 0 || elapsed > 15) continue;
 
-          const doseKey = makeDoseKey(med.id, todayKey, time);
+          const doseKey = makeDoseKey(med.id, currentTodayKey, time);
           if (logs[doseKey]) continue;
           if (activeSnoozedKeys.has(doseKey)) continue;
           if (notifiedKeysRef.current.has(doseKey)) continue;
 
           markKeyNotified(doseKey);
-          fireReminder(med, profile, todayKey, time, false, false);
+          fireReminder(med, profile, currentTodayKey, time, false, false);
           return;
         }
       }
@@ -399,6 +600,28 @@ export function useMedicationStore() {
     markKeyNotified,
   ]);
 
+  // Helper: apply delta to linked cabinet item when dose log status changes
+  const adjustLinkedCabinetForDoseChange = useCallback(
+    (medicationId: string, prevStatus: DoseLogStatus | undefined, nextStatus: DoseLogStatus | undefined) => {
+      const med = medicationsRef.current.find((m) => m.id === medicationId);
+      if (!med?.cabinetItemId) return;
+
+      const wasTaken = prevStatus === 'taken';
+      const isTaken = nextStatus === 'taken';
+      if (wasTaken === isTaken) return;
+
+      const delta = isTaken ? -med.dosageAmount : med.dosageAmount;
+      setCabinetItems((prev) =>
+        prev.map((item) =>
+          item.id === med.cabinetItemId
+            ? { ...item, quantity: roundQty(item.quantity + delta) }
+            : item
+        )
+      );
+    },
+    []
+  );
+
   // CRUD: Profiles
   const addProfile = useCallback((profileData: Omit<Profile, 'id'>): Profile => {
     const newProfile: Profile = {
@@ -419,6 +642,13 @@ export function useMedicationStore() {
       return prev.filter((p) => p.id !== id);
     });
     setMedications((prev) => prev.filter((m) => m.profileId !== id));
+    setCabinetItems((prev) =>
+      prev.map((item) =>
+        item.audience.kind === 'profile' && item.audience.profileId === id
+          ? { ...item, audience: { kind: 'adults' } }
+          : item
+      )
+    );
   }, []);
 
   // CRUD: Medications
@@ -460,11 +690,11 @@ export function useMedicationStore() {
   }, []);
 
   const completeMedication = useCallback((id: string) => {
-    const todayKey = getTodayKey();
+    const currentToday = getTodayKey();
     setMedications((prev) =>
       prev.map((m) =>
         m.id === id
-          ? { ...m, active: false, archived: true, archivedAt: todayKey }
+          ? { ...m, active: false, archived: true, archivedAt: currentToday }
           : m
       )
     );
@@ -478,7 +708,7 @@ export function useMedicationStore() {
   }, []);
 
   const repeatCourse = useCallback((id: string) => {
-    const todayKey = getTodayKey();
+    const currentToday = getTodayKey();
     setMedications((prev) =>
       prev.map((m) =>
         m.id === id
@@ -487,17 +717,95 @@ export function useMedicationStore() {
               active: true,
               archived: false,
               archivedAt: undefined,
-              startDate: todayKey,
+              startDate: currentToday,
             }
           : m
       )
     );
   }, []);
 
-  // Dose tracking
+  // CRUD: Cabinet (Аптечка)
+  const addCabinetItem = useCallback(
+    (itemData: Omit<CabinetItem, 'id' | 'createdAt'>): CabinetItem => {
+      const newItem: CabinetItem = {
+        ...itemData,
+        quantity: roundQty(itemData.quantity),
+        id: `cab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: new Date().toISOString(),
+      };
+      setCabinetItems((prev) => [newItem, ...prev]);
+      return newItem;
+    },
+    []
+  );
+
+  const updateCabinetItem = useCallback(
+    (id: string, updates: Partial<Omit<CabinetItem, 'id' | 'createdAt'>>) => {
+      setCabinetItems((prev) =>
+        prev.map((item) => {
+          if (item.id !== id) return item;
+          const next = {
+            ...item,
+            ...updates,
+            quantity:
+              updates.quantity !== undefined ? roundQty(updates.quantity) : item.quantity,
+          };
+          if (!next.afterOpeningValue || next.afterOpeningValue <= 0) {
+            next.openedAt = undefined;
+          }
+          return next;
+        })
+      );
+    },
+    []
+  );
+
+  const adjustCabinetQuantity = useCallback((id: string, delta: number) => {
+    setCabinetItems((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, quantity: roundQty(item.quantity + delta) } : item
+      )
+    );
+  }, []);
+
+  const markCabinetItemOpened = useCallback((id: string, openedAt?: string) => {
+    setCabinetItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, openedAt } : item))
+    );
+  }, []);
+
+  const deleteCabinetItem = useCallback((id: string) => {
+    setCabinetItems((prev) => prev.filter((item) => item.id !== id));
+    setMedications((prev) =>
+      prev.map((m) => (m.cabinetItemId === id ? { ...m, cabinetItemId: undefined } : m))
+    );
+  }, []);
+
+  const importCabinetItems = useCallback((items: CabinetItem[], mode: 'merge' | 'replace') => {
+    if (mode === 'replace') {
+      setCabinetItems(items);
+    } else {
+      setCabinetItems((prev) => {
+        const existingIds = new Set(prev.map((i) => i.id));
+        const additions = items.map((item) =>
+          existingIds.has(item.id)
+            ? {
+                ...item,
+                id: `cab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              }
+            : item
+        );
+        return [...additions, ...prev];
+      });
+    }
+  }, []);
+
+  // Dose tracking (with automatic cabinet stock deduction/restore)
   const logDose = useCallback(
     (medicationId: string, date: string, scheduledTime: string, status: DoseLogStatus) => {
       const doseKey = makeDoseKey(medicationId, date, scheduledTime);
+      const prevStatus = logsRef.current[doseKey]?.status;
+
       setLogs((prev) => ({
         ...prev,
         [doseKey]: {
@@ -509,21 +817,28 @@ export function useMedicationStore() {
           recordedAt: new Date().toISOString(),
         },
       }));
+      adjustLinkedCabinetForDoseChange(medicationId, prevStatus, status);
       setSnoozed((prev) => prev.filter((s) => s.doseKey !== doseKey));
       setActiveAlert((curr) => (curr?.doseKey === doseKey ? null : curr));
       cancelNativeDoseNotifications(doseKey);
     },
-    []
+    [adjustLinkedCabinetForDoseChange]
   );
 
-  const clearDoseLog = useCallback((medicationId: string, date: string, scheduledTime: string) => {
-    const doseKey = makeDoseKey(medicationId, date, scheduledTime);
-    setLogs((prev) => {
-      const next = { ...prev };
-      delete next[doseKey];
-      return next;
-    });
-  }, []);
+  const clearDoseLog = useCallback(
+    (medicationId: string, date: string, scheduledTime: string) => {
+      const doseKey = makeDoseKey(medicationId, date, scheduledTime);
+      const prevStatus = logsRef.current[doseKey]?.status;
+
+      setLogs((prev) => {
+        const next = { ...prev };
+        delete next[doseKey];
+        return next;
+      });
+      adjustLinkedCabinetForDoseChange(medicationId, prevStatus, undefined);
+    },
+    [adjustLinkedCabinetForDoseChange]
+  );
 
   const snoozeDose = useCallback(
     (
@@ -592,6 +907,7 @@ export function useMedicationStore() {
           soundEnabled: notificationSettings.soundEnabled,
           vibrationEnabled: notificationSettings.vibrationEnabled,
           melody: notificationSettings.melody,
+          hideMedName: Boolean(notificationSettings.hideMedNameInTray),
         });
       }
     },
@@ -601,6 +917,7 @@ export function useMedicationStore() {
       notificationSettings.soundEnabled,
       notificationSettings.vibrationEnabled,
       notificationSettings.melody,
+      notificationSettings.hideMedNameInTray,
     ]
   );
 
@@ -648,7 +965,7 @@ export function useMedicationStore() {
     };
   }, [logDose, snoozeDose]);
 
-  // Apply silent background actions performed from Android tray buttons (no native re-scheduling needed)
+  // Apply silent background actions performed from Android tray buttons (including cabinet stock deduction!)
   const applyNativeBackgroundAction = useCallback(
     (event: NativeBackgroundActionEvent) => {
       const { actionId, medicationId, date, scheduledTime } = event;
@@ -658,6 +975,7 @@ export function useMedicationStore() {
 
       if (actionId === 'taken' || actionId === 'skip') {
         const status: DoseLogStatus = actionId === 'taken' ? 'taken' : 'skipped';
+        const prevStatus = logsRef.current[doseKey]?.status;
         setLogs((prev) => ({
           ...prev,
           [doseKey]: {
@@ -669,6 +987,7 @@ export function useMedicationStore() {
             recordedAt: event.recordedAt || new Date().toISOString(),
           },
         }));
+        adjustLinkedCabinetForDoseChange(medicationId, prevStatus, status);
         setSnoozed((prev) => prev.filter((s) => s.doseKey !== doseKey));
         setActiveAlert((curr) => (curr?.doseKey === doseKey ? null : curr));
       } else if (actionId === 'snooze_10' || actionId === 'snooze_60') {
@@ -691,35 +1010,83 @@ export function useMedicationStore() {
         setActiveAlert((curr) => (curr?.doseKey === doseKey ? null : curr));
       }
     },
-    [markKeyNotified]
+    [markKeyNotified, adjustLinkedCabinetForDoseChange]
   );
 
   const openAlertFromNativePayload = useCallback(
     (extra: Record<string, unknown>) => {
-      if (extra.isTest) {
+      if (extra.isCabinetAlert) {
         return;
       }
+      const isTest = Boolean(extra.isTest);
       const medicationId = typeof extra.medicationId === 'string' ? extra.medicationId : '';
-      const date = typeof extra.date === 'string' ? extra.date : getTodayKey();
+      const date =
+        typeof extra.date === 'string' && extra.date ? extra.date : getTodayKey();
       const scheduledTime =
-        typeof extra.scheduledTime === 'string' ? extra.scheduledTime : getCurrentTimeHHMM();
+        typeof extra.scheduledTime === 'string' && extra.scheduledTime
+          ? extra.scheduledTime
+          : getCurrentTimeHHMM();
       const afterOneHourSnooze = Boolean(extra.afterOneHourSnooze);
 
-      const med = medications.find((m) => m.id === medicationId);
-      const profile = med ? profiles.find((p) => p.id === med.profileId) : undefined;
-      if (!med || !profile) return;
+      const matchedMed = medications.find((m) => m.id === medicationId);
+      const matchedProfile = matchedMed
+        ? profiles.find((p) => p.id === matchedMed.profileId)
+        : undefined;
 
-      const doseKey = makeDoseKey(med.id, date, scheduledTime);
-      markKeyNotified(doseKey);
+      if (!isTest) {
+        if (!matchedMed || !matchedProfile) return;
+        const doseKey = makeDoseKey(matchedMed.id, date, scheduledTime);
+        markKeyNotified(doseKey);
+        setActiveAlert({
+          id: `${doseKey}_${Date.now()}`,
+          doseKey,
+          medication: matchedMed,
+          profile: matchedProfile,
+          date,
+          scheduledTime,
+          isTest: false,
+          afterOneHourSnooze,
+        });
+        return;
+      }
+
+      const fallbackMed: Medication = matchedMed || {
+        id: medicationId || 'test-med',
+        profileId: profiles[0]?.id || 'profile-self',
+        name:
+          typeof extra.medName === 'string' && extra.medName.trim()
+            ? extra.medName.trim()
+            : 'Вітамін D3',
+        form: 'tablet',
+        dosageAmount: 1,
+        strength: '2000 МО',
+        timesPerDay: 1,
+        scheduleTimes: [scheduledTime],
+        durationDays: 14,
+        startDate: date,
+        mealTiming: 'after',
+        active: true,
+        createdAt: new Date().toISOString(),
+      };
+      const fallbackProfile: Profile =
+        matchedProfile ||
+        profiles.find((p) => p.name === extra.profileName) ||
+        profiles[0] ||
+        DEFAULT_PROFILES[0];
+      const doseKey =
+        typeof extra.doseKey === 'string' && extra.doseKey
+          ? extra.doseKey
+          : `test_${fallbackMed.id}`;
+
       setActiveAlert({
         id: `${doseKey}_${Date.now()}`,
         doseKey,
-        medication: med,
-        profile,
+        medication: fallbackMed,
+        profile: fallbackProfile,
         date,
         scheduledTime,
-        isTest: false,
-        afterOneHourSnooze,
+        isTest: true,
+        afterOneHourSnooze: false,
       });
     },
     [medications, profiles, markKeyNotified]
@@ -745,7 +1112,6 @@ export function useMedicationStore() {
       onForegroundReceived: openAlertFromNativePayload,
       onBackgroundAction: (event) => {
         applyNativeBackgroundAction(event);
-        // Drain SharedPreferences queue so the same action isn't re-applied on next resume
         consumePendingNativeActions();
       },
     });
@@ -783,6 +1149,9 @@ export function useMedicationStore() {
     setProfiles(backup.profiles);
     setMedications(backup.medications);
     setLogs(backup.logs);
+    if (Array.isArray(backup.cabinetItems)) {
+      setCabinetItems(backup.cabinetItems);
+    }
     if (backup.notificationSettings) {
       setNotificationSettings(backup.notificationSettings);
     }
@@ -813,7 +1182,6 @@ export function useMedicationStore() {
 
       if (isNativeAndroidApp()) {
         if (delaySeconds <= 0) {
-          // Immediate test plays once in foreground without scheduling a duplicate 1s tray alarm
           fireReminder(sampleMed, sampleProfile, getTodayKey(), getCurrentTimeHHMM(), true, false);
           return;
         }
@@ -857,6 +1225,8 @@ export function useMedicationStore() {
     profiles,
     medications,
     logs,
+    cabinetItems,
+    cabinetAlerts,
     snoozed,
     now,
     permission,
@@ -872,6 +1242,12 @@ export function useMedicationStore() {
     deleteMedication,
     completeMedication,
     repeatCourse,
+    addCabinetItem,
+    updateCabinetItem,
+    adjustCabinetQuantity,
+    markCabinetItemOpened,
+    deleteCabinetItem,
+    importCabinetItems,
     logDose,
     clearDoseLog,
     snoozeDose,

@@ -1,6 +1,7 @@
 import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import {
+  CabinetItem,
   DoseLog,
   MEAL_TIMING_LABELS,
   Medication,
@@ -9,10 +10,12 @@ import {
   Profile,
   SnoozedDose,
 } from '../types/medication';
+import { getCabinetStockInfo, getExpiryMilestones } from './cabinet';
 import { DEFAULT_MELODY_ID } from './melodies';
 import { NotificationPermissionState } from './notifications';
 import {
   addDays,
+  formatDaysUk,
   formatDosageUk,
   getTodayKey,
   isMedicationActiveOnDate,
@@ -37,6 +40,8 @@ export interface NativeAlarmPayload {
   vibrationEnabled: boolean;
   afterOneHourSnooze: boolean;
   isTest: boolean;
+  isCabinetAlert?: boolean;
+  hideMedName?: boolean;
 }
 
 export interface NativeBackgroundActionEvent {
@@ -81,6 +86,8 @@ interface TabletkyAlarmPluginInterface {
     filename: string;
     content: string;
   }): Promise<{ saved: boolean; filename: string; location: string }>;
+  shareText(options: { title: string; text: string }): Promise<void>;
+  showInfoNotification(options: { alarm: NativeAlarmPayload }): Promise<void>;
   addListener(
     eventName: 'alarmTapped' | 'alarmReceivedInForeground',
     listenerFunc: (alarm: Record<string, unknown>) => void
@@ -96,6 +103,7 @@ const TabletkyAlarm = registerPlugin<TabletkyAlarmPluginInterface>('TabletkyAlar
 const AUTO_FOLLOWUP_OFFSETS_MIN = [0, 10, 20, 30]; // Auto-reminds every 10 min if swiped/ignored
 const MAX_SCHEDULED_NOTIFICATIONS = 56;
 const SCHEDULE_HORIZON_DAYS = 7;
+const CABINET_HORIZON_DAYS = 100;
 
 let legacyCleared = false;
 
@@ -199,6 +207,54 @@ export async function saveNativeBackupFile(
   };
 }
 
+export async function shareNativeText(title: string, text: string): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  try {
+    await TabletkyAlarm.shareText({ title, text });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function showNativeInfoNotification(params: {
+  tagKey: string;
+  title: string;
+  body: string;
+  settings: NotificationSettings;
+}): Promise<void> {
+  if (!isNativeAndroidApp()) return;
+  try {
+    const perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') return;
+    await initNativeNotifications();
+
+    const id = hashToBaseId(`info:${params.tagKey}`) + 7;
+    await TabletkyAlarm.showInfoNotification({
+      alarm: {
+        id,
+        triggerAtMs: Date.now(),
+        title: params.title,
+        body: params.body,
+        doseKey: params.tagKey,
+        medicationId: '',
+        medName: params.title,
+        profileName: '',
+        dosageText: '',
+        mealPart: '',
+        date: getTodayKey(),
+        scheduledTime: '',
+        melody: params.settings.melody || DEFAULT_MELODY_ID,
+        soundEnabled: params.settings.soundEnabled,
+        vibrationEnabled: params.settings.vibrationEnabled,
+        afterOneHourSnooze: false,
+        isTest: false,
+        isCabinetAlert: true,
+      },
+    });
+  } catch {}
+}
+
 export async function cancelNativeDoseNotifications(doseKey: string): Promise<void> {
   if (!isNativeAndroidApp()) return;
   try {
@@ -227,7 +283,7 @@ export async function consumePendingNativeTap(): Promise<Record<string, unknown>
 }
 
 /**
- * Synchronizes upcoming doses into our native Android AlarmManager plugin (allowWhileIdle)
+ * Synchronizes upcoming doses + cabinet expiry/low-stock alerts into our native Android AlarmManager plugin
  * with the selected melody channel, silent BroadcastReceiver tray buttons (no app launch!),
  * and automatic +10/+20/+30 min unattended follow-ups when swiped/ignored.
  */
@@ -236,7 +292,8 @@ export async function syncNativeMedicationAlarms(
   profiles: Profile[],
   logs: Record<string, DoseLog>,
   snoozed: SnoozedDose[],
-  settings: NotificationSettings
+  settings: NotificationSettings,
+  cabinetItems: CabinetItem[] = []
 ): Promise<void> {
   if (!isNativeAndroidApp()) return;
 
@@ -290,13 +347,17 @@ export async function syncNativeMedicationAlarms(
             const triggerMs = baseTriggerMs + offsetMin * 60 * 1000;
             if (triggerMs <= nowMs + 1000) return;
 
+            const hideMedName = Boolean(settings.hideMedNameInTray);
             candidates.push({
               id: ids[idx],
               triggerAtMs: triggerMs,
-              title:
-                offsetMin === 0
-                  ? `Час прийому: ${med.name}`
-                  : `Повторне нагадування: ${med.name}`,
+              title: hideMedName
+                ? offsetMin === 0
+                  ? 'Час прийому ліків'
+                  : 'Повторне нагадування про прийом'
+                : offsetMin === 0
+                ? `Час прийому: ${med.name}`
+                : `Повторне нагадування: ${med.name}`,
               body: `${profile.name} · ${dosageText}${mealPart}`,
               doseKey,
               medicationId: med.id,
@@ -311,16 +372,89 @@ export async function syncNativeMedicationAlarms(
               vibrationEnabled: settings.vibrationEnabled,
               afterOneHourSnooze: false,
               isTest: false,
+              hideMedName,
             });
           });
         }
       }
     }
 
-    candidates.sort((a, b) => a.triggerAtMs - b.triggerAtMs);
-    const batch = candidates.slice(0, MAX_SCHEDULED_NOTIFICATIONS);
+    // Schedule upcoming cabinet expiry milestones (3m, 1m, 1w, 1d, expired) & low-stock (5, 3, 1d) at 10:00
+    const cabinetCutoffDate = addDays(todayKey, CABINET_HORIZON_DAYS);
+    const cabinetAlarms: NativeAlarmPayload[] = [];
 
-    await TabletkyAlarm.syncAlarms({ alarms: batch });
+    for (const item of cabinetItems) {
+      const milestones = getExpiryMilestones(item);
+      for (const m of milestones) {
+        if (m.triggerDate < todayKey || m.triggerDate > cabinetCutoffDate) continue;
+        const [y, mo, d] = m.triggerDate.split('-').map(Number);
+        const triggerMs = new Date(y, mo - 1, d, 10, 0, 0, 0).getTime();
+        if (triggerMs <= nowMs + 1000) continue;
+
+        const key = `cab_exp_${item.id}_${m.kind}_${m.triggerDate}`;
+        cabinetAlarms.push({
+          id: hashToBaseId(key) + 5,
+          triggerAtMs: triggerMs,
+          title: m.title,
+          body: m.body,
+          doseKey: key,
+          medicationId: '',
+          medName: item.name,
+          profileName: '',
+          dosageText: '',
+          mealPart: '',
+          date: m.triggerDate,
+          scheduledTime: '10:00',
+          melody,
+          soundEnabled: settings.soundEnabled,
+          vibrationEnabled: settings.vibrationEnabled,
+          afterOneHourSnooze: false,
+          isTest: false,
+          isCabinetAlert: true,
+        });
+      }
+
+      const stockInfo = getCabinetStockInfo(item, medications, todayKey);
+      if (stockInfo.daysRemaining !== null && stockInfo.dailyConsumption > 0) {
+        for (const threshold of [5, 3, 1] as const) {
+          const daysUntilThreshold = Math.floor(stockInfo.daysRemaining - threshold);
+          if (daysUntilThreshold < 1 || daysUntilThreshold > CABINET_HORIZON_DAYS) continue;
+          const targetDate = addDays(todayKey, daysUntilThreshold);
+          const [y, mo, d] = targetDate.split('-').map(Number);
+          const triggerMs = new Date(y, mo - 1, d, 10, 0, 0, 0).getTime();
+          if (triggerMs <= nowMs + 1000) continue;
+
+          const key = `cab_stock_${item.id}_${threshold}_${targetDate}`;
+          cabinetAlarms.push({
+            id: hashToBaseId(key) + 6,
+            triggerAtMs: triggerMs,
+            title: `Закінчуються ліки: ${item.name}`,
+            body: `Ліки майже закінчилися — їх залишилось на ${formatDaysUk(threshold)}.`,
+            doseKey: key,
+            medicationId: '',
+            medName: item.name,
+            profileName: '',
+            dosageText: '',
+            mealPart: '',
+            date: targetDate,
+            scheduledTime: '10:00',
+            melody,
+            soundEnabled: settings.soundEnabled,
+            vibrationEnabled: settings.vibrationEnabled,
+            afterOneHourSnooze: false,
+            isTest: false,
+            isCabinetAlert: true,
+          });
+        }
+      }
+    }
+
+    candidates.sort((a, b) => a.triggerAtMs - b.triggerAtMs);
+    cabinetAlarms.sort((a, b) => a.triggerAtMs - b.triggerAtMs);
+    const doseBatch = candidates.slice(0, MAX_SCHEDULED_NOTIFICATIONS - Math.min(16, cabinetAlarms.length));
+    const cabinetBatch = cabinetAlarms.slice(0, 16);
+
+    await TabletkyAlarm.syncAlarms({ alarms: [...doseBatch, ...cabinetBatch] });
   } catch {
     // Gracefully ignore scheduling errors on unsupported platforms
   }
@@ -340,16 +474,18 @@ export async function scheduleNativeSnoozeNotification(params: {
   soundEnabled: boolean;
   vibrationEnabled: boolean;
   melody: NotificationMelodyId;
+  hideMedName?: boolean;
 }): Promise<void> {
   if (!isNativeAndroidApp()) return;
   try {
     await initNativeNotifications();
     const snoozeUntil = Date.now() + params.minutes * 60 * 1000;
+    const hideMedName = Boolean(params.hideMedName);
 
     const alarm: NativeAlarmPayload = {
       id: 0, // assigned natively in scheduleSnoozeFamily
       triggerAtMs: snoozeUntil,
-      title: `Нагадування: ${params.medName}`,
+      title: hideMedName ? 'Нагадування про прийом' : `Нагадування: ${params.medName}`,
       body: `${params.profileName} · ${params.dosageText}${params.mealPart || ''}`,
       doseKey: params.doseKey,
       medicationId: params.medicationId,
@@ -364,6 +500,7 @@ export async function scheduleNativeSnoozeNotification(params: {
       vibrationEnabled: params.vibrationEnabled,
       afterOneHourSnooze: params.afterOneHourSnooze,
       isTest: false,
+      hideMedName,
     };
 
     await TabletkyAlarm.scheduleSnooze({
@@ -387,12 +524,13 @@ export async function scheduleNativeTestNotification(
 
     const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
     const triggerAtMs = Date.now() + Math.max(1, delaySeconds) * 1000;
+    const hideMedName = Boolean(settings?.hideMedNameInTray);
 
     await TabletkyAlarm.scheduleTest({
       alarm: {
         id: 2100000001,
         triggerAtMs,
-        title: `Тестове нагадування: ${med.name}`,
+        title: hideMedName ? 'Тестове нагадування' : `Тестове нагадування: ${med.name}`,
         body: `${profile.name} · ${dosageText}`,
         doseKey: `test_${med.id}`,
         medicationId: med.id,
@@ -407,6 +545,7 @@ export async function scheduleNativeTestNotification(
         vibrationEnabled: settings?.vibrationEnabled ?? true,
         afterOneHourSnooze: false,
         isTest: true,
+        hideMedName,
       },
     });
     return true;

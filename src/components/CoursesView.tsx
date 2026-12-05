@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Archive,
+  BriefcaseMedical,
   CheckCircle2,
   Pause,
   Pencil,
@@ -10,12 +11,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  CabinetItem,
   DoseLog,
   MEAL_TIMING_LABELS,
   Medication,
   PROFILE_COLOR_STYLES,
   Profile,
 } from '../types/medication';
+import { formatQuantityWithUnit, getCabinetStockInfo } from '../utils/cabinet';
 import {
   formatDaysUk,
   formatDosageUk,
@@ -32,6 +35,7 @@ import { ProfileAvatar } from './ProfileAvatar';
 interface CoursesViewProps {
   profiles: Profile[];
   medications: Medication[];
+  cabinetItems: CabinetItem[];
   logs: Record<string, DoseLog>;
   selectedProfileId: string | 'all';
   onSelectProfile: (profileId: string | 'all') => void;
@@ -48,6 +52,7 @@ type CoursesTab = 'active' | 'archive';
 export const CoursesView: React.FC<CoursesViewProps> = ({
   profiles,
   medications,
+  cabinetItems,
   logs,
   selectedProfileId,
   onSelectProfile,
@@ -63,6 +68,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   const [recentlyArchivedName, setRecentlyArchivedName] = useState<string | null>(null);
 
   const profileMap = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
+  const cabinetMap = useMemo(() => new Map(cabinetItems.map((c) => [c.id, c])), [cabinetItems]);
 
   const filtered = useMemo(() => {
     return medications.filter(
@@ -185,6 +191,36 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             </div>
           )}
         </div>
+
+        {med.cabinetItemId && (() => {
+          const cab = cabinetMap.get(med.cabinetItemId);
+          if (!cab) return null;
+          const stock = getCabinetStockInfo(cab, medications);
+          return (
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+              <span className="inline-flex items-center gap-1 font-semibold text-[#0D7A72]">
+                <BriefcaseMedical className="w-3.5 h-3.5" />
+                З аптечки: {formatQuantityWithUnit(cab.quantity, cab.unit)}
+              </span>
+              {stock.wholeDaysRemaining !== null && (
+                <>
+                  <span className="text-slate-400" aria-hidden="true">·</span>
+                  <span
+                    className={
+                      stock.lowStockMilestone !== null
+                        ? 'font-semibold text-amber-700'
+                        : 'text-slate-500'
+                    }
+                  >
+                    {stock.lowStockMilestone === 0
+                      ? 'запас закінчився'
+                      : `вистачить на ~${formatDaysUk(Math.max(1, stock.wholeDaysRemaining))}`}
+                  </span>
+                </>
+              )}
+            </div>
+          );
+        })()}
 
         {med.notes && <p className="text-xs text-slate-500">{med.notes}</p>}
 

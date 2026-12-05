@@ -1,64 +1,101 @@
 import { useMemo, useState } from 'react';
 import {
-  Bell,
-  CalendarDays,
+  BriefcaseMedical,
+  ClipboardList,
   Pill,
   Plus,
-  Users,
+  Settings,
+  X,
 } from 'lucide-react';
+import { CabinetItemModal, CabinetPrefill } from './components/CabinetItemModal';
+import { CabinetView } from './components/CabinetView';
 import { CoursesView } from './components/CoursesView';
-import { FamilyView } from './components/FamilyView';
 import { MedicationFormModal } from './components/MedicationFormModal';
-import { NotificationsView } from './components/NotificationsView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProfileAvatar } from './components/ProfileAvatar';
 import { ProfileModal } from './components/ProfileModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ReminderAlertModal } from './components/ReminderAlertModal';
+import { SettingsView } from './components/SettingsView';
 import { TodayScheduleView } from './components/TodayScheduleView';
 import { useMedicationStore } from './hooks/useMedicationStore';
-import { Medication, Profile } from './types/medication';
-import {
-  buildDailyDoses,
-  getTodayKey,
-} from './utils/schedule';
+import { CabinetItem, Medication, Profile } from './types/medication';
+import { buildDailyDoses, getTodayKey } from './utils/schedule';
 
-type TabId = 'today' | 'courses' | 'family' | 'notifications';
+type TabId = 'schedule' | 'courses' | 'cabinet' | 'settings';
 
-const NAV_ITEMS: { id: TabId; label: string; icon: typeof CalendarDays }[] = [
-  { id: 'today', label: 'Сьогодні', icon: CalendarDays },
+const NAV_ITEMS: { id: TabId; label: string; icon: typeof ClipboardList }[] = [
+  { id: 'schedule', label: 'Розклад', icon: ClipboardList },
   { id: 'courses', label: 'Ліки', icon: Pill },
-  { id: 'family', label: 'Родина', icon: Users },
-  { id: 'notifications', label: 'Сповіщення', icon: Bell },
+  { id: 'cabinet', label: 'Аптечка', icon: BriefcaseMedical },
+  { id: 'settings', label: 'Налаштування', icon: Settings },
 ];
 
 export default function App() {
   const store = useMedicationStore();
 
-  const [activeTab, setActiveTab] = useState<TabId>('today');
+  const [activeTab, setActiveTab] = useState<TabId>('schedule');
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayKey());
   const [selectedProfileId, setSelectedProfileId] = useState<string | 'all'>('all');
 
-  // Modals
+  // Medication Modal
   const [medModalOpen, setMedModalOpen] = useState(false);
   const [medModalDefaultProfileId, setMedModalDefaultProfileId] = useState<string | undefined>(
     undefined
   );
+  const [medModalStartDate, setMedModalStartDate] = useState<string | undefined>(undefined);
+  const [medModalSingleDose, setMedModalSingleDose] = useState<boolean>(false);
+  const [medModalCabinetItemId, setMedModalCabinetItemId] = useState<string | undefined>(
+    undefined
+  );
   const [editingMedication, setEditingMedication] = useState<Medication | null>(null);
 
+  // Prompt to add newly created medication into Cabinet (Аптечка)
+  const [cabinetPromptMed, setCabinetPromptMed] = useState<Medication | null>(null);
+
+  // Cabinet Modal
+  const [cabinetModalOpen, setCabinetModalOpen] = useState(false);
+  const [editingCabinetItem, setEditingCabinetItem] = useState<CabinetItem | null>(null);
+  const [cabinetPrefill, setCabinetPrefill] = useState<CabinetPrefill | null>(null);
+  const [linkCreatedCabinetToMedId, setLinkCreatedCabinetToMedId] = useState<string | null>(null);
+
+  // Profile Modal
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
 
-  const openAddMedication = (defaultProfileId?: string) => {
+  const openAddMedication = (
+    defaultProfileId?: string,
+    options?: { startDate?: string; singleDose?: boolean; cabinetItemId?: string }
+  ) => {
     setEditingMedication(null);
     setMedModalDefaultProfileId(defaultProfileId);
+    setMedModalStartDate(options?.startDate);
+    setMedModalSingleDose(Boolean(options?.singleDose));
+    setMedModalCabinetItemId(options?.cabinetItemId);
     setMedModalOpen(true);
   };
 
   const openEditMedication = (med: Medication) => {
     setEditingMedication(med);
     setMedModalDefaultProfileId(med.profileId);
+    setMedModalStartDate(undefined);
+    setMedModalSingleDose(false);
+    setMedModalCabinetItemId(med.cabinetItemId);
     setMedModalOpen(true);
+  };
+
+  const openAddCabinetItem = (prefill?: CabinetPrefill, linkToMedId?: string) => {
+    setEditingCabinetItem(null);
+    setCabinetPrefill(prefill || null);
+    setLinkCreatedCabinetToMedId(linkToMedId || null);
+    setCabinetModalOpen(true);
+  };
+
+  const openEditCabinetItem = (item: CabinetItem) => {
+    setEditingCabinetItem(item);
+    setCabinetPrefill(null);
+    setLinkCreatedCabinetToMedId(null);
+    setCabinetModalOpen(true);
   };
 
   const openAddProfile = () => {
@@ -78,7 +115,26 @@ export default function App() {
     if (editingId) {
       store.updateMedication(editingId, data);
     } else {
-      store.addMedication(data);
+      const created = store.addMedication(data);
+      // If added directly without choosing from Cabinet, ask if user wants to add it to Аптечка
+      if (!data.cabinetItemId) {
+        setCabinetPromptMed(created);
+      }
+    }
+  };
+
+  const handleSaveCabinetItem = (
+    data: Omit<CabinetItem, 'id' | 'createdAt'>,
+    editingId?: string
+  ) => {
+    if (editingId) {
+      store.updateCabinetItem(editingId, data);
+    } else {
+      const created = store.addCabinetItem(data);
+      if (linkCreatedCabinetToMedId) {
+        store.updateMedication(linkCreatedCabinetToMedId, { cabinetItemId: created.id });
+        setLinkCreatedCabinetToMedId(null);
+      }
     }
   };
 
@@ -97,6 +153,16 @@ export default function App() {
     store.deleteProfile(id);
     if (selectedProfileId === id) {
       setSelectedProfileId('all');
+    }
+  };
+
+  const handlePrimaryHeaderAdd = () => {
+    if (activeTab === 'cabinet') {
+      openAddCabinetItem();
+    } else {
+      openAddMedication(selectedProfileId === 'all' ? undefined : selectedProfileId, {
+        startDate: selectedDate,
+      });
     }
   };
 
@@ -129,7 +195,7 @@ export default function App() {
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
-            onClick={() => setActiveTab('today')}
+            onClick={() => setActiveTab('schedule')}
             className="text-xl font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 flex items-center gap-2.5"
           >
             <img
@@ -165,13 +231,11 @@ export default function App() {
           <div className="shrink-0">
             <button
               type="button"
-              onClick={() =>
-                openAddMedication(selectedProfileId === 'all' ? undefined : selectedProfileId)
-              }
+              onClick={handlePrimaryHeaderAdd}
               className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
-              <span>Додати ліки</span>
+              <span>{activeTab === 'cabinet' ? 'В аптечку' : 'Додати ліки'}</span>
             </button>
           </div>
         </div>
@@ -194,9 +258,7 @@ export default function App() {
           <PWAInstallButton variant="compact" />
           <button
             type="button"
-            onClick={() =>
-              openAddMedication(selectedProfileId === 'all' ? undefined : selectedProfileId)
-            }
+            onClick={handlePrimaryHeaderAdd}
             className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.97] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
@@ -210,12 +272,13 @@ export default function App() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Primary Column */}
           <div className="lg:col-span-8">
-            {activeTab === 'today' && (
+            {activeTab === 'schedule' && (
               <TodayScheduleView
                 profiles={store.profiles}
                 medications={store.medications}
                 logs={store.logs}
                 snoozed={store.snoozed}
+                cabinetAlerts={store.cabinetAlerts}
                 selectedDate={selectedDate}
                 selectedProfileId={selectedProfileId}
                 now={store.now}
@@ -229,6 +292,7 @@ export default function App() {
                 onSnoozeDose={store.snoozeDose}
                 onOpenAddMedication={openAddMedication}
                 onOpenAddProfile={openAddProfile}
+                onOpenCabinet={() => setActiveTab('cabinet')}
                 onEditMedication={openEditMedication}
                 onRequestNotifications={store.enablePhoneNotifications}
                 onEnableAppSoundAndVibration={() =>
@@ -247,10 +311,11 @@ export default function App() {
               <CoursesView
                 profiles={store.profiles}
                 medications={store.medications}
+                cabinetItems={store.cabinetItems}
                 logs={store.logs}
                 selectedProfileId={selectedProfileId}
                 onSelectProfile={setSelectedProfileId}
-                onAddMedication={openAddMedication}
+                onAddMedication={(pid) => openAddMedication(pid, { startDate: selectedDate })}
                 onEditMedication={openEditMedication}
                 onToggleActive={(id, active) => store.updateMedication(id, { active })}
                 onCompleteMedication={store.completeMedication}
@@ -259,32 +324,46 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'family' && (
-              <FamilyView
+            {activeTab === 'cabinet' && (
+              <CabinetView
+                items={store.cabinetItems}
                 profiles={store.profiles}
                 medications={store.medications}
-                logs={store.logs}
-                now={store.now}
-                onAddProfile={openAddProfile}
-                onEditProfile={openEditProfile}
-                onDeleteProfile={handleDeleteProfile}
-                onAddMedicationForProfile={(pid) => openAddMedication(pid)}
-                onOpenScheduleForProfile={(pid) => {
-                  setSelectedProfileId(pid);
-                  setActiveTab('today');
-                }}
+                cabinetAlerts={store.cabinetAlerts}
+                onAddItem={() => openAddCabinetItem()}
+                onEditItem={openEditCabinetItem}
+                onDeleteItem={store.deleteCabinetItem}
+                onAdjustQuantity={store.adjustCabinetQuantity}
+                onMarkOpened={store.markCabinetItemOpened}
+                onStartCourseFromCabinet={(item) =>
+                  openAddMedication(
+                    item.audience.kind === 'profile' ? item.audience.profileId : undefined,
+                    { startDate: selectedDate, cabinetItemId: item.id }
+                  )
+                }
+                onImportItems={store.importCabinetItems}
               />
             )}
 
-            {activeTab === 'notifications' && (
-              <NotificationsView
+            {activeTab === 'settings' && (
+              <SettingsView
+                profiles={store.profiles}
+                medications={store.medications}
+                logs={store.logs}
+                cabinetItems={store.cabinetItems}
+                now={store.now}
                 permission={store.permission}
                 settings={store.notificationSettings}
                 deviceSoundStatus={store.deviceSoundStatus}
-                medications={store.medications}
-                profiles={store.profiles}
-                logs={store.logs}
                 scheduledTestCountdown={store.scheduledTestCountdown}
+                onAddProfile={openAddProfile}
+                onEditProfile={openEditProfile}
+                onDeleteProfile={handleDeleteProfile}
+                onAddMedicationForProfile={(pid) => openAddMedication(pid, { startDate: selectedDate })}
+                onOpenScheduleForProfile={(pid) => {
+                  setSelectedProfileId(pid);
+                  setActiveTab('schedule');
+                }}
                 onEnableNotifications={store.enablePhoneNotifications}
                 onUpdateSettings={store.updateNotificationSettings}
                 onOpenDeviceSettings={store.openDeviceSoundSettings}
@@ -299,7 +378,7 @@ export default function App() {
             )}
           </div>
 
-          {/* Desktop Right Side Rail (prevents mobile-strip void on 1440px screens) */}
+          {/* Desktop Right Side Rail */}
           <aside className="hidden lg:block lg:col-span-4 space-y-5 sticky top-24">
             {/* Family Progress Card */}
             <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
@@ -322,7 +401,7 @@ export default function App() {
                       type="button"
                       onClick={() => {
                         setSelectedProfileId(profile.id);
-                        setActiveTab('today');
+                        setActiveTab('schedule');
                       }}
                       className="w-full py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-left group"
                     >
@@ -408,14 +487,108 @@ export default function App() {
       <MedicationFormModal
         isOpen={medModalOpen}
         profiles={store.profiles}
+        cabinetItems={store.cabinetItems}
         initialProfileId={medModalDefaultProfileId}
+        initialStartDate={medModalStartDate}
+        initialSingleDose={medModalSingleDose}
+        initialCabinetItemId={medModalCabinetItemId}
         editingMedication={editingMedication}
         onClose={() => {
           setMedModalOpen(false);
           setEditingMedication(null);
+          setMedModalCabinetItemId(undefined);
+          setMedModalSingleDose(false);
         }}
         onSave={handleSaveMedication}
         onQuickAddProfile={openAddProfile}
+      />
+
+      {/* Prompt: Ask if newly added medication should also be added to Аптечка */}
+      {cabinetPromptMed && (
+        <div
+          className="fixed inset-0 z-[55] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-to-cabinet-prompt-title"
+        >
+          <div
+            className="fixed inset-0"
+            onClick={() => setCabinetPromptMed(null)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
+                  <BriefcaseMedical className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3
+                    id="add-to-cabinet-prompt-title"
+                    className="text-base font-bold text-slate-900"
+                  >
+                    Додати «{cabinetPromptMed.name}» до аптечки?
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    Тоді кількість таблеток буде списуватися автоматично після кожного прийому, а додаток попередить за 5, 3 і 1 день до закінчення запасу та про термін придатності.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCabinetPromptMed(null)}
+                aria-label="Закрити"
+                className="min-w-[40px] min-h-[40px] -mr-2 rounded-xl text-slate-500 hover:bg-slate-100 flex items-center justify-center shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const med = cabinetPromptMed;
+                  setCabinetPromptMed(null);
+                  openAddCabinetItem(
+                    {
+                      name: med.name,
+                      form: med.form,
+                      customForm: med.customForm,
+                      notes: med.notes,
+                      profileId: med.profileId,
+                    },
+                    med.id
+                  );
+                }}
+                className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition"
+              >
+                Так, додати до аптечки
+              </button>
+              <button
+                type="button"
+                onClick={() => setCabinetPromptMed(null)}
+                className="min-h-[46px] px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition"
+              >
+                Ні, не зараз
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <CabinetItemModal
+        isOpen={cabinetModalOpen}
+        profiles={store.profiles}
+        editingItem={editingCabinetItem}
+        prefill={cabinetPrefill}
+        onClose={() => {
+          setCabinetModalOpen(false);
+          setEditingCabinetItem(null);
+          setCabinetPrefill(null);
+          setLinkCreatedCabinetToMedId(null);
+        }}
+        onSave={handleSaveCabinetItem}
       />
 
       <ProfileModal

@@ -1,16 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   Bell,
   BellRing,
+  CalendarDays,
   Check,
+  ChevronRight,
   Clock,
+  Pill,
   Plus,
   RotateCcw,
   SkipForward,
   UserPlus,
 } from 'lucide-react';
 import {
+  CabinetAlert,
   DoseLog,
   DoseLogStatus,
   MEAL_TIMING_LABELS,
@@ -33,6 +38,7 @@ import {
 } from '../utils/schedule';
 import { NativeSoundStatus } from '../utils/nativeNotifications';
 import { NotificationPermissionState } from '../utils/notifications';
+import { FullCalendarModal } from './FullCalendarModal';
 import { ProfileAvatar } from './ProfileAvatar';
 import { SoundCheckBanner } from './SoundCheckBanner';
 
@@ -41,6 +47,7 @@ interface TodayScheduleViewProps {
   medications: Medication[];
   logs: Record<string, DoseLog>;
   snoozed: SnoozedDose[];
+  cabinetAlerts: CabinetAlert[];
   selectedDate: string;
   selectedProfileId: string | 'all';
   now: Date;
@@ -58,8 +65,9 @@ interface TodayScheduleViewProps {
     minutes?: number,
     afterOneHourSnooze?: boolean
   ) => void;
-  onOpenAddMedication: (defaultProfileId?: string) => void;
+  onOpenAddMedication: (defaultProfileId?: string, options?: { startDate?: string; singleDose?: boolean }) => void;
   onOpenAddProfile: () => void;
+  onOpenCabinet: () => void;
   onEditMedication: (med: Medication) => void;
   onRequestNotifications: () => void;
   onEnableAppSoundAndVibration: () => void;
@@ -74,6 +82,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   medications,
   logs,
   snoozed,
+  cabinetAlerts,
   selectedDate,
   selectedProfileId,
   now,
@@ -87,6 +96,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   onSnoozeDose,
   onOpenAddMedication,
   onOpenAddProfile,
+  onOpenCabinet,
   onEditMedication,
   onRequestNotifications,
   onEnableAppSoundAndVibration,
@@ -94,9 +104,18 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   onRefreshSoundStatus,
 }) => {
   const [expandedDoseKey, setExpandedDoseKey] = useState<string | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const todayKey = getTodayKey();
-  const weekDates = useMemo(() => getWeekStripDates(todayKey), [todayKey]);
+
+  const weekDates = useMemo(() => {
+    const defaultStrip = getWeekStripDates(todayKey);
+    if (defaultStrip.includes(selectedDate)) {
+      return defaultStrip;
+    }
+    return getWeekStripDates(selectedDate);
+  }, [todayKey, selectedDate]);
 
   // Smoothly scroll expanded medication card so its action buttons never hide behind the bottom nav bar
   useEffect(() => {
@@ -142,6 +161,11 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
 
   const snoozedMap = useMemo(() => new Map(snoozed.map((s) => [s.doseKey, s])), [snoozed]);
 
+  const urgentCabinetAlerts = useMemo(
+    () => cabinetAlerts.filter((a) => a.severity === 'danger' || a.severity === 'warning'),
+    [cabinetAlerts]
+  );
+
   const formatRecordedTime = (iso?: string) => {
     if (!iso) return '';
     const d = new Date(iso);
@@ -159,6 +183,38 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
         onOpenDeviceSettings={onOpenDeviceSettings}
         onRefreshStatus={onRefreshSoundStatus}
       />
+
+      {/* Urgent cabinet expiry / disposal / low-stock reminder banner */}
+      {urgentCabinetAlerts.length > 0 && (
+        <button
+          type="button"
+          onClick={onOpenCabinet}
+          className={`w-full text-left rounded-2xl p-3.5 border flex items-center justify-between gap-3 transition ${
+            urgentCabinetAlerts[0].severity === 'danger'
+              ? 'bg-rose-50/90 border-rose-200 hover:bg-rose-50'
+              : 'bg-amber-50/90 border-amber-200 hover:bg-amber-50'
+          }`}
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertTriangle
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                urgentCabinetAlerts[0].severity === 'danger' ? 'text-rose-600' : 'text-amber-600'
+              }`}
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 truncate">
+                {urgentCabinetAlerts[0].title}
+              </p>
+              <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                {urgentCabinetAlerts.length > 1
+                  ? `${urgentCabinetAlerts[0].body} (+ ще ${urgentCabinetAlerts.length - 1} в аптечці)`
+                  : urgentCabinetAlerts[0].body}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+        </button>
+      )}
 
       {/* Gentle phone notification permission prompt if not yet granted */}
       {permission === 'default' && (
@@ -232,19 +288,18 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
 
       {/* Date Header + Horizontal Date Scroller */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-3">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             {formatUkrainianFullDate(selectedDate)}
           </h1>
-          {selectedDate !== todayKey && (
-            <button
-              type="button"
-              onClick={() => onSelectDate(todayKey)}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[#0D7A72] hover:bg-[#E6F4F2] transition whitespace-nowrap shrink-0"
-            >
-              До сьогодні
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setCalendarOpen(true)}
+            className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-[#0D7A72] bg-[#E6F4F2]/80 hover:bg-[#E6F4F2] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <CalendarDays className="w-4 h-4" />
+            <span>Календар</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
@@ -280,50 +335,98 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
         </div>
       </div>
 
-      {/* Daily Progress Overview */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 p-4 flex items-center gap-4">
-        <div className="relative w-14 h-14 shrink-0">
-          <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
-            <circle
-              cx="28"
-              cy="28"
-              r="24"
-              fill="none"
-              stroke="#E2E8F0"
-              strokeWidth="5"
-            />
-            <circle
-              cx="28"
-              cy="28"
-              r="24"
-              fill="none"
-              stroke="#16A34A"
-              strokeWidth="5"
-              strokeLinecap="round"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={ringOffset}
-              className="transition-all duration-300"
-            />
-          </svg>
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-xs font-bold text-slate-900 tabular-nums">
-              {totalCount > 0 ? `${Math.round(progressRatio * 100)}%` : '0%'}
-            </span>
+      {/* Daily Progress Overview with Quick + Button to add medication or single dose */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="relative w-14 h-14 shrink-0">
+              <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
+                <circle
+                  cx="28"
+                  cy="28"
+                  r="24"
+                  fill="none"
+                  stroke="#E2E8F0"
+                  strokeWidth="5"
+                />
+                <circle
+                  cx="28"
+                  cy="28"
+                  r="24"
+                  fill="none"
+                  stroke="#16A34A"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  className="transition-all duration-300"
+                />
+              </svg>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="text-xs font-bold text-slate-900 tabular-nums">
+                  {totalCount > 0 ? `${Math.round(progressRatio * 100)}%` : '0%'}
+                </span>
+              </div>
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-slate-500">Виконання за день</p>
+              <p className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
+                {takenCount} з {totalCount}
+              </p>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">
+                {totalCount === 0
+                  ? 'Немає запланованих прийомів'
+                  : takenCount === totalCount
+                  ? 'Усі ліки на цей день прийнято'
+                  : `Залишилось ${totalCount - takenCount}`}
+              </p>
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setQuickAddOpen((prev) => !prev)}
+            aria-label="Додати ліки або разову дозу"
+            aria-expanded={quickAddOpen}
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0D7A72] text-white hover:bg-[#0A645D] active:scale-[0.96] flex items-center justify-center transition shrink-0 shadow-xs"
+          >
+            <Plus className="w-5 h-5" strokeWidth={2.5} />
+          </button>
         </div>
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-500">Виконання за день</p>
-          <p className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
-            {takenCount} з {totalCount}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5 truncate">
-            {totalCount === 0
-              ? 'Немає запланованих прийомів'
-              : takenCount === totalCount
-              ? 'Усі ліки на цей день прийнято'
-              : `Залишилось ${totalCount - takenCount}`}
-          </p>
-        </div>
+
+        {quickAddOpen && (
+          <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setQuickAddOpen(false);
+                onOpenAddMedication(
+                  selectedProfileId === 'all' ? undefined : selectedProfileId,
+                  { startDate: selectedDate, singleDose: false }
+                );
+              }}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition flex items-center justify-center gap-1.5"
+            >
+              <Pill className="w-4 h-4" />
+              <span>Додати курс ліків</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setQuickAddOpen(false);
+                onOpenAddMedication(
+                  selectedProfileId === 'all' ? undefined : selectedProfileId,
+                  { startDate: selectedDate, singleDose: true }
+                );
+              }}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold hover:bg-slate-200 transition flex items-center justify-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Додати разову дозу</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Empty State */}
@@ -341,7 +444,10 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
           <button
             type="button"
             onClick={() =>
-              onOpenAddMedication(selectedProfileId === 'all' ? undefined : selectedProfileId)
+              onOpenAddMedication(
+                selectedProfileId === 'all' ? undefined : selectedProfileId,
+                { startDate: selectedDate }
+              )
             }
             className="mt-5 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition"
           >
@@ -658,6 +764,17 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
           })}
         </div>
       )}
+
+      <FullCalendarModal
+        isOpen={calendarOpen}
+        selectedDate={selectedDate}
+        selectedProfileId={selectedProfileId}
+        medications={medications}
+        profiles={profiles}
+        logs={logs}
+        onSelectDate={onSelectDate}
+        onClose={() => setCalendarOpen(false)}
+      />
     </div>
   );
 };

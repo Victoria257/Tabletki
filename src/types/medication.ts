@@ -26,6 +26,7 @@ export type MealTiming = 'any' | 'before' | 'during' | 'after';
 export interface Medication {
   id: string;
   profileId: string;
+  cabinetItemId?: string;
   name: string;
   form: MedicationForm;
   customForm?: string;
@@ -70,6 +71,7 @@ export interface NotificationSettings {
   soundEnabled: boolean;
   vibrationEnabled: boolean;
   melody: NotificationMelodyId;
+  hideMedNameInTray?: boolean;
 }
 
 export interface ActiveAlert {
@@ -234,3 +236,49 @@ export const PROFILE_COLOR_STYLES: Record<
     label: 'Синій',
   },
 };
+
+export type AfterOpeningUnit = 'days' | 'months';
+
+export type CabinetCategory = 'child' | 'partner' | 'parent' | 'family';
+
+export type CabinetAudience =
+  | { kind: 'profile'; profileId: string }
+  | { kind: 'adults' }
+  | { kind: 'category'; category: CabinetCategory };
+
+export interface CabinetItem {
+  id: string;
+  name: string;
+  purpose: string;
+  quantity: number;
+  unit: string;
+  form?: MedicationForm;
+  customForm?: string;
+  expiryDate?: string; // YYYY-MM-DD (термін споживання до)
+  afterOpeningValue?: number; // e.g. 30
+  afterOpeningUnit?: AfterOpeningUnit; // 'days' | 'months'
+  openedAt?: string; // YYYY-MM-DD when marked "розпаковано"
+  warnings?: string; // Застереження (highlighted in red)
+  notes?: string; // Примітки
+  audience: CabinetAudience;
+  photos: string[]; // up to 3 compressed data URLs
+  createdAt: string;
+}
+
+export interface CabinetAlert {
+  id: string;
+  cabinetItemId: string;
+  itemName: string;
+  kind: 'expiry_3m' | 'expiry_1m' | 'expiry_1w' | 'expiry_1d' | 'expired' | 'low_stock';
+  severity: 'danger' | 'warning' | 'info';
+  title: string;
+  body: string;
+}
+
+export const CABINET_CATEGORY_LABELS: Record<CabinetCategory, string> = {
+  child: 'Дитина',
+  partner: 'Партнер',
+  parent: 'Батьки',
+  family: 'Для всієї родини',
+};
+
