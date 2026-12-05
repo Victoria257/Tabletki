@@ -10,6 +10,7 @@ import {
   FileJson,
   Music,
   Play,
+  Share2,
   Smartphone,
   Upload,
   Vibrate,
@@ -29,6 +30,7 @@ import {
   downloadBackupJSON,
   parseAndValidateBackupJSON,
   ParsedBackupResult,
+  shareBackupFile,
 } from '../utils/backup';
 import { REMINDER_MELODIES } from '../utils/melodies';
 import { NativeSoundStatus, isNativeAndroidApp } from '../utils/nativeNotifications';
@@ -109,6 +111,28 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
     }
   };
 
+  const handleShareBackup = async () => {
+    setBackupMessage(null);
+    const payload = createBackupPayload({
+      profiles,
+      medications,
+      logs,
+      cabinetItems,
+      notificationSettings: settings,
+    });
+    try {
+      await shareBackupFile(payload);
+    } catch (err) {
+      setBackupMessage({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Не вдалося відкрити меню надсилання файлу.',
+      });
+    }
+  };
+
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -145,7 +169,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           Сповіщення та дані
         </h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Налаштуйте нагадування на телефон та перенесення даних у JSON.
+          Налаштуйте нагадування на телефон та резервне копіювання даних.
         </p>
       </div>
 
@@ -429,7 +453,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         </div>
       </div>
 
-      {/* JSON Export / Import for Device Transfer */}
+      {/* File Export / Share / Import for Device Transfer */}
       <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
@@ -437,10 +461,10 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Перенесення даних на інший пристрій (JSON)
+              Перенесення даних на інший пристрій
             </h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Збережіть усі профілі, активні курси, архів та історію прийомів у JSON-файл, щоб відновити їх на іншому телефоні або комп&apos;ютері.
+              Копія зберігається у зручному текстовому файлі <strong>.txt</strong> (також підтримуються старі файли <strong>.json</strong>). Ви можете одразу переслати файл у Viber чи Telegram, а на іншому телефоні просто натиснути на отриманий файл і обрати «Таблетки» або завантажити його кнопкою нижче.
             </p>
           </div>
         </div>
@@ -448,20 +472,29 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json,application/json,text/plain,application/octet-stream,*/*"
+          accept=".txt,.json,text/plain,application/json,application/octet-stream,*/*"
           onChange={handleFileSelected}
           className="hidden"
-          aria-label="Обрати JSON-файл для імпорту"
+          aria-label="Обрати файл резервної копії для імпорту"
         />
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={handleExportJSON}
+            onClick={handleShareBackup}
             className="min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
           >
+            <Share2 className="w-4 h-4" />
+            <span>Надіслати файл копії</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportJSON}
+            className="min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
             <Download className="w-4 h-4" />
-            <span>Експорт у JSON</span>
+            <span>Зберегти файл (.txt)</span>
           </button>
 
           <button
@@ -470,7 +503,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             className="min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <Upload className="w-4 h-4" />
-            <span>Імпорт із JSON</span>
+            <span>Завантажити файл копії</span>
           </button>
         </div>
 

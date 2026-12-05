@@ -13,6 +13,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -31,6 +32,7 @@ public class TabletkyAlarmPlugin extends Plugin {
     private static volatile TabletkyAlarmPlugin activeInstance;
     private static volatile boolean appInForeground = false;
     private static volatile String pendingTapPayload = null;
+    private static volatile String pendingIncomingBackup = null;
 
     @Override
     public void load() {
@@ -61,6 +63,19 @@ public class TabletkyAlarmPlugin extends Plugin {
             } catch (Exception ignored) {}
         }
         pendingTapPayload = rawJson;
+    }
+
+    public static void deliverIncomingBackupContent(String rawContent) {
+        if (rawContent == null || rawContent.isEmpty()) return;
+        pendingIncomingBackup = rawContent;
+        TabletkyAlarmPlugin instance = activeInstance;
+        if (instance != null) {
+            try {
+                JSObject payload = new JSObject();
+                payload.put("content", rawContent);
+                instance.notifyListeners("backupFileOpened", payload, true);
+            } catch (Exception ignored) {}
+        }
     }
 
     public static void deliverForegroundAlarmIfActive(JSONObject alarm) {
@@ -257,10 +272,11 @@ public class TabletkyAlarmPlugin extends Plugin {
 
     @PluginMethod
     public void saveBackupFile(PluginCall call) {
-        String rawName = call.getString("filename", "tabletky-backup.json");
+        String rawName = call.getString("filename", "tabletky-backup.txt");
         String filename = (rawName == null || rawName.trim().isEmpty())
-            ? "tabletky-backup.json"
-            : rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+            ? "tabletky-backup.txt"
+            : rawName.replaceAll("[^a-zA-Z0-9а-яА-ЯіїєґІЇЄҐ._-]", "_");
+        String mimeType = call.getString("mimeType", "text/plain");
         String content = call.getString("content", "");
         if (content == null || content.isEmpty()) {
             call.reject("Empty backup content");
@@ -275,7 +291,7 @@ public class TabletkyAlarmPlugin extends Plugin {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
-                values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                values.put(MediaStore.Downloads.MIME_TYPE, mimeType != null ? mimeType : "text/plain");
                 values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                 values.put(MediaStore.Downloads.IS_PENDING, 1);
 
@@ -346,6 +362,65 @@ public class TabletkyAlarmPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("Не вдалося відкрити меню поширення: " + e.getMessage());
         }
+    }
+
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        String title = call.getString("title", "Таблетки");
+        String rawName = call.getString("filename", "tabletky-backup.txt");
+        String filename = (rawName == null || rawName.trim().isEmpty())
+            ? "tabletky-backup.txt"
+            : rawName.replaceAll("[^a-zA-Z0-9а-яА-ЯіїєґІЇЄҐ._-]", "_");
+        String mimeType = call.getString("mimeType", "text/plain");
+        String content = call.getString("content", "");
+        if (content == null || content.isEmpty()) {
+            call.reject("Empty file content");
+            return;
+        }
+
+        Context context = getContext();
+        try {
+            File shareDir = new File(context.getCacheDir(), "shared_files");
+            if (!shareDir.exists()) {
+                shareDir.mkdirs();
+            }
+            File outFile = new File(shareDir, filename);
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(bytes);
+                fos.flush();
+            }
+
+            Uri contentUri = FileProvider.getUriForFile(
+                context,
+                context.getPackageName() + ".fileprovider",
+                outFile
+            );
+
+            Intent sendIntent = new Intent(Intent.ACTION_SEND);
+            sendIntent.setType(mimeType != null ? mimeType : "text/plain");
+            sendIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+            sendIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+            sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+            Intent chooser = Intent.createChooser(sendIntent, title);
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(chooser);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Не вдалося поділитися файлом: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void consumeIncomingBackup(PluginCall call) {
+        String raw = pendingIncomingBackup;
+        pendingIncomingBackup = null;
+        JSObject res = new JSObject();
+        if (raw != null && !raw.isEmpty()) {
+            res.put("content", raw);
+        }
+        call.resolve(res);
     }
 
     @PluginMethod

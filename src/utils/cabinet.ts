@@ -8,7 +8,11 @@ import {
   MedicationForm,
   Profile,
 } from '../types/medication';
-import { isNativeAndroidApp, saveNativeBackupFile } from './nativeNotifications';
+import {
+  isNativeAndroidApp,
+  saveNativeBackupFile,
+  shareNativeFile,
+} from './nativeNotifications';
 import {
   addDays,
   diffDays,
@@ -388,6 +392,168 @@ export function formatCabinetShareText(
   return lines.join('\n');
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Generates an Excel-compatible spreadsheet (.xls) with styled columns, colors for expired/warnings,
+ * and UTF-8 encoding so it opens cleanly in Excel, Google Sheets, WPS Office, or any phone viewer.
+ */
+export function buildCabinetExcelContent(
+  items: CabinetItem[],
+  profiles: Profile[],
+  filterTitle?: string
+): string {
+  const todayKey = getTodayKey();
+  const titleText =
+    filterTitle && filterTitle !== 'Усі'
+      ? `Домашня аптечка (${filterTitle}) — станом на ${formatFullDateDot(todayKey)}`
+      : `Домашня аптечка — станом на ${formatFullDateDot(todayKey)}`;
+
+  const rowsHtml = items
+    .map((item, idx) => {
+      const expiry = getEffectiveExpiryInfo(item, todayKey);
+      const audience = formatAudienceLabel(item.audience, profiles);
+      const qty = formatQuantityWithUnit(item.quantity, item.unit);
+      const generalExp = expiry.generalExpiryDate
+        ? formatFullDateDot(expiry.generalExpiryDate)
+        : '—';
+      const afterOpenRule = getAfterOpeningLabel(item);
+      const openedInfo = item.openedAt
+        ? `Розпаковано ${formatFullDateDot(item.openedAt)}${
+            expiry.afterOpeningExpiryDate
+              ? ` (до ${formatFullDateDot(expiry.afterOpeningExpiryDate)})`
+              : ''
+          }`
+        : afterOpenRule
+        ? `Після відкриття: ${afterOpenRule}`
+        : '—';
+      const effectiveExp = expiry.effectiveExpiryDate
+        ? `${formatFullDateDot(expiry.effectiveExpiryDate)}${
+            expiry.isExpired ? ' (ПРОТЕРМІНОВАНО)' : ''
+          }`
+        : '—';
+
+      const expStyle = expiry.isExpired
+        ? 'color:#b91c1c;font-weight:bold;background-color:#fee2e2;'
+        : expiry.urgency === 'critical' || expiry.urgency === 'warning'
+        ? 'color:#b45309;font-weight:bold;background-color:#fef3c7;'
+        : '';
+
+      const warnStyle = item.warnings?.trim()
+        ? 'color:#b91c1c;font-weight:bold;background-color:#fef2f2;'
+        : '';
+
+      return `<tr>
+        <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${idx + 1}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px;font-weight:bold;">${escapeHtml(item.name)}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(item.purpose || '—')}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;font-weight:bold;">${escapeHtml(qty)}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(audience)}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;${expStyle}">${escapeHtml(effectiveExp)}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(generalExp)}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(openedInfo)}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px;${warnStyle}">${escapeHtml(item.warnings || '—')}</td>
+        <td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(item.notes || '—')}</td>
+      </tr>`;
+    })
+    .join('\n');
+
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<style>
+  body { font-family: Arial, sans-serif; font-size: 11pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th { background-color: #0D7A72; color: #ffffff; font-weight: bold; border: 1px solid #0A645D; padding: 8px; text-align: left; }
+</style>
+</head>
+<body>
+  <table>
+    <tr>
+      <td colspan="10" style="font-size:13pt;font-weight:bold;padding:10px 6px;color:#0D7A72;">${escapeHtml(titleText)}</td>
+    </tr>
+    <thead>
+      <tr>
+        <th>№</th>
+        <th>Назва препарату</th>
+        <th>Призначення</th>
+        <th>Кількість</th>
+        <th>Для кого</th>
+        <th>Дійсний до (раніший)</th>
+        <th>Термін на упаковці</th>
+        <th>Після розпечатування</th>
+        <th>Застереження</th>
+        <th>Примітки</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+}
+
+export async function shareCabinetExcelFile(
+  items: CabinetItem[],
+  profiles: Profile[],
+  filterTitle?: string
+): Promise<{ shared: boolean; filename: string; location?: string }> {
+  const excelHtml = buildCabinetExcelContent(items, profiles, filterTitle);
+  const filename = `Аптечка-${getTodayKey()}.xls`;
+  const title =
+    filterTitle && filterTitle !== 'Усі'
+      ? `Домашня аптечка (${filterTitle})`
+      : 'Домашня аптечка';
+
+  if (isNativeAndroidApp()) {
+    const ok = await shareNativeFile({
+      title,
+      filename,
+      content: excelHtml,
+      mimeType: 'application/vnd.ms-excel',
+    });
+    if (ok) {
+      return { shared: true, filename };
+    }
+    const saved = await saveNativeBackupFile(filename, excelHtml, 'application/vnd.ms-excel');
+    return { shared: false, filename: saved.filename, location: saved.location };
+  }
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([excelHtml], filename, { type: 'application/vnd.ms-excel' });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({ title, files: [file] });
+        return { shared: true, filename };
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return { shared: true, filename };
+      }
+    }
+  }
+
+  const blob = new Blob(['\uFEFF', excelHtml], {
+    type: 'application/vnd.ms-excel;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return { shared: false, filename, location: 'Завантаження (Downloads)' };
+}
+
 // --- Separate Cabinet JSON Export / Import ---
 
 export interface CabinetBackupData {
@@ -517,13 +683,13 @@ export async function downloadCabinetBackupJSON(
 ): Promise<{ filename: string; location: string }> {
   const payload = createCabinetBackupPayload(items);
   const json = JSON.stringify(payload, null, 2);
-  const filename = `tabletky-aptechka-${getTodayKey()}.json`;
+  const filename = `Таблетки-аптечка-${getTodayKey()}.txt`;
 
   if (isNativeAndroidApp()) {
-    return await saveNativeBackupFile(filename, json);
+    return await saveNativeBackupFile(filename, json, 'text/plain');
   }
 
-  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const blob = new Blob([json], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -533,6 +699,37 @@ export async function downloadCabinetBackupJSON(
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
   return { filename, location: 'Завантаження (Downloads)' };
+}
+
+export async function shareCabinetBackupFile(items: CabinetItem[]): Promise<boolean> {
+  const payload = createCabinetBackupPayload(items);
+  const json = JSON.stringify(payload, null, 2);
+  const filename = `Таблетки-аптечка-${getTodayKey()}.txt`;
+  const title = `Копія аптечки «Таблетки» (${getTodayKey()})`;
+
+  if (isNativeAndroidApp()) {
+    return await shareNativeFile({
+      title,
+      filename,
+      content: json,
+      mimeType: 'text/plain',
+    });
+  }
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([json], filename, { type: 'text/plain' });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({ title, files: [file] });
+        return true;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return true;
+    }
+  }
+
+  await downloadCabinetBackupJSON(items);
+  return true;
 }
 
 export function parseAndValidateCabinetJSON(rawText: string): {

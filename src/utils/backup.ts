@@ -13,7 +13,11 @@ import {
 } from '../types/medication';
 import { sanitizeCabinetItems } from './cabinet';
 import { DEFAULT_MELODY_ID, isValidMelodyId } from './melodies';
-import { isNativeAndroidApp, saveNativeBackupFile } from './nativeNotifications';
+import {
+  isNativeAndroidApp,
+  saveNativeBackupFile,
+  shareNativeFile,
+} from './nativeNotifications';
 import { getTodayKey } from './schedule';
 
 export interface AppBackupData {
@@ -65,13 +69,13 @@ export async function downloadBackupJSON(
   backup: AppBackupData
 ): Promise<{ filename: string; location: string }> {
   const json = JSON.stringify(backup, null, 2);
-  const filename = `tabletky-backup-${getTodayKey()}.json`;
+  const filename = `Таблетки-копія-${getTodayKey()}.txt`;
 
   if (isNativeAndroidApp()) {
-    return await saveNativeBackupFile(filename, json);
+    return await saveNativeBackupFile(filename, json, 'text/plain');
   }
 
-  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const blob = new Blob([json], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -81,6 +85,36 @@ export async function downloadBackupJSON(
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
   return { filename, location: 'Завантаження (Downloads)' };
+}
+
+export async function shareBackupFile(backup: AppBackupData): Promise<boolean> {
+  const json = JSON.stringify(backup, null, 2);
+  const filename = `Таблетки-копія-${getTodayKey()}.txt`;
+  const title = `Резервна копія «Таблетки» (${getTodayKey()})`;
+
+  if (isNativeAndroidApp()) {
+    return await shareNativeFile({
+      title,
+      filename,
+      content: json,
+      mimeType: 'text/plain',
+    });
+  }
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([json], filename, { type: 'text/plain' });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({ title, files: [file] });
+        return true;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return true;
+    }
+  }
+
+  await downloadBackupJSON(backup);
+  return true;
 }
 
 export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult {

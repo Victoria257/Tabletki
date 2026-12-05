@@ -11,11 +11,16 @@ import {
   Profile,
   SnoozedDose,
 } from '../types/medication';
-import { AppBackupData } from '../utils/backup';
+import {
+  AppBackupData,
+  parseAndValidateBackupJSON,
+  ParsedBackupResult,
+} from '../utils/backup';
 import {
   getCabinetStockInfo,
   getEffectiveExpiryInfo,
   getExpiryMilestones,
+  parseAndValidateCabinetJSON,
 } from '../utils/cabinet';
 import { DEFAULT_MELODY_ID, isValidMelodyId } from '../utils/melodies';
 import {
@@ -31,6 +36,7 @@ import {
   attachNativeNotificationListeners,
   cancelNativeDoseNotifications,
   checkNativeNotificationPermission,
+  consumeIncomingNativeBackup,
   consumePendingNativeActions,
   consumePendingNativeTap,
   getNativeSoundStatus,
@@ -152,6 +158,11 @@ export function useMedicationStore() {
   const [now, setNow] = useState<Date>(() => new Date());
   const [scheduledTestCountdown, setScheduledTestCountdown] = useState<number | null>(null);
   const [deviceSoundStatus, setDeviceSoundStatus] = useState<NativeSoundStatus | null>(null);
+  const [incomingFileImport, setIncomingFileImport] = useState<
+    | { kind: 'full'; parsed: ParsedBackupResult }
+    | { kind: 'cabinet'; items: CabinetItem[]; count: number }
+    | null
+  >(null);
 
   const notifiedKeysRef = useRef<Set<string>>(
     new Set(loadJSON<string[]>(STORAGE_KEYS.notified, []))
@@ -1092,7 +1103,38 @@ export function useMedicationStore() {
     [medications, profiles, markKeyNotified]
   );
 
-  // Handle native Android tray notification taps, foreground alarms & silent background buttons
+  const handleIncomingBackupText = useCallback((rawText: string) => {
+    if (!rawText || !rawText.trim()) return;
+    try {
+      const obj = JSON.parse(rawText) as Record<string, unknown>;
+      if (obj && obj.app === 'tabletky-cabinet') {
+        const parsedCab = parseAndValidateCabinetJSON(rawText);
+        setIncomingFileImport({
+          kind: 'cabinet',
+          items: parsedCab.items,
+          count: parsedCab.count,
+        });
+        return;
+      }
+      const parsedFull = parseAndValidateBackupJSON(rawText);
+      setIncomingFileImport({ kind: 'full', parsed: parsedFull });
+    } catch {
+      try {
+        const parsedCab = parseAndValidateCabinetJSON(rawText);
+        setIncomingFileImport({
+          kind: 'cabinet',
+          items: parsedCab.items,
+          count: parsedCab.count,
+        });
+      } catch {}
+    }
+  }, []);
+
+  const clearIncomingFileImport = useCallback(() => {
+    setIncomingFileImport(null);
+  }, []);
+
+  // Handle native Android tray notification taps, foreground alarms, silent background buttons & opened backup files
   useEffect(() => {
     if (!isNativeAndroidApp()) return;
 
@@ -1102,6 +1144,9 @@ export function useMedicationStore() {
       });
       consumePendingNativeTap().then((alarm) => {
         if (alarm) openAlertFromNativePayload(alarm);
+      });
+      consumeIncomingNativeBackup().then((rawContent) => {
+        if (rawContent) handleIncomingBackupText(rawContent);
       });
     };
 
@@ -1114,6 +1159,7 @@ export function useMedicationStore() {
         applyNativeBackgroundAction(event);
         consumePendingNativeActions();
       },
+      onBackupFileOpened: handleIncomingBackupText,
     });
 
     const handleResume = () => {
@@ -1129,7 +1175,7 @@ export function useMedicationStore() {
       document.removeEventListener('visibilitychange', handleResume);
       window.removeEventListener('focus', drainQueuedNativeEvents);
     };
-  }, [applyNativeBackgroundAction, openAlertFromNativePayload]);
+  }, [applyNativeBackgroundAction, openAlertFromNativePayload, handleIncomingBackupText]);
 
   // Notification Permissions & Testing
   const enablePhoneNotifications = useCallback(async () => {
@@ -1258,5 +1304,7 @@ export function useMedicationStore() {
     openDeviceSoundSettings,
     triggerTestReminder,
     importBackup,
+    incomingFileImport,
+    clearIncomingFileImport,
   };
 }

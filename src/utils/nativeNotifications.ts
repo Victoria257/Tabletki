@@ -85,7 +85,15 @@ interface TabletkyAlarmPluginInterface {
   saveBackupFile(options: {
     filename: string;
     content: string;
+    mimeType?: string;
   }): Promise<{ saved: boolean; filename: string; location: string }>;
+  shareFile(options: {
+    title: string;
+    filename: string;
+    content: string;
+    mimeType?: string;
+  }): Promise<void>;
+  consumeIncomingBackup(): Promise<{ content?: string }>;
   shareText(options: { title: string; text: string }): Promise<void>;
   showInfoNotification(options: { alarm: NativeAlarmPayload }): Promise<void>;
   addListener(
@@ -95,6 +103,10 @@ interface TabletkyAlarmPluginInterface {
   addListener(
     eventName: 'backgroundAction',
     listenerFunc: (event: NativeBackgroundActionEvent) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'backupFileOpened',
+    listenerFunc: (event: { content?: string }) => void
   ): Promise<PluginListenerHandle>;
 }
 
@@ -198,13 +210,44 @@ export async function openNativeSoundSettings(
 
 export async function saveNativeBackupFile(
   filename: string,
-  content: string
+  content: string,
+  mimeType = 'text/plain'
 ): Promise<{ filename: string; location: string }> {
-  const res = await TabletkyAlarm.saveBackupFile({ filename, content });
+  const res = await TabletkyAlarm.saveBackupFile({ filename, content, mimeType });
   return {
     filename: res?.filename || filename,
     location: res?.location || 'Завантаження (Downloads)',
   };
+}
+
+export async function shareNativeFile(params: {
+  title: string;
+  filename: string;
+  content: string;
+  mimeType?: string;
+}): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  try {
+    await TabletkyAlarm.shareFile({
+      title: params.title,
+      filename: params.filename,
+      content: params.content,
+      mimeType: params.mimeType || 'text/plain',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function consumeIncomingNativeBackup(): Promise<string | null> {
+  if (!isNativeAndroidApp()) return null;
+  try {
+    const res = await TabletkyAlarm.consumeIncomingBackup();
+    return typeof res?.content === 'string' && res.content.trim() ? res.content : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function shareNativeText(title: string, text: string): Promise<boolean> {
@@ -558,6 +601,7 @@ export interface NativeActionHandlers {
   onTap: (alarm: Record<string, unknown>) => void;
   onForegroundReceived: (alarm: Record<string, unknown>) => void;
   onBackgroundAction: (event: NativeBackgroundActionEvent) => void;
+  onBackupFileOpened?: (content: string) => void;
 }
 
 export function attachNativeNotificationListeners(handlers: NativeActionHandlers): () => void {
@@ -582,6 +626,16 @@ export function attachNativeNotificationListeners(handlers: NativeActionHandlers
       handlers.onBackgroundAction(event);
     })
   );
+
+  if (handlers.onBackupFileOpened) {
+    handles.push(
+      TabletkyAlarm.addListener('backupFileOpened', (event) => {
+        if (event?.content && handlers.onBackupFileOpened) {
+          handlers.onBackupFileOpened(event.content);
+        }
+      })
+    );
+  }
 
   return () => {
     handles.forEach((p) => {

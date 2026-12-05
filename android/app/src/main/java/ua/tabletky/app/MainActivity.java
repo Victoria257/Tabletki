@@ -61,5 +61,37 @@ public class MainActivity extends BridgeActivity {
             intent.removeExtra(TabletkyAlarmHelper.EXTRA_TAP_PAYLOAD);
             TabletkyAlarmPlugin.deliverTapPayload(tapPayload);
         }
+
+        String action = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action) || Intent.ACTION_SEND.equals(action)) {
+            android.net.Uri uri = intent.getData();
+            if (uri == null && Intent.ACTION_SEND.equals(action)) {
+                uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            }
+            if (uri != null) {
+                try (java.io.InputStream is = getContentResolver().openInputStream(uri)) {
+                    if (is != null) {
+                        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+                        byte[] data = new byte[8192];
+                        int nRead;
+                        while ((nRead = is.read(data, 0, data.length)) != -1) {
+                            buffer.write(data, 0, nRead);
+                        }
+                        String content = new String(buffer.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                        if (content.contains("\"tabletky\"") || content.contains("\"tabletky-cabinet\"")) {
+                            intent.setAction(Intent.ACTION_MAIN);
+                            intent.setData(null);
+                            TabletkyAlarmPlugin.deliverIncomingBackupContent(content);
+                        }
+                    }
+                } catch (Exception ignored) {}
+            } else if (Intent.ACTION_SEND.equals(action)) {
+                String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+                if (sharedText != null && (sharedText.contains("\"tabletky\"") || sharedText.contains("\"tabletky-cabinet\""))) {
+                    intent.setAction(Intent.ACTION_MAIN);
+                    TabletkyAlarmPlugin.deliverIncomingBackupContent(sharedText);
+                }
+            }
+        }
     }
 }

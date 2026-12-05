@@ -648,6 +648,106 @@ export default function App() {
         onDismiss={store.dismissAlert}
       />
 
+      {/* Modal when user opens a .txt/.json backup file directly from Viber / Telegram / file manager */}
+      {store.incomingFileImport && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs sm:p-4 overscroll-none"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="incoming-backup-modal-title"
+        >
+          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 pb-safe shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 id="incoming-backup-modal-title" className="text-lg font-bold text-slate-900">
+                  {store.incomingFileImport.kind === 'full'
+                    ? 'Відновити резервну копію?'
+                    : 'Імпортувати аптечку з файлу?'}
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  {store.incomingFileImport.kind === 'full' ? (
+                    <>
+                      У відкритому файлі знайдено: профілів —{' '}
+                      <strong>{store.incomingFileImport.parsed.stats.profilesCount}</strong> · курсів
+                      ліків — <strong>{store.incomingFileImport.parsed.stats.medicationsCount}</strong> ·
+                      аптечка — <strong>{store.incomingFileImport.parsed.stats.cabinetCount}</strong> ·
+                      відміток історії — <strong>{store.incomingFileImport.parsed.stats.logsCount}</strong>.
+                    </>
+                  ) : (
+                    <>
+                      У відкритому файлі знайдено препаратів для аптечки:{' '}
+                      <strong>{store.incomingFileImport.count}</strong>.
+                    </>
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={store.clearIncomingFileImport}
+                aria-label="Закрити"
+                className="min-w-[40px] min-h-[40px] -mr-2 rounded-xl text-slate-500 hover:bg-slate-100 flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {store.incomingFileImport.kind === 'full' ? (
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (store.incomingFileImport?.kind === 'full') {
+                      store.importBackup(store.incomingFileImport.parsed.data);
+                      setSelectedProfileId('all');
+                      store.clearIncomingFileImport();
+                    }
+                  }}
+                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] transition"
+                >
+                  Відновити дані
+                </button>
+                <button
+                  type="button"
+                  onClick={store.clearIncomingFileImport}
+                  className="min-h-[46px] px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition"
+                >
+                  Скасувати
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (store.incomingFileImport?.kind === 'cabinet') {
+                      store.importCabinetItems(store.incomingFileImport.items, 'merge');
+                      store.clearIncomingFileImport();
+                      setActiveTab('cabinet');
+                    }
+                  }}
+                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] transition"
+                >
+                  Додати до поточної
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (store.incomingFileImport?.kind === 'cabinet') {
+                      store.importCabinetItems(store.incomingFileImport.items, 'replace');
+                      store.clearIncomingFileImport();
+                      setActiveTab('cabinet');
+                    }
+                  }}
+                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-amber-600 text-white text-sm font-semibold hover:bg-amber-700 transition"
+                >
+                  Замінити аптечку
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <OfflineIndicator />
     </div>
   );

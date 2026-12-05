@@ -31,7 +31,6 @@ import {
 import {
   downloadCabinetBackupJSON,
   formatAudienceLabel,
-  formatCabinetShareText,
   formatExpiryCountdownLabel,
   formatFullDateDot,
   formatQuantityWithUnit,
@@ -39,8 +38,9 @@ import {
   getCabinetStockInfo,
   getEffectiveExpiryInfo,
   parseAndValidateCabinetJSON,
+  shareCabinetBackupFile,
+  shareCabinetExcelFile,
 } from '../utils/cabinet';
-import { isNativeAndroidApp, shareNativeText } from '../utils/nativeNotifications';
 import { formatDaysUk, getTodayKey } from '../utils/schedule';
 
 interface CabinetViewProps {
@@ -193,39 +193,38 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   const handleShareList = async () => {
     setStatusMessage(null);
     const listToShare = filteredItems.length > 0 ? filteredItems : items;
-    const text = formatCabinetShareText(listToShare, profiles, activeFilterLabel);
-    const title = 'Домашня аптечка';
-
-    if (isNativeAndroidApp()) {
-      const ok = await shareNativeText(title, text);
-      if (!ok) {
-        setStatusMessage({
-          type: 'error',
-          text: 'Не вдалося відкрити меню месенджерів.',
-        });
-      }
+    if (listToShare.length === 0) {
+      setStatusMessage({ type: 'error', text: 'Аптечка порожня — немає що поширювати.' });
       return;
     }
-
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title, text });
-        return;
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') return;
-      }
-    }
-
     try {
-      await navigator.clipboard.writeText(text);
-      setStatusMessage({
-        type: 'success',
-        text: 'Список аптечки скопійовано — вставте його в Telegram, Viber чи інший месенджер.',
-      });
-    } catch {
+      const res = await shareCabinetExcelFile(listToShare, profiles, activeFilterLabel);
+      if (!res.shared) {
+        setStatusMessage({
+          type: 'success',
+          text: `Таблицю Excel «${res.filename}» збережено в «${res.location || 'Завантаження'}».`,
+        });
+      }
+    } catch (err) {
       setStatusMessage({
         type: 'error',
-        text: 'Не вдалося скопіювати список аптечки.',
+        text: err instanceof Error ? err.message : 'Не вдалося сформувати таблицю Excel.',
+      });
+    }
+  };
+
+  const handleShareCabinetBackup = async () => {
+    setStatusMessage(null);
+    if (items.length === 0) {
+      setStatusMessage({ type: 'error', text: 'Аптечка порожня — немає що відправляти.' });
+      return;
+    }
+    try {
+      await shareCabinetBackupFile(items);
+    } catch (err) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Не вдалося надіслати файл аптечки.',
       });
     }
   };
@@ -359,7 +358,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json,application/json,text/plain,application/octet-stream,*/*"
+          accept=".txt,.json,text/plain,application/json,application/octet-stream,*/*"
           onChange={handleCabinetFileSelected}
           className="hidden"
           aria-label="Імпортувати файл аптечки"
@@ -373,7 +372,17 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Share2 className="w-3.5 h-3.5" />
-            <span>Поділитись списком</span>
+            <span>Поділитись списком (Excel)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShareCabinetBackup}
+            disabled={items.length === 0}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Надіслати копію в месенджер</span>
           </button>
 
           <button
@@ -383,7 +392,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Експорт аптечки</span>
+            <span>Зберегти файл аптечки</span>
           </button>
 
           <button
