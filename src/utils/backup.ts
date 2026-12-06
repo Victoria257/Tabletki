@@ -69,7 +69,7 @@ export async function downloadBackupJSON(
   backup: AppBackupData
 ): Promise<{ filename: string; location: string }> {
   const json = JSON.stringify(backup, null, 2);
-  const filename = `Таблетки-копія-${getTodayKey()}.txt`;
+  const filename = `Таблетки-резервна-копія-${getTodayKey()}.txt`;
 
   if (isNativeAndroidApp()) {
     return await saveNativeBackupFile(filename, json, 'text/plain');
@@ -89,7 +89,7 @@ export async function downloadBackupJSON(
 
 export async function shareBackupFile(backup: AppBackupData): Promise<boolean> {
   const json = JSON.stringify(backup, null, 2);
-  const filename = `Таблетки-копія-${getTodayKey()}.txt`;
+  const filename = `Таблетки-резервна-копія-${getTodayKey()}.txt`;
   const title = `Резервна копія «Таблетки» (${getTodayKey()})`;
 
   if (isNativeAndroidApp()) {

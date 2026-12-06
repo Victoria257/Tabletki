@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Info,
   Minus,
   PackageOpen,
   Pencil,
@@ -89,6 +90,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
 
   // Share / Export / Import status
+  const [showImportInfo, setShowImportInfo] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -364,15 +366,56 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             <span>Експорт аптечки</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] transition inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Імпорт аптечки</span>
-          </button>
+          <div className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] transition inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Імпорт аптечки</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowImportInfo((prev) => !prev)}
+              aria-label="Інструкція з імпорту аптечки"
+              aria-expanded={showImportInfo}
+              className={`w-10 h-10 rounded-xl border text-xs font-bold transition flex items-center justify-center shrink-0 ${
+                showImportInfo
+                  ? 'bg-[#0D7A72] border-[#0D7A72] text-white'
+                  : 'bg-white border-slate-200/80 text-[#0D7A72] hover:border-[#0D7A72]'
+              }`}
+            >
+              <Info className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+
+        {showImportInfo && (
+          <div className="rounded-xl bg-[#E6F4F2]/75 border border-[#0D7A72]/25 p-3.5 text-xs text-slate-800 space-y-1.5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-bold text-[#0D7A72] flex items-center gap-1.5">
+                <Info className="w-4 h-4 shrink-0" />
+                <span>Як імпортувати отриманий файл аптечки</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowImportInfo(false)}
+                aria-label="Закрити підказку"
+                className="text-slate-500 hover:text-slate-800 p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <p className="leading-relaxed">
+              1. Коли вам надіслали файл аптечки у месенджері (Viber, Telegram тощо), просто натисніть на цей файл і оберіть <strong>«Відкрити за допомогою» → додаток «Таблетки»</strong> (або збережіть файл у телефон і оберіть його кнопкою «Імпорт аптечки»).
+            </p>
+            <p className="leading-relaxed">
+              2. У вікні, що з&apos;явиться в додатку, оберіть потрібну дію: <strong>об&apos;єднати обидві аптечки</strong> («Додати до поточної») або <strong>перезаписати всю аптечку</strong> («Замінити аптечку»).
+            </p>
+          </div>
+        )}
 
         {pendingImport && (
           <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 space-y-2.5 text-xs">
@@ -504,84 +547,97 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                     : 'border border-slate-200/80'
                 }`}
               >
-                {/* Collapsed Main Row: Name, Purpose, Warnings (in red), and Unpacked checkbox (only if after-opening rule exists) */}
-                <div className="p-4 flex items-start gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                    className="flex-1 min-w-0 text-left space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D7A72] rounded-lg"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-base font-bold text-slate-900 truncate">
-                        {item.name}
-                      </h3>
-                      <span className="text-xs font-mono font-semibold text-slate-600 tabular-nums shrink-0">
-                        {formatQuantityWithUnit(item.quantity, item.unit)}
-                      </span>
-                    </div>
-
-                    {item.purpose && (
-                      <p className="text-sm text-slate-600 leading-snug">{item.purpose}</p>
-                    )}
-
-                    {/* Clean unboxed metadata */}
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 pt-0.5">
-                      <span>{audienceLabel}</span>
-                      {expiryLabel && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span
-                            className={
-                              expiry.isExpired || expiry.urgency === 'critical'
-                                ? 'font-semibold text-rose-700'
-                                : expiry.urgency === 'warning'
-                                ? 'font-semibold text-amber-700'
-                                : 'text-slate-500'
-                            }
-                          >
-                            {expiryLabel}
-                          </span>
-                        </>
-                      )}
-                      {stockInfo.wholeDaysRemaining !== null && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span
-                            className={
-                              stockInfo.lowStockMilestone !== null
-                                ? 'font-semibold text-amber-700'
-                                : 'text-[#0D7A72] font-medium'
-                            }
-                          >
-                            {stockInfo.lowStockMilestone === 0
-                              ? 'Закінчилися'
-                              : `Вистачить на ~${formatDaysUk(Math.max(1, stockInfo.wholeDaysRemaining))}`}
-                          </span>
-                        </>
-                      )}
-                    </div>
-
-                    {/* Warnings highlighted in RED right in the list */}
-                    {item.warnings && (
-                      <div className="pt-1 flex items-start gap-1.5 text-xs font-semibold text-rose-700">
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-600" />
-                        <span className="leading-snug">{item.warnings}</span>
-                      </div>
-                    )}
-                  </button>
-
-                  {/* Right controls: Unpacked checkbox (ONLY if afterOpeningValue is filled) + Expand chevron */}
-                  <div className="flex flex-col items-end gap-2 shrink-0">
+                {/* Collapsed Main Row: Name wraps cleanly, quantity + chevron always in the same right-hand position */}
+                <div className="p-4 space-y-1.5">
+                  <div className="flex items-start justify-between gap-3">
                     <button
                       type="button"
                       onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                      aria-label={isExpanded ? 'Згорнути' : 'Детальніше'}
-                      className="min-w-[36px] min-h-[36px] rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition"
+                      className="flex-1 min-w-0 text-left space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D7A72] rounded-lg"
                     >
-                      {isExpanded ? (
-                        <ChevronUp className="w-5 h-5" />
-                      ) : (
-                        <ChevronDown className="w-5 h-5" />
+                      <h3 className="text-base font-bold text-slate-900 leading-snug break-words">
+                        {item.name}
+                      </h3>
+
+                      {item.purpose && (
+                        <p className="text-sm text-slate-600 leading-snug break-words">
+                          {item.purpose}
+                        </p>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                        className="text-xs font-mono font-semibold text-slate-600 tabular-nums whitespace-nowrap text-right"
+                      >
+                        {formatQuantityWithUnit(item.quantity, item.unit)}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                        aria-label={isExpanded ? 'Згорнути' : 'Детальніше'}
+                        className="min-w-[32px] min-h-[32px] -mr-1 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition"
+                      >
+                        {isExpanded ? (
+                          <ChevronUp className="w-5 h-5" />
+                        ) : (
+                          <ChevronDown className="w-5 h-5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bottom row: metadata + red warnings on the left, Unpacked checkbox on the right */}
+                  <div className="flex items-end justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                      className="flex-1 min-w-0 text-left space-y-1 focus-visible:outline-none"
+                    >
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
+                        <span>{audienceLabel}</span>
+                        {expiryLabel && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              className={
+                                expiry.isExpired || expiry.urgency === 'critical'
+                                  ? 'font-semibold text-rose-700'
+                                  : expiry.urgency === 'warning'
+                                  ? 'font-semibold text-amber-700'
+                                  : 'text-slate-500'
+                              }
+                            >
+                              {expiryLabel}
+                            </span>
+                          </>
+                        )}
+                        {stockInfo.wholeDaysRemaining !== null && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              className={
+                                stockInfo.lowStockMilestone !== null
+                                  ? 'font-semibold text-amber-700'
+                                  : 'text-[#0D7A72] font-medium'
+                              }
+                            >
+                              {stockInfo.lowStockMilestone === 0
+                                ? 'Закінчилися'
+                                : `Вистачить на ~${formatDaysUk(Math.max(1, stockInfo.wholeDaysRemaining))}`}
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      {item.warnings && (
+                        <div className="pt-0.5 flex items-start gap-1.5 text-xs font-semibold text-rose-700">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-600" />
+                          <span className="leading-snug break-words">{item.warnings}</span>
+                        </div>
                       )}
                     </button>
 
@@ -589,7 +645,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                       <button
                         type="button"
                         onClick={(e) => handleToggleUnpacked(item, e)}
-                        className={`min-h-[36px] px-2.5 py-1 rounded-xl text-[11px] font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap ${
+                        className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                           item.openedAt
                             ? 'bg-[#0D7A72] text-white'
                             : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
