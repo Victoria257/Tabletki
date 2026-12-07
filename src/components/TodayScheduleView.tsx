@@ -75,7 +75,7 @@ interface TodayScheduleViewProps {
   onRefreshSoundStatus: () => void;
 }
 
-const PERIOD_ORDER: TimePeriod[] = ['morning', 'afternoon', 'evening'];
+const PERIOD_ORDER: TimePeriod[] = ['night', 'morning', 'afternoon', 'evening'];
 
 export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   profiles,
@@ -143,6 +143,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
 
   const groupedByPeriod = useMemo(() => {
     const groups: Record<TimePeriod, ScheduledDose[]> = {
+      night: [],
       morning: [],
       afternoon: [],
       evening: [],

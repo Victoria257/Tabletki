@@ -268,16 +268,18 @@ export function getCourseProgress(
   };
 }
 
-export type TimePeriod = 'morning' | 'afternoon' | 'evening';
+export type TimePeriod = 'night' | 'morning' | 'afternoon' | 'evening';
 
 export function getTimePeriod(timeHHMM: string): TimePeriod {
   const hour = parseInt(timeHHMM.split(':')[0] || '0', 10);
+  if (hour >= 0 && hour < 5) return 'night';
   if (hour >= 5 && hour < 12) return 'morning';
   if (hour >= 12 && hour < 18) return 'afternoon';
   return 'evening';
 }
 
 export const PERIOD_LABELS: Record<TimePeriod, string> = {
+  night: 'Ніч',
   morning: 'Ранок',
   afternoon: 'День',
   evening: 'Вечір',
