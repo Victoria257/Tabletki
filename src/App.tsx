@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import {
   BriefcaseMedical,
   ClipboardList,
@@ -187,8 +187,22 @@ export default function App() {
     });
   }, [store.medications, store.profiles, store.logs, todayKey, store.now]);
 
+  const isLarge = Boolean(store.notificationSettings.largeFont);
+
+  useEffect(() => {
+    if (isLarge) {
+      document.body.classList.add('app-large-font');
+    } else {
+      document.body.classList.remove('app-large-font');
+    }
+  }, [isLarge]);
+
   return (
-    <div className="min-h-screen bg-[#F6F8F9] text-slate-900 flex flex-col">
+    <div
+      className={`min-h-screen bg-[#F6F8F9] text-slate-900 flex flex-col transition-all ${
+        isLarge ? 'text-lg [&_*]:text-lg [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg [&_button]:text-base [&_input]:text-base' : 'text-base'
+      }`}
+    >
       {/* Desktop Top Navigation Bar (Strict 3-Zone Contract) */}
       <header className="hidden lg:block sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">

@@ -300,6 +300,7 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
       vibrationEnabled: typeof ns.vibrationEnabled === 'boolean' ? ns.vibrationEnabled : true,
       melody: isValidMelodyId(ns.melody) ? ns.melody : DEFAULT_MELODY_ID,
       hideMedNameInTray: Boolean(ns.hideMedNameInTray),
+      largeFont: Boolean(ns.largeFont),
     };
   }
 

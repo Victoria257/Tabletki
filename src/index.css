@@ -11,6 +11,10 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  body.app-large-font {
+    font-size: 1.15rem;
+  }
+
   button,
   [role="button"] {
     cursor: pointer;

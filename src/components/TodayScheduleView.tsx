@@ -666,6 +666,23 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    onLogDose(
+                                      dose.medication.id,
+                                      dose.date,
+                                      dose.scheduledTime,
+                                      'skipped'
+                                    );
+                                    setExpandedDoseKey(null);
+                                  }}
+                                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition flex items-center gap-1.5"
+                                >
+                                  <SkipForward className="w-3.5 h-3.5" />
+                                  Пропустити
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
                                     onSnoozeDose(
                                       dose.medication.id,
                                       dose.date,
@@ -681,42 +698,23 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                   Через 10 хв
                                 </button>
 
-                                {snoozedInfo?.afterOneHourSnooze ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onLogDose(
-                                        dose.medication.id,
-                                        dose.date,
-                                        dose.scheduledTime,
-                                        'skipped'
-                                      );
-                                      setExpandedDoseKey(null);
-                                    }}
-                                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:border-slate-300 transition flex items-center gap-1.5"
-                                  >
-                                    <SkipForward className="w-3.5 h-3.5" />
-                                    Пропустити
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onSnoozeDose(
-                                        dose.medication.id,
-                                        dose.date,
-                                        dose.scheduledTime,
-                                        60,
-                                        true
-                                      );
-                                      setExpandedDoseKey(null);
-                                    }}
-                                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:border-slate-300 transition flex items-center gap-1.5"
-                                  >
-                                    <Clock className="w-3.5 h-3.5" />
-                                    Через 1 год
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onSnoozeDose(
+                                      dose.medication.id,
+                                      dose.date,
+                                      dose.scheduledTime,
+                                      60,
+                                      true
+                                    );
+                                    setExpandedDoseKey(null);
+                                  }}
+                                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:border-slate-300 transition flex items-center gap-1.5"
+                                >
+                                  <Clock className="w-3.5 h-3.5" />
+                                  Через 1 год
+                                </button>
                               </>
                             )}
 

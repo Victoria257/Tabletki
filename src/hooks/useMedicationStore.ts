@@ -141,6 +141,7 @@ export function useMedicationStore() {
         typeof stored.vibrationEnabled === 'boolean' ? stored.vibrationEnabled : true,
       melody: isValidMelodyId(stored.melody) ? stored.melody : DEFAULT_MELODY_ID,
       hideMedNameInTray: Boolean(stored.hideMedNameInTray),
+      largeFont: Boolean(stored.largeFont),
     };
   });
 

@@ -8,8 +8,10 @@ import {
   Download,
   EyeOff,
   FileJson,
+  Info,
   Music,
   Play,
+  Search,
   Share2,
   Smartphone,
   Upload,
@@ -450,6 +452,52 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
               }`}
             />
           </button>
+        </div>
+
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+              <Search className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                Великий шрифт
+              </p>
+              <p className="text-xs text-slate-500">
+                Збільшити розмір шрифтів та елементів інтерфейсу для зручності
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(settings.largeFont)}
+            onClick={() =>
+              onUpdateSettings({ largeFont: !Boolean(settings.largeFont) })
+            }
+            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+              settings.largeFont ? 'bg-[#0D7A72]' : 'bg-slate-200'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                settings.largeFont ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Live Preview Box */}
+        <div className="p-4 sm:p-5 bg-slate-50/80 border-t border-slate-100 space-y-2">
+          <p className="text-xs font-semibold text-slate-500">Приклад оформлення:</p>
+          <div
+            className={`rounded-xl bg-white border border-slate-200 p-4 transition-all ${
+              settings.largeFont ? 'text-lg space-y-2 font-medium' : 'text-sm space-y-1'
+            }`}
+          >
+            <p className="font-bold text-slate-900">Час прийому: Вітамін D3</p>
+            <p className="text-slate-600">Мені · 1 таблетка · Після їжі</p>
+          </div>
         </div>
       </div>
 

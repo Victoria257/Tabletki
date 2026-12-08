@@ -72,6 +72,7 @@ export interface NotificationSettings {
   vibrationEnabled: boolean;
   melody: NotificationMelodyId;
   hideMedNameInTray?: boolean;
+  largeFont?: boolean;
 }
 
 export interface ActiveAlert {
