@@ -200,7 +200,7 @@ export default function App() {
   return (
     <div
       className={`min-h-screen bg-[#F6F8F9] text-slate-900 flex flex-col transition-all ${
-        isLarge ? 'text-lg [&_*]:text-lg [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg [&_button]:text-base [&_input]:text-base' : 'text-base'
+        isLarge ? 'text-lg [&_*]:text-lg [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg [&_button]:text-base [&_input]:text-base [&_nav[aria-label="Мобільна навігація"]_*]:!text-[11px]' : 'text-base'
       }`}
     >
       {/* Desktop Top Navigation Bar (Strict 3-Zone Contract) */}
@@ -474,7 +474,7 @@ export default function App() {
         aria-label="Мобільна навігація"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/80 pb-safe"
       >
-        <div className="grid grid-cols-4 items-center h-16 max-w-lg mx-auto">
+        <div className="grid grid-cols-4 items-center h-16 max-w-lg mx-auto px-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -483,12 +483,12 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition ${
+                className={`min-h-[48px] px-0.5 flex flex-col items-center justify-center gap-1 transition overflow-hidden ${
                   isActive ? 'text-[#0D7A72]' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <Icon className="w-[22px] h-[22px]" strokeWidth={isActive ? 2.4 : 1.9} />
-                <span className="text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                <Icon className="w-5 h-5 shrink-0" strokeWidth={isActive ? 2.4 : 1.9} />
+                <span className="!text-[10px] sm:!text-[11px] font-semibold tracking-tight leading-none truncate max-w-full">
                   {item.label}
                 </span>
               </button>
