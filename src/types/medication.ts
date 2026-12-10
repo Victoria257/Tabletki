@@ -23,6 +23,8 @@ export type MedicationForm =
 
 export type MealTiming = 'any' | 'before' | 'during' | 'after';
 
+export type ScheduleMode = 'fixed' | 'interval' | 'after_med';
+
 export interface Medication {
   id: string;
   profileId: string;
@@ -34,6 +36,14 @@ export interface Medication {
   strength?: string;
   timesPerDay: number;
   scheduleTimes: string[]; // ['08:00', '20:00']
+  scheduleMode?: ScheduleMode;
+  intervalHours?: number; // for 'interval' mode (e.g. every 8 hours)
+  intervalStartTime?: string; // HH:MM for 'interval' mode
+  intervalIncludeNight?: boolean; // whether 'interval' wraps across 24h night hours
+  afterMedicationId?: string; // for 'after_med' mode
+  afterMinutes?: number; // for 'after_med' mode (minutes after parent med)
+  minIntervalHours?: number; // minimum gap in hours between doses
+  autoShiftOnDelay?: boolean; // shift remaining doses of the day if taken late
   durationDays: number | null; // null means ongoing / постійно
   startDate: string; // YYYY-MM-DD
   mealTiming: MealTiming;
@@ -82,6 +92,7 @@ export interface ActiveAlert {
   profile: Profile;
   date: string;
   scheduledTime: string;
+  nominalTime?: string;
   isTest?: boolean;
   afterOneHourSnooze?: boolean;
 }

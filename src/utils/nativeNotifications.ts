@@ -20,6 +20,7 @@ import {
   getTodayKey,
   isMedicationActiveOnDate,
   makeDoseKey,
+  resolveMedicationDaySlots,
 } from './schedule';
 
 export interface NativeAlarmPayload {
@@ -35,6 +36,7 @@ export interface NativeAlarmPayload {
   mealPart: string;
   date: string;
   scheduledTime: string;
+  nominalTime?: string;
   melody: NotificationMelodyId;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
@@ -362,6 +364,7 @@ export async function syncNativeMedicationAlarms(
     await initNativeNotifications();
 
     const profileMap = new Map(profiles.map((p) => [p.id, p]));
+    const medMap = new Map(medications.map((m) => [m.id, m]));
     const activeSnoozedKeys = new Set(
       snoozed.filter((s) => s.snoozeUntil > Date.now()).map((s) => s.doseKey)
     );
@@ -384,12 +387,13 @@ export async function syncNativeMedicationAlarms(
         const mealPart =
           med.mealTiming !== 'any' ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}` : '';
 
-        const uniqueTimes = Array.from(new Set(med.scheduleTimes)).sort();
-        for (const time of uniqueTimes) {
+        const slots = resolveMedicationDaySlots(med, medMap, logs, dateKey);
+        for (const slot of slots) {
+          const time = slot.effectiveTime;
           const [hh, mm] = time.split(':').map(Number);
           if (Number.isNaN(hh) || Number.isNaN(mm)) continue;
 
-          const doseKey = makeDoseKey(med.id, dateKey, time);
+          const doseKey = makeDoseKey(med.id, dateKey, slot.nominalTime);
           if (logs[doseKey]) continue;
           if (activeSnoozedKeys.has(doseKey)) continue;
 
@@ -420,6 +424,7 @@ export async function syncNativeMedicationAlarms(
               mealPart,
               date: dateKey,
               scheduledTime: time,
+              nominalTime: slot.nominalTime,
               melody,
               soundEnabled: settings.soundEnabled,
               vibrationEnabled: settings.vibrationEnabled,

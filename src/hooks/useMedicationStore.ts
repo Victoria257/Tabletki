@@ -58,6 +58,7 @@ import {
   getTodayKey,
   isMedicationActiveOnDate,
   makeDoseKey,
+  resolveMedicationDaySlots,
 } from '../utils/schedule';
 
 const STORAGE_KEYS = {
@@ -447,9 +448,11 @@ export function useMedicationStore() {
       date: string,
       scheduledTime: string,
       isTest = false,
-      afterOneHourSnooze = false
+      afterOneHourSnooze = false,
+      nominalTime?: string
     ) => {
-      const doseKey = makeDoseKey(med.id, date, scheduledTime);
+      const slotKeyTime = nominalTime || scheduledTime;
+      const doseKey = makeDoseKey(med.id, date, slotKeyTime);
       const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
       const mealPart =
         med.mealTiming !== 'any' ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}` : '';
@@ -470,6 +473,7 @@ export function useMedicationStore() {
         profile,
         date,
         scheduledTime,
+        nominalTime: slotKeyTime,
         isTest,
         afterOneHourSnooze,
       });
@@ -492,7 +496,7 @@ export function useMedicationStore() {
           doseKey,
           medicationId: med.id,
           date,
-          scheduledTime,
+          scheduledTime: slotKeyTime,
           isTest,
           afterOneHourSnooze,
         },
@@ -519,6 +523,7 @@ export function useMedicationStore() {
       const currentTodayKey = getTodayKey();
       const nowMinutes = current.getHours() * 60 + current.getMinutes();
       const profileMap = new Map(profiles.map((p) => [p.id, p]));
+      const medMap = new Map(medications.map((m) => [m.id, m]));
 
       // 1. Check snoozed reminders first
       const dueSnoozes = snoozed.filter((s) => s.snoozeUntil <= current.getTime());
@@ -529,13 +534,16 @@ export function useMedicationStore() {
         const med = medications.find((m) => m.id === first.medicationId);
         const profile = med ? profileMap.get(med.profileId) : undefined;
         if (med && profile && !logs[first.doseKey]) {
+          const slots = resolveMedicationDaySlots(med, medMap, logs, first.date);
+          const matchedSlot = slots.find((s) => s.nominalTime === first.scheduledTime);
           fireReminder(
             med,
             profile,
             first.date,
-            first.scheduledTime,
+            matchedSlot?.effectiveTime || first.scheduledTime,
             false,
-            Boolean(first.afterOneHourSnooze)
+            Boolean(first.afterOneHourSnooze),
+            first.scheduledTime
           );
           return;
         }
@@ -551,20 +559,30 @@ export function useMedicationStore() {
         const profile = profileMap.get(med.profileId);
         if (!profile) continue;
 
-        for (const time of med.scheduleTimes) {
+        const slots = resolveMedicationDaySlots(med, medMap, logs, currentTodayKey);
+        for (const slot of slots) {
+          const time = slot.effectiveTime;
           const [hh, mm] = time.split(':').map(Number);
           if (Number.isNaN(hh) || Number.isNaN(mm)) continue;
           const schedMinutes = hh * 60 + mm;
           const elapsed = nowMinutes - schedMinutes;
           if (elapsed < 0 || elapsed > 15) continue;
 
-          const doseKey = makeDoseKey(med.id, currentTodayKey, time);
+          const doseKey = makeDoseKey(med.id, currentTodayKey, slot.nominalTime);
           if (logs[doseKey]) continue;
           if (activeSnoozedKeys.has(doseKey)) continue;
           if (notifiedKeysRef.current.has(doseKey)) continue;
 
           markKeyNotified(doseKey);
-          fireReminder(med, profile, currentTodayKey, time, false, false);
+          fireReminder(
+            med,
+            profile,
+            currentTodayKey,
+            slot.effectiveTime,
+            false,
+            false,
+            slot.nominalTime
+          );
           return;
         }
       }
@@ -942,7 +960,7 @@ export function useMedicationStore() {
       snoozeDose(
         curr.medication.id,
         curr.date,
-        curr.scheduledTime,
+        curr.nominalTime || curr.scheduledTime,
         10,
         Boolean(curr.afterOneHourSnooze)
       );
@@ -1047,7 +1065,14 @@ export function useMedicationStore() {
 
       if (!isTest) {
         if (!matchedMed || !matchedProfile) return;
-        const doseKey = makeDoseKey(matchedMed.id, date, scheduledTime);
+        const nominalTime =
+          typeof extra.nominalTime === 'string' && extra.nominalTime
+            ? extra.nominalTime
+            : scheduledTime;
+        const doseKey =
+          typeof extra.doseKey === 'string' && extra.doseKey
+            ? extra.doseKey
+            : makeDoseKey(matchedMed.id, date, nominalTime);
         markKeyNotified(doseKey);
         setActiveAlert({
           id: `${doseKey}_${Date.now()}`,
@@ -1056,6 +1081,7 @@ export function useMedicationStore() {
           profile: matchedProfile,
           date,
           scheduledTime,
+          nominalTime,
           isTest: false,
           afterOneHourSnooze,
         });

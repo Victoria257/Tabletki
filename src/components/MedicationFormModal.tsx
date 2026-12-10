@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { BriefcaseMedical, Link2, Minus, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BriefcaseMedical, Clock, Link2, Minus, Plus, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
 import {
   CabinetItem,
   MEDICATION_FORM_LIST,
@@ -9,15 +9,18 @@ import {
   Medication,
   MedicationForm,
   Profile,
+  ScheduleMode,
 } from '../types/medication';
 import { formatQuantityWithUnit } from '../utils/cabinet';
 import {
   addDays,
+  addMinutesToTime,
   formatDaysUk,
   formatDosageUk,
   formatShortDate,
   getCurrentTimeHHMM,
   getDefaultTimesForFrequency,
+  getIntervalScheduleTimes,
   getTodayKey,
 } from '../utils/schedule';
 import { MedicationFormIcon } from './MedicationFormIcon';
@@ -27,6 +30,7 @@ interface MedicationFormModalProps {
   isOpen: boolean;
   profiles: Profile[];
   cabinetItems: CabinetItem[];
+  allMedications?: Medication[];
   initialProfileId?: string;
   initialStartDate?: string;
   initialSingleDose?: boolean;
@@ -42,12 +46,16 @@ interface MedicationFormModalProps {
 
 const DURATION_PRESETS = [1, 3, 5, 7, 10, 14, 30];
 const FREQUENCY_OPTIONS = [1, 2, 3, 4, 5, 6];
+const INTERVAL_PRESETS = [4, 6, 8, 12];
+const AFTER_MINUTES_PRESETS = [15, 20, 30, 45, 60];
+const MIN_INTERVAL_PRESETS = [4, 6, 8, 12];
 const MEAL_OPTIONS: MealTiming[] = ['any', 'before', 'during', 'after'];
 
 export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   isOpen,
   profiles,
   cabinetItems,
+  allMedications = [],
   initialProfileId,
   initialStartDate,
   initialSingleDose,
@@ -66,10 +74,19 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   const [customForm, setCustomForm] = useState('');
   const [dosageAmount, setDosageAmount] = useState<number>(1);
   const [strength, setStrength] = useState('');
+  const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('fixed');
   const [timesPerDay, setTimesPerDay] = useState<number>(2);
   const [scheduleTimes, setScheduleTimes] = useState<string[]>(['09:00', '21:00']);
+  const [intervalHoursStr, setIntervalHoursStr] = useState<string>('8');
+  const [intervalStartTime, setIntervalStartTime] = useState<string>('08:00');
+  const [intervalIncludeNight, setIntervalIncludeNight] = useState<boolean>(true);
+  const [afterMedicationId, setAfterMedicationId] = useState<string>('');
+  const [afterMinutesStr, setAfterMinutesStr] = useState<string>('30');
+  const [hasMinInterval, setHasMinInterval] = useState<boolean>(false);
+  const [minIntervalHoursStr, setMinIntervalHoursStr] = useState<string>('6');
+  const [autoShiftOnDelay, setAutoShiftOnDelay] = useState<boolean>(true);
   const [isOngoing, setIsOngoing] = useState<boolean>(false);
-  const [durationDays, setDurationDays] = useState<number>(7);
+  const [durationDaysStr, setDurationDaysStr] = useState<string>('7');
   const [startDate, setStartDate] = useState<string>(getTodayKey());
   const [mealTiming, setMealTiming] = useState<MealTiming>('any');
   const [notes, setNotes] = useState('');
@@ -115,14 +132,26 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       );
       setDosageAmount(editingMedication.dosageAmount);
       setStrength(editingMedication.strength || '');
+      setScheduleMode(editingMedication.scheduleMode || 'fixed');
       setTimesPerDay(editingMedication.timesPerDay);
       setScheduleTimes(
         editingMedication.scheduleTimes.length > 0
           ? editingMedication.scheduleTimes
           : getDefaultTimesForFrequency(editingMedication.timesPerDay)
       );
+      setIntervalHoursStr(String(editingMedication.intervalHours || 8));
+      setIntervalStartTime(
+        editingMedication.intervalStartTime || editingMedication.scheduleTimes[0] || '08:00'
+      );
+      setIntervalIncludeNight(editingMedication.intervalIncludeNight ?? true);
+      setAfterMedicationId(editingMedication.afterMedicationId || '');
+      setAfterMinutesStr(String(editingMedication.afterMinutes || 30));
+      const hasMin = Boolean(editingMedication.minIntervalHours && editingMedication.minIntervalHours > 0);
+      setHasMinInterval(hasMin);
+      setMinIntervalHoursStr(String(editingMedication.minIntervalHours || 6));
+      setAutoShiftOnDelay(editingMedication.autoShiftOnDelay ?? true);
       setIsOngoing(editingMedication.durationDays === null);
-      setDurationDays(editingMedication.durationDays ?? 7);
+      setDurationDaysStr(String(editingMedication.durationDays ?? 7));
       setStartDate(editingMedication.startDate);
       setMealTiming(editingMedication.mealTiming);
       setNotes(editingMedication.notes || '');
@@ -149,17 +178,29 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setCustomForm(resolvedForm === 'other' ? preItem?.customForm || '' : '');
       setDosageAmount(MEDICATION_FORMS[resolvedForm].defaultAmount);
       setStrength('');
+      setScheduleMode('fixed');
+      setIntervalHoursStr('8');
+      setIntervalStartTime('08:00');
+      setIntervalIncludeNight(true);
+      const defaultParent =
+        allMedications.find((m) => !m.archived && m.profileId === resolvedProfileId) ||
+        allMedications.find((m) => !m.archived);
+      setAfterMedicationId(defaultParent?.id || '');
+      setAfterMinutesStr('30');
+      setHasMinInterval(false);
+      setMinIntervalHoursStr('6');
+      setAutoShiftOnDelay(true);
 
       if (initialSingleDose) {
         setTimesPerDay(1);
         setScheduleTimes([getCurrentTimeHHMM()]);
         setIsOngoing(false);
-        setDurationDays(1);
+        setDurationDaysStr('1');
       } else {
         setTimesPerDay(2);
         setScheduleTimes(getDefaultTimesForFrequency(2));
         setIsOngoing(false);
-        setDurationDays(7);
+        setDurationDaysStr('7');
       }
       setStartDate(initialStartDate || getTodayKey());
       setMealTiming('any');
@@ -235,6 +276,77 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       ? [3, 5, 10, 15]
       : [1, 2, 3];
 
+  const profileMap = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
+
+  const eligibleParentMedications = useMemo(() => {
+    const blockedIds = new Set<string>();
+    if (editingMedication?.id) {
+      blockedIds.add(editingMedication.id);
+      let added = true;
+      while (added) {
+        added = false;
+        for (const m of allMedications) {
+          if (
+            m.scheduleMode === 'after_med' &&
+            m.afterMedicationId &&
+            blockedIds.has(m.afterMedicationId) &&
+            !blockedIds.has(m.id)
+          ) {
+            blockedIds.add(m.id);
+            added = true;
+          }
+        }
+      }
+    }
+    return allMedications
+      .filter((m) => !m.archived && !blockedIds.has(m.id))
+      .sort((a, b) => {
+        if (a.profileId === profileId && b.profileId !== profileId) return -1;
+        if (b.profileId === profileId && a.profileId !== profileId) return 1;
+        return a.name.localeCompare(b.name, 'uk');
+      });
+  }, [allMedications, editingMedication?.id, profileId]);
+
+  const parsedIntervalHours = (() => {
+    const n = parseFloat(intervalHoursStr.replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? Math.max(0.5, Math.min(24, n)) : 8;
+  })();
+
+  const intervalPreviewTimes = useMemo(
+    () => getIntervalScheduleTimes(intervalStartTime, parsedIntervalHours, intervalIncludeNight),
+    [intervalStartTime, parsedIntervalHours, intervalIncludeNight]
+  );
+
+  const parsedAfterMinutes = (() => {
+    const n = parseInt(afterMinutesStr, 10);
+    return Number.isFinite(n) && n >= 1 ? Math.min(720, n) : 30;
+  })();
+
+  const selectedParentMedication = eligibleParentMedications.find(
+    (m) => m.id === afterMedicationId
+  );
+
+  const afterMedPreviewTimes = useMemo(() => {
+    if (!selectedParentMedication) return [];
+    const baseTimes =
+      selectedParentMedication.scheduleTimes.length > 0
+        ? selectedParentMedication.scheduleTimes
+        : ['09:00'];
+    return Array.from(
+      new Set(baseTimes.map((t) => addMinutesToTime(t, parsedAfterMinutes, false)))
+    ).sort();
+  }, [selectedParentMedication, parsedAfterMinutes]);
+
+  const parsedMinIntervalHours = (() => {
+    const n = parseFloat(minIntervalHoursStr.replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? Math.max(0.5, Math.min(24, n)) : 6;
+  })();
+
+  const parsedDurationDays = (() => {
+    const n = parseInt(durationDaysStr, 10);
+    return Number.isFinite(n) && n >= 1 ? Math.min(365, n) : 1;
+  })();
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();
@@ -247,10 +359,22 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       setError('Вкажіть форму ліків у полі нижче, наприклад: пластир, льодяники або розчин.');
       return;
     }
-    const validTimes = scheduleTimes
-      .map((t) => t.trim())
-      .filter((t) => /^\d{2}:\d{2}$/.test(t))
-      .sort();
+
+    let validTimes: string[] = [];
+    if (scheduleMode === 'interval') {
+      validTimes = intervalPreviewTimes;
+    } else if (scheduleMode === 'after_med') {
+      if (!selectedParentMedication) {
+        setError('Оберіть препарат, після якого потрібно приймати ці ліки.');
+        return;
+      }
+      validTimes = afterMedPreviewTimes.length > 0 ? afterMedPreviewTimes : ['09:30'];
+    } else {
+      validTimes = scheduleTimes
+        .map((t) => t.trim())
+        .filter((t) => /^\d{2}:\d{2}$/.test(t))
+        .sort();
+    }
 
     if (validTimes.length === 0) {
       setError('Додайте хоча б один час прийому.');
@@ -268,7 +392,15 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
         strength: strength.trim() || undefined,
         timesPerDay: validTimes.length,
         scheduleTimes: validTimes,
-        durationDays: isOngoing ? null : Math.max(1, durationDays),
+        scheduleMode,
+        intervalHours: scheduleMode === 'interval' ? parsedIntervalHours : undefined,
+        intervalStartTime: scheduleMode === 'interval' ? intervalStartTime : undefined,
+        intervalIncludeNight: scheduleMode === 'interval' ? intervalIncludeNight : undefined,
+        afterMedicationId: scheduleMode === 'after_med' ? selectedParentMedication?.id : undefined,
+        afterMinutes: scheduleMode === 'after_med' ? parsedAfterMinutes : undefined,
+        minIntervalHours: hasMinInterval ? parsedMinIntervalHours : undefined,
+        autoShiftOnDelay: hasMinInterval ? autoShiftOnDelay : undefined,
+        durationDays: isOngoing ? null : parsedDurationDays,
         startDate,
         mealTiming,
         notes: notes.trim() || undefined,
@@ -279,7 +411,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   };
 
   const calculatedEndDate = !isOngoing
-    ? addDays(startDate, Math.max(0, durationDays - 1))
+    ? addDays(startDate, Math.max(0, parsedDurationDays - 1))
     : null;
 
   return (
@@ -563,70 +695,360 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
             </div>
           </div>
 
-          {/* 5. Скільки разів на день + точний час + кнопка + Додати прийом */}
+          {/* 5. Режим та час прийому */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <label className="block text-sm font-semibold text-slate-800">
-                Скільки разів на день приймати
-              </label>
+            <label className="block text-sm font-semibold text-slate-800">
+              Режим та час прийому
+            </label>
+
+            {/* 3-mode selector */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100">
               <button
                 type="button"
-                onClick={handleAddTimeSlot}
-                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition inline-flex items-center gap-1 whitespace-nowrap"
+                onClick={() => setScheduleMode('fixed')}
+                className={`min-h-[40px] px-2 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  scheduleMode === 'fixed'
+                    ? 'bg-white text-[#0D7A72] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Додати час</span>
+                За часом
+              </button>
+              <button
+                type="button"
+                onClick={() => setScheduleMode('interval')}
+                className={`min-h-[40px] px-2 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  scheduleMode === 'interval'
+                    ? 'bg-white text-[#0D7A72] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Кожні X год
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setScheduleMode('after_med');
+                  if (!afterMedicationId && eligibleParentMedications.length > 0) {
+                    setAfterMedicationId(eligibleParentMedications[0].id);
+                  }
+                }}
+                className={`min-h-[40px] px-2 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  scheduleMode === 'after_med'
+                    ? 'bg-white text-[#0D7A72] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Після ліків
               </button>
             </div>
-            <div className="grid grid-cols-6 gap-1.5">
-              {FREQUENCY_OPTIONS.map((count) => {
-                const selected = timesPerDay === count;
-                return (
-                  <button
-                    key={count}
-                    type="button"
-                    onClick={() => handleChangeTimesPerDay(count)}
-                    className={`min-h-[44px] rounded-xl text-sm font-bold tabular-nums transition ${
-                      selected
-                        ? 'bg-[#0D7A72] text-white'
-                        : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300'
-                    }`}
-                  >
-                    {count}×
-                  </button>
-                );
-              })}
-            </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {scheduleTimes.map((time, idx) => (
-                <div
-                  key={idx}
-                  className="flex flex-col gap-1 p-2.5 rounded-xl bg-slate-50 border border-slate-200 focus-within:border-[#0D7A72] focus-within:bg-white transition"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-medium text-slate-500">
-                      Прийом {idx + 1}
-                    </span>
-                    {scheduleTimes.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveTimeSlot(idx)}
-                        aria-label={`Видалити прийом ${idx + 1}`}
-                        className="text-slate-400 hover:text-rose-600 transition p-0.5"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="time"
-                    value={time}
-                    onChange={(e) => handleTimeSlotChange(idx, e.target.value)}
-                    className="font-mono text-base font-bold text-slate-900 bg-transparent focus:outline-none tabular-nums"
-                  />
+            {scheduleMode === 'fixed' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-500">
+                    Скільки разів на день
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAddTimeSlot}
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition inline-flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Додати час</span>
+                  </button>
                 </div>
-              ))}
+
+                <div className="grid grid-cols-6 gap-1.5">
+                  {FREQUENCY_OPTIONS.map((count) => {
+                    const selected = timesPerDay === count;
+                    return (
+                      <button
+                        key={count}
+                        type="button"
+                        onClick={() => handleChangeTimesPerDay(count)}
+                        className={`min-h-[44px] rounded-xl text-sm font-bold tabular-nums transition ${
+                          selected
+                            ? 'bg-[#0D7A72] text-white'
+                            : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        {count}×
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {scheduleTimes.map((time, idx) => (
+                    <div
+                      key={idx}
+                      className="flex flex-col gap-1 p-2.5 rounded-xl bg-slate-50 border border-slate-200 focus-within:border-[#0D7A72] focus-within:bg-white transition"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-medium text-slate-500">
+                          Прийом {idx + 1}
+                        </span>
+                        {scheduleTimes.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTimeSlot(idx)}
+                            aria-label={`Видалити прийом ${idx + 1}`}
+                            className="text-slate-400 hover:text-rose-600 transition p-0.5"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="time"
+                        value={time}
+                        onChange={(e) => handleTimeSlotChange(idx, e.target.value)}
+                        className="font-mono text-base font-bold text-slate-900 bg-transparent focus:outline-none tabular-nums"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {scheduleMode === 'interval' && (
+              <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="med-interval-start" className="text-xs font-medium text-slate-600">
+                      Перший прийом о
+                    </label>
+                    <input
+                      id="med-interval-start"
+                      type="time"
+                      value={intervalStartTime}
+                      onChange={(e) => setIntervalStartTime(e.target.value)}
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-slate-200 font-mono text-base font-bold text-slate-900 tabular-nums focus:border-[#0D7A72] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="med-interval-hours" className="text-xs font-medium text-slate-600">
+                      Кожні (годин)
+                    </label>
+                    <input
+                      id="med-interval-hours"
+                      type="text"
+                      inputMode="decimal"
+                      value={intervalHoursStr}
+                      onChange={(e) => {
+                        const cleaned = e.target.value.replace(/[^\d.,]/g, '');
+                        setIntervalHoursStr(cleaned);
+                      }}
+                      placeholder="8"
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-slate-200 font-mono text-base font-bold text-slate-900 tabular-nums focus:border-[#0D7A72] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {INTERVAL_PRESETS.map((hrs) => (
+                    <button
+                      key={hrs}
+                      type="button"
+                      onClick={() => setIntervalHoursStr(String(hrs))}
+                      className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold tabular-nums transition ${
+                        parsedIntervalHours === hrs
+                          ? 'bg-[#0D7A72] text-white'
+                          : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      Кожні {hrs} год
+                    </button>
+                  ))}
+                </div>
+
+                <label className="flex items-center gap-2.5 cursor-pointer select-none pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={intervalIncludeNight}
+                    onChange={(e) => setIntervalIncludeNight(e.target.checked)}
+                    className="w-4 h-4 accent-[#0D7A72] rounded"
+                  />
+                  <span className="text-xs text-slate-700 font-medium">
+                    Цілодобово (включати нічні години)
+                  </span>
+                </label>
+
+                <div className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs text-slate-600">
+                  <span className="font-semibold text-slate-800">
+                    Розклад на день ({intervalPreviewTimes.length}×):{' '}
+                  </span>
+                  <span className="font-mono font-semibold text-[#0D7A72] tabular-nums">
+                    {intervalPreviewTimes.join(' · ')}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {scheduleMode === 'after_med' && (
+              <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-3">
+                {eligibleParentMedications.length === 0 ? (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                    Щоб прив&apos;язати прийом, спочатку додайте хоча б один основний препарат.
+                  </p>
+                ) : (
+                  <>
+                    <div className="space-y-1">
+                      <label htmlFor="med-after-parent" className="text-xs font-medium text-slate-600">
+                        Після якого препарату приймати
+                      </label>
+                      <select
+                        id="med-after-parent"
+                        value={afterMedicationId}
+                        onChange={(e) => {
+                          setAfterMedicationId(e.target.value);
+                          if (error) setError(null);
+                        }}
+                        className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-900 focus:border-[#0D7A72] focus:outline-none"
+                      >
+                        <option value="">— Оберіть ліки —</option>
+                        {eligibleParentMedications.map((m) => {
+                          const pName = profileMap.get(m.profileId)?.name;
+                          return (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                              {pName ? ` (${pName})` : ''} · {m.scheduleTimes.join(', ')}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="med-after-minutes" className="text-xs font-medium text-slate-600">
+                        Через скільки хвилин після прийому
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="med-after-minutes"
+                          type="text"
+                          inputMode="numeric"
+                          value={afterMinutesStr}
+                          onChange={(e) => {
+                            setAfterMinutesStr(e.target.value.replace(/[^\d]/g, ''));
+                          }}
+                          placeholder="30"
+                          className="w-28 min-h-[44px] px-3 rounded-xl bg-white border border-slate-200 font-mono text-base font-bold text-slate-900 tabular-nums focus:border-[#0D7A72] focus:outline-none"
+                        />
+                        <span className="text-sm text-slate-600 font-medium">хвилин</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {AFTER_MINUTES_PRESETS.map((mins) => (
+                          <button
+                            key={mins}
+                            type="button"
+                            onClick={() => setAfterMinutesStr(String(mins))}
+                            className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold tabular-nums transition ${
+                              parsedAfterMinutes === mins
+                                ? 'bg-[#0D7A72] text-white'
+                                : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
+                            }`}
+                          >
+                            {mins} хв
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {selectedParentMedication && (
+                      <div className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs text-slate-600 space-y-0.5">
+                        <div>
+                          <span className="font-semibold text-slate-800">Орієнтовний час: </span>
+                          <span className="font-mono font-semibold text-[#0D7A72] tabular-nums">
+                            {afterMedPreviewTimes.join(' · ')}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Якщо «{selectedParentMedication.name}» приймете пізніше або раніше, час цього препарату автоматично підлаштується на +{parsedAfterMinutes} хв.
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Мінімальний інтервал + автоматичний зсув за день */}
+            <div className="rounded-2xl bg-[#E6F4F2]/45 border border-[#0D7A72]/20 p-3.5 space-y-2.5">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={hasMinInterval}
+                  onChange={(e) => setHasMinInterval(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 accent-[#0D7A72] rounded shrink-0"
+                />
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-[#0D7A72] shrink-0" />
+                    Мінімальний інтервал між прийомами
+                  </span>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    Примітка, що між прийомами має пройти не менше вказаної кількості годин
+                  </p>
+                </div>
+              </label>
+
+              {hasMinInterval && (
+                <div className="pl-6 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-slate-700 font-medium">Не менше ніж</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={minIntervalHoursStr}
+                      onChange={(e) =>
+                        setMinIntervalHoursStr(e.target.value.replace(/[^\d.,]/g, ''))
+                      }
+                      placeholder="6"
+                      aria-label="Мінімальний інтервал у годинах"
+                      className="w-20 min-h-[38px] px-2.5 rounded-xl bg-white border border-slate-200 font-mono text-sm font-bold text-slate-900 text-center tabular-nums focus:border-[#0D7A72] focus:outline-none"
+                    />
+                    <span className="text-xs text-slate-700 font-medium">год</span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {MIN_INTERVAL_PRESETS.map((hrs) => (
+                      <button
+                        key={hrs}
+                        type="button"
+                        onClick={() => setMinIntervalHoursStr(String(hrs))}
+                        className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold tabular-nums transition ${
+                          parsedMinIntervalHours === hrs
+                            ? 'bg-[#0D7A72] text-white'
+                            : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
+                        }`}
+                      >
+                        ≥ {hrs} год
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="flex items-start gap-2 cursor-pointer select-none pt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={autoShiftOnDelay}
+                      onChange={(e) => setAutoShiftOnDelay(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 accent-[#0D7A72] rounded shrink-0"
+                    />
+                    <span className="text-xs text-slate-700 leading-snug">
+                      <span className="font-semibold text-slate-900 inline-flex items-center gap-1">
+                        <RefreshCw className="w-3 h-3 text-[#0D7A72]" />
+                        Автоматично зміщувати наступні прийоми за день
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">
+                        Якщо прийом відмічено пізніше (наприклад, на 1 год), решта прийомів за цей день автоматично зсунеться відповідно.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              )}
             </div>
           </div>
 
@@ -665,9 +1087,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     <button
                       key={days}
                       type="button"
-                      onClick={() => setDurationDays(days)}
+                      onClick={() => setDurationDaysStr(String(days))}
                       className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums transition ${
-                        durationDays === days
+                        durationDaysStr !== '' && parsedDurationDays === days
                           ? 'bg-[#0D7A72] text-white'
                           : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300'
                       }`}
@@ -681,14 +1103,19 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                   <div className="space-y-1">
                     <span className="text-xs font-medium text-slate-500">Власна тривалість (днів)</span>
                     <input
-                      type="number"
-                      min={1}
-                      max={365}
-                      value={durationDays}
+                      type="text"
+                      inputMode="numeric"
+                      value={durationDaysStr}
                       onChange={(e) => {
-                        const val = parseInt(e.target.value, 10);
-                        if (!Number.isNaN(val) && val >= 1) setDurationDays(Math.min(365, val));
+                        const digits = e.target.value.replace(/[^\d]/g, '');
+                        if (digits === '') {
+                          setDurationDaysStr('');
+                          return;
+                        }
+                        const num = parseInt(digits, 10);
+                        setDurationDaysStr(String(Math.min(365, num)));
                       }}
+                      placeholder="1"
                       className="w-full min-h-[44px] px-3 rounded-xl bg-slate-50 border border-slate-200 font-mono text-sm font-bold text-slate-900 tabular-nums focus:bg-white focus:border-[#0D7A72] focus:outline-none"
                     />
                   </div>
@@ -705,7 +1132,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
                 {calculatedEndDate && (
                   <p className="text-xs text-slate-500">
-                    Період прийому: {formatShortDate(startDate)} — {formatShortDate(calculatedEndDate)} ({formatDaysUk(durationDays)})
+                    Період прийому: {formatShortDate(startDate)} — {formatShortDate(calculatedEndDate)} ({formatDaysUk(parsedDurationDays)})
                   </p>
                 )}
               </div>

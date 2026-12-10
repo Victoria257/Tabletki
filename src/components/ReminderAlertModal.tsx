@@ -118,6 +118,12 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
             )}
           </div>
 
+          {alert.medication.minIntervalHours && (
+            <p className="text-xs text-[#0D7A72] font-medium pt-0.5">
+              Між прийомами не менше {String(alert.medication.minIntervalHours).replace('.', ',')} год
+            </p>
+          )}
+
           {alert.medication.notes && (
             <p className="text-xs text-slate-500 pt-1">{alert.medication.notes}</p>
           )}

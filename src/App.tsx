@@ -502,6 +502,7 @@ export default function App() {
         isOpen={medModalOpen}
         profiles={store.profiles}
         cabinetItems={store.cabinetItems}
+        allMedications={store.medications}
         initialProfileId={medModalDefaultProfileId}
         initialStartDate={medModalStartDate}
         initialSingleDose={medModalSingleDose}
@@ -625,7 +626,7 @@ export default function App() {
             store.logDose(
               store.activeAlert.medication.id,
               store.activeAlert.date,
-              store.activeAlert.scheduledTime,
+              store.activeAlert.nominalTime || store.activeAlert.scheduledTime,
               'taken'
             );
           }
@@ -635,7 +636,7 @@ export default function App() {
           store.snoozeDose(
             store.activeAlert.medication.id,
             store.activeAlert.date,
-            store.activeAlert.scheduledTime,
+            store.activeAlert.nominalTime || store.activeAlert.scheduledTime,
             10,
             Boolean(store.activeAlert.afterOneHourSnooze)
           );
@@ -645,7 +646,7 @@ export default function App() {
           store.snoozeDose(
             store.activeAlert.medication.id,
             store.activeAlert.date,
-            store.activeAlert.scheduledTime,
+            store.activeAlert.nominalTime || store.activeAlert.scheduledTime,
             60,
             true
           );
@@ -655,7 +656,7 @@ export default function App() {
           store.logDose(
             store.activeAlert.medication.id,
             store.activeAlert.date,
-            store.activeAlert.scheduledTime,
+            store.activeAlert.nominalTime || store.activeAlert.scheduledTime,
             'skipped'
           );
         }}

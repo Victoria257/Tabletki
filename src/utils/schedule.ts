@@ -146,6 +146,63 @@ export function formatDosageUk(
   return strength?.trim() ? `${base} (${strength.trim()})` : base;
 }
 
+export function timeToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+export function minutesToTime(totalMinutes: number): string {
+  const clamped = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+  const hh = Math.floor(clamped / 60);
+  const mm = clamped % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+export function addMinutesToTime(
+  hhmm: string,
+  deltaMinutes: number,
+  clampWithinDay = true
+): string {
+  const mins = timeToMinutes(hhmm) + Math.round(deltaMinutes);
+  if (clampWithinDay) {
+    const clamped = Math.max(0, Math.min(23 * 60 + 59, mins));
+    const hh = Math.floor(clamped / 60);
+    const mm = clamped % 60;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
+  return minutesToTime(mins);
+}
+
+export function getIntervalScheduleTimes(
+  startTime: string,
+  intervalHours: number,
+  includeNight = true,
+  endTime = '23:59'
+): string[] {
+  const stepMins = Math.max(
+    30,
+    Math.round((Number.isFinite(intervalHours) && intervalHours > 0 ? intervalHours : 8) * 60)
+  );
+  const startMins = /^\d{2}:\d{2}$/.test(startTime) ? timeToMinutes(startTime) : 8 * 60;
+  const times: string[] = [];
+
+  if (includeNight) {
+    for (let offset = 0; offset < 1440; offset += stepMins) {
+      times.push(minutesToTime(startMins + offset));
+      if (times.length >= 24) break;
+    }
+  } else {
+    const endMins = /^\d{2}:\d{2}$/.test(endTime) ? timeToMinutes(endTime) : 23 * 60 + 59;
+    const limitMins = Math.max(startMins, endMins);
+    for (let m = startMins; m <= limitMins; m += stepMins) {
+      times.push(minutesToTime(m));
+      if (times.length >= 24) break;
+    }
+  }
+
+  return Array.from(new Set(times)).sort();
+}
+
 export function getDefaultTimesForFrequency(timesPerDay: number): string[] {
   switch (timesPerDay) {
     case 1:
@@ -290,7 +347,11 @@ export interface ScheduledDose {
   medication: Medication;
   profile: Profile;
   date: string;
-  scheduledTime: string;
+  scheduledTime: string; // effective/displayed time (may be shifted)
+  nominalTime: string; // base slot key time used for DoseLog/SnoozedDose
+  shiftedFrom?: string;
+  afterMedName?: string;
+  afterMedTakenTime?: string;
   period: TimePeriod;
   log?: DoseLog;
   state: 'taken' | 'skipped' | 'overdue' | 'due' | 'upcoming';
@@ -298,6 +359,161 @@ export interface ScheduledDose {
 
 export function makeDoseKey(medicationId: string, date: string, time: string): string {
   return `${medicationId}_${date}_${time}`;
+}
+
+export interface ResolvedDoseSlot {
+  nominalTime: string;
+  effectiveTime: string;
+  shiftedFrom?: string;
+  afterMedName?: string;
+  afterMedTakenTime?: string;
+}
+
+export function resolveMedicationDaySlots(
+  med: Medication,
+  medMap: Map<string, Medication>,
+  logs: Record<string, DoseLog>,
+  dateKey: string,
+  visited: Set<string> = new Set()
+): ResolvedDoseSlot[] {
+  if (visited.has(med.id)) {
+    const fallbackTimes = Array.from(new Set(med.scheduleTimes)).sort();
+    return fallbackTimes.map((t) => ({ nominalTime: t, effectiveTime: t }));
+  }
+
+  const nextVisited = new Set(visited);
+  nextVisited.add(med.id);
+
+  type RawSlot = {
+    nominalTime: string;
+    baseEffectiveTime: string;
+    afterMedName?: string;
+    afterMedTakenTime?: string;
+  };
+
+  let rawSlots: RawSlot[] = [];
+
+  if (med.scheduleMode === 'after_med' && med.afterMedicationId) {
+    const parentMed = medMap.get(med.afterMedicationId);
+    const delayMins = Math.max(1, med.afterMinutes ?? 30);
+
+    if (parentMed && isMedicationActiveOnDate(parentMed, dateKey)) {
+      const parentSlots = resolveMedicationDaySlots(parentMed, medMap, logs, dateKey, nextVisited);
+      rawSlots = parentSlots.map((pSlot) => {
+        const nominalTime = addMinutesToTime(pSlot.nominalTime, delayMins, false);
+        const childDoseKey = makeDoseKey(med.id, dateKey, nominalTime);
+        const childLog = logs[childDoseKey];
+
+        const parentDoseKey = makeDoseKey(parentMed.id, dateKey, pSlot.nominalTime);
+        const parentLog = logs[parentDoseKey];
+
+        let baseEffectiveTime = addMinutesToTime(pSlot.effectiveTime, delayMins, false);
+        let afterMedTakenTime: string | undefined;
+
+        if (!childLog && parentLog?.status === 'taken') {
+          const recDate = new Date(parentLog.recordedAt);
+          if (!Number.isNaN(recDate.getTime()) && formatDateKey(recDate) === dateKey) {
+            const takenHHMM = getCurrentTimeHHMM(recDate);
+            afterMedTakenTime = takenHHMM;
+            baseEffectiveTime = addMinutesToTime(takenHHMM, delayMins, false);
+          }
+        }
+
+        return {
+          nominalTime,
+          baseEffectiveTime,
+          afterMedName: parentMed.name,
+          afterMedTakenTime,
+        };
+      });
+    } else {
+      const fallbackTimes = Array.from(new Set(med.scheduleTimes)).sort();
+      rawSlots = fallbackTimes.map((t) => ({
+        nominalTime: t,
+        baseEffectiveTime: t,
+        afterMedName: parentMed?.name,
+      }));
+    }
+  } else if (med.scheduleMode === 'interval') {
+    const intervalTimes = getIntervalScheduleTimes(
+      med.intervalStartTime || med.scheduleTimes[0] || '08:00',
+      med.intervalHours || 8,
+      med.intervalIncludeNight ?? true
+    );
+    rawSlots = intervalTimes.map((t) => ({
+      nominalTime: t,
+      baseEffectiveTime: t,
+    }));
+  } else {
+    const uniqueTimes = Array.from(new Set(med.scheduleTimes)).sort();
+    rawSlots = uniqueTimes.map((t) => ({
+      nominalTime: t,
+      baseEffectiveTime: t,
+    }));
+  }
+
+  // Deduplicate by nominalTime just in case
+  const seenNominal = new Set<string>();
+  const dedupedSlots = rawSlots.filter((s) => {
+    if (seenNominal.has(s.nominalTime)) return false;
+    seenNominal.add(s.nominalTime);
+    return true;
+  });
+
+  dedupedSlots.sort((a, b) => timeToMinutes(a.nominalTime) - timeToMinutes(b.nominalTime));
+
+  const minGapHours = med.minIntervalHours && med.minIntervalHours > 0 ? med.minIntervalHours : 0;
+  const minGapMins = Math.round(minGapHours * 60);
+  const autoShift = Boolean(minGapHours > 0 && med.autoShiftOnDelay !== false);
+
+  let cumulativeShift = 0;
+  let prevAnchorMinutes: number | null = null;
+
+  return dedupedSlots.map((slot) => {
+    const doseKey = makeDoseKey(med.id, dateKey, slot.nominalTime);
+    const log = logs[doseKey];
+
+    let expectedMins = timeToMinutes(slot.baseEffectiveTime);
+    if (autoShift && !log) {
+      expectedMins = Math.min(23 * 60 + 59, expectedMins + cumulativeShift);
+      if (prevAnchorMinutes !== null && minGapMins > 0) {
+        expectedMins = Math.max(
+          expectedMins,
+          Math.min(23 * 60 + 59, prevAnchorMinutes + minGapMins)
+        );
+      }
+    }
+
+    const effectiveTime = minutesToTime(expectedMins);
+
+    if (log?.status === 'taken') {
+      const recDate = new Date(log.recordedAt);
+      if (!Number.isNaN(recDate.getTime()) && formatDateKey(recDate) === dateKey) {
+        const recMins = recDate.getHours() * 60 + recDate.getMinutes();
+        const delay = recMins - expectedMins;
+        if (autoShift && delay >= 15) {
+          cumulativeShift += delay;
+          prevAnchorMinutes = recMins;
+        } else {
+          prevAnchorMinutes = expectedMins;
+        }
+      } else {
+        prevAnchorMinutes = expectedMins;
+      }
+    } else if (log?.status === 'skipped') {
+      prevAnchorMinutes = null;
+    } else {
+      prevAnchorMinutes = expectedMins;
+    }
+
+    return {
+      nominalTime: slot.nominalTime,
+      effectiveTime,
+      shiftedFrom: effectiveTime !== slot.nominalTime ? slot.nominalTime : undefined,
+      afterMedName: slot.afterMedName,
+      afterMedTakenTime: slot.afterMedTakenTime,
+    };
+  });
 }
 
 export function buildDailyDoses(
@@ -309,6 +525,7 @@ export function buildDailyDoses(
   now: Date = new Date()
 ): ScheduledDose[] {
   const profileMap = new Map(profiles.map((p) => [p.id, p]));
+  const medMap = new Map(medications.map((m) => [m.id, m]));
   const todayKey = formatDateKey(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
@@ -321,10 +538,11 @@ export function buildDailyDoses(
     const profile = profileMap.get(med.profileId);
     if (!profile) continue;
 
-    const uniqueTimes = Array.from(new Set(med.scheduleTimes)).sort();
-    for (const scheduledTime of uniqueTimes) {
-      const doseKey = makeDoseKey(med.id, dateKey, scheduledTime);
+    const slots = resolveMedicationDaySlots(med, medMap, logs, dateKey);
+    for (const slot of slots) {
+      const doseKey = makeDoseKey(med.id, dateKey, slot.nominalTime);
       const log = logs[doseKey];
+      const scheduledTime = slot.effectiveTime;
 
       let state: ScheduledDose['state'] = 'upcoming';
       if (log?.status === 'taken') {
@@ -351,6 +569,10 @@ export function buildDailyDoses(
         profile,
         date: dateKey,
         scheduledTime,
+        nominalTime: slot.nominalTime,
+        shiftedFrom: slot.shiftedFrom,
+        afterMedName: slot.afterMedName,
+        afterMedTakenTime: slot.afterMedTakenTime,
         period: getTimePeriod(scheduledTime),
         log,
         state,

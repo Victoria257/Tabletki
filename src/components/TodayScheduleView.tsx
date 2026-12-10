@@ -587,6 +587,23 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                     Час прийому зараз
                                   </span>
                                 )}
+                                {dose.shiftedFrom && (
+                                  <span className="inline-flex items-center gap-1 text-[#0D7A72] font-medium">
+                                    <Clock className="w-3.5 h-3.5" />
+                                    Зміщено з {dose.shiftedFrom}
+                                  </span>
+                                )}
+                                {dose.afterMedName && (
+                                  <span className="inline-flex items-center gap-1 text-slate-500">
+                                    через {dose.medication.afterMinutes ?? 30} хв після «{dose.afterMedName}»
+                                    {dose.afterMedTakenTime ? ` (${dose.afterMedTakenTime})` : ''}
+                                  </span>
+                                )}
+                                {dose.medication.minIntervalHours && (
+                                  <span className="inline-flex items-center gap-1 text-slate-500">
+                                    інтервал ≥ {String(dose.medication.minIntervalHours).replace('.', ',')} год
+                                  </span>
+                                )}
                                 {snoozedInfo && dose.state !== 'taken' && dose.state !== 'skipped' && (
                                   <span className="inline-flex items-center gap-1 text-slate-500">
                                     <Clock className="w-3.5 h-3.5" />
@@ -613,13 +630,13 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                 onClearDoseLog(
                                   dose.medication.id,
                                   dose.date,
-                                  dose.scheduledTime
+                                  dose.nominalTime
                                 );
                               } else {
                                 onLogDose(
                                   dose.medication.id,
                                   dose.date,
-                                  dose.scheduledTime,
+                                  dose.nominalTime,
                                   'taken'
                                 );
                               }
@@ -649,7 +666,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                   onLogDose(
                                     dose.medication.id,
                                     dose.date,
-                                    dose.scheduledTime,
+                                    dose.nominalTime,
                                     'taken'
                                   );
                                   setExpandedDoseKey(null);
@@ -669,7 +686,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                     onLogDose(
                                       dose.medication.id,
                                       dose.date,
-                                      dose.scheduledTime,
+                                      dose.nominalTime,
                                       'skipped'
                                     );
                                     setExpandedDoseKey(null);
@@ -686,7 +703,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                     onSnoozeDose(
                                       dose.medication.id,
                                       dose.date,
-                                      dose.scheduledTime,
+                                      dose.nominalTime,
                                       10,
                                       Boolean(snoozedInfo?.afterOneHourSnooze)
                                     );
@@ -704,7 +721,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                     onSnoozeDose(
                                       dose.medication.id,
                                       dose.date,
-                                      dose.scheduledTime,
+                                      dose.nominalTime,
                                       60,
                                       true
                                     );
@@ -725,7 +742,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                   onClearDoseLog(
                                     dose.medication.id,
                                     dose.date,
-                                    dose.scheduledTime
+                                    dose.nominalTime
                                   );
                                   setExpandedDoseKey(null);
                                 }}

@@ -69,6 +69,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
   const profileMap = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
   const cabinetMap = useMemo(() => new Map(cabinetItems.map((c) => [c.id, c])), [cabinetItems]);
+  const medMap = useMemo(() => new Map(medications.map((m) => [m.id, m])), [medications]);
 
   const filtered = useMemo(() => {
     return medications.filter(
@@ -151,11 +152,36 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
         {/* Schedule & Duration details */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-          <span className="font-medium text-slate-800">{formatTimesPerDayUk(med.timesPerDay)}</span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono text-slate-800 tabular-nums">
-            {med.scheduleTimes.join(', ')}
-          </span>
+          {med.scheduleMode === 'interval' && med.intervalHours ? (
+            <>
+              <span className="font-medium text-slate-800">
+                Кожні {String(med.intervalHours).replace('.', ',')} год
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-slate-800 tabular-nums">
+                {med.scheduleTimes.join(', ')}
+              </span>
+            </>
+          ) : med.scheduleMode === 'after_med' && med.afterMedicationId ? (
+            <>
+              <span className="font-medium text-slate-800">
+                Через {med.afterMinutes ?? 30} хв після «
+                {medMap.get(med.afterMedicationId)?.name || 'препарату'}»
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-slate-800 tabular-nums">
+                {med.scheduleTimes.join(', ')}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="font-medium text-slate-800">{formatTimesPerDayUk(med.timesPerDay)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-slate-800 tabular-nums">
+                {med.scheduleTimes.join(', ')}
+              </span>
+            </>
+          )}
           {med.mealTiming !== 'any' && (
             <>
               <span aria-hidden="true">·</span>
@@ -163,6 +189,13 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             </>
           )}
         </div>
+
+        {med.minIntervalHours && (
+          <p className="text-xs text-[#0D7A72] font-medium">
+            Між прийомами не менше {String(med.minIntervalHours).replace('.', ',')} год
+            {med.autoShiftOnDelay !== false ? ' (автозсув при запізненні)' : ''}
+          </p>
+        )}
 
         {/* Course Duration Progress */}
         <div className="space-y-1.5">

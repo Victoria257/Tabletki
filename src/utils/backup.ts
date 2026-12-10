@@ -10,6 +10,7 @@ import {
   Profile,
   ProfileColor,
   ProfileRelation,
+  ScheduleMode,
 } from '../types/medication';
 import { sanitizeCabinetItems } from './cabinet';
 import { DEFAULT_MELODY_ID, isValidMelodyId } from './melodies';
@@ -45,6 +46,7 @@ const VALID_FORMS = new Set<string>(Object.keys(MEDICATION_FORMS));
 const VALID_COLORS = new Set<string>(Object.keys(PROFILE_COLOR_STYLES));
 const VALID_RELATIONS = new Set<ProfileRelation>(['self', 'child', 'parent', 'partner', 'other']);
 const VALID_MEAL_TIMINGS = new Set<MealTiming>(['any', 'before', 'during', 'after']);
+const VALID_SCHEDULE_MODES = new Set<ScheduleMode>(['fixed', 'interval', 'after_med']);
 
 export function createBackupPayload(params: {
   profiles: Profile[];
@@ -235,6 +237,11 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
         ? m.profileId
         : fallbackProfileId;
 
+    const scheduleMode: ScheduleMode | undefined =
+      typeof m.scheduleMode === 'string' && VALID_SCHEDULE_MODES.has(m.scheduleMode as ScheduleMode)
+        ? (m.scheduleMode as ScheduleMode)
+        : undefined;
+
     medications.push({
       id: m.id.trim(),
       profileId,
@@ -249,6 +256,33 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
       strength: typeof m.strength === 'string' && m.strength.trim() ? m.strength.trim() : undefined,
       timesPerDay: scheduleTimes.length,
       scheduleTimes,
+      scheduleMode,
+      intervalHours:
+        typeof m.intervalHours === 'number' && Number.isFinite(m.intervalHours) && m.intervalHours > 0
+          ? m.intervalHours
+          : undefined,
+      intervalStartTime:
+        typeof m.intervalStartTime === 'string' && /^\d{2}:\d{2}$/.test(m.intervalStartTime)
+          ? m.intervalStartTime
+          : undefined,
+      intervalIncludeNight:
+        typeof m.intervalIncludeNight === 'boolean' ? m.intervalIncludeNight : undefined,
+      afterMedicationId:
+        typeof m.afterMedicationId === 'string' && m.afterMedicationId.trim()
+          ? m.afterMedicationId.trim()
+          : undefined,
+      afterMinutes:
+        typeof m.afterMinutes === 'number' && Number.isFinite(m.afterMinutes) && m.afterMinutes > 0
+          ? Math.round(m.afterMinutes)
+          : undefined,
+      minIntervalHours:
+        typeof m.minIntervalHours === 'number' &&
+        Number.isFinite(m.minIntervalHours) &&
+        m.minIntervalHours > 0
+          ? m.minIntervalHours
+          : undefined,
+      autoShiftOnDelay:
+        typeof m.autoShiftOnDelay === 'boolean' ? m.autoShiftOnDelay : undefined,
       durationDays,
       startDate,
       mealTiming,
