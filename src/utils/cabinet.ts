@@ -21,11 +21,12 @@ import {
   formatDaysUk,
   formatShortDate,
   getTodayKey,
+  inflectUkrainianUnit,
   isMedicationArchived,
   parseDateKey,
 } from './schedule';
 
-export type ExpiryMilestoneKind = '3m' | '1m' | '1w' | '1d' | 'expired';
+export type ExpiryMilestoneKind = '1m' | '1w' | 'expired';
 
 export interface EffectiveExpiryInfo {
   generalExpiryDate: string | null;
@@ -140,13 +141,12 @@ export function getEffectiveExpiryInfo(
 
   const daysLeft = diffDays(todayKey, effectiveExpiryDate);
   const isExpired = daysLeft < 0;
-  const isExpiringSoon = !isExpired && daysLeft <= 92;
+  const isExpiringSoon = !isExpired && daysLeft <= 31;
 
   let urgency: EffectiveExpiryInfo['urgency'] = 'ok';
   if (isExpired) urgency = 'expired';
-  else if (daysLeft <= 1) urgency = 'critical';
   else if (daysLeft <= 7) urgency = 'warning';
-  else if (daysLeft <= 92) urgency = 'soon';
+  else if (daysLeft <= 31) urgency = 'soon';
 
   return {
     generalExpiryDate,
@@ -161,8 +161,8 @@ export function getEffectiveExpiryInfo(
 }
 
 /**
- * Returns the 5 reminder milestones for a cabinet item based strictly on the earlier expiry date:
- * 3 months before, 1 month before, 1 week before, 1 day before, and 1st day after expiry (disposal).
+ * Returns the 3 reminder milestones for a cabinet item based strictly on the earlier expiry date:
+ * 1 month before, 1 week before, and 1st day after expiry (disposal).
  */
 export function getExpiryMilestones(item: CabinetItem): CabinetExpiryMilestone[] {
   const info = getEffectiveExpiryInfo(item);
@@ -174,13 +174,6 @@ export function getExpiryMilestones(item: CabinetItem): CabinetExpiryMilestone[]
     info.source === 'after_opening' ? ' (після розпакування)' : '';
 
   return [
-    {
-      kind: '3m',
-      triggerDate: addMonthsToDateKey(eff, -3),
-      title: `Аптечка: ${item.name} — залишилось 3 місяці`,
-      body: `Термін придатності до ${datePretty}${sourceHint}. Перевірте запас заздалегідь.`,
-      severity: 'info',
-    },
     {
       kind: '1m',
       triggerDate: addMonthsToDateKey(eff, -1),
@@ -194,13 +187,6 @@ export function getExpiryMilestones(item: CabinetItem): CabinetExpiryMilestone[]
       title: `Аптечка: ${item.name} — залишився 1 тиждень`,
       body: `Термін придатності до ${datePretty}${sourceHint}.`,
       severity: 'warning',
-    },
-    {
-      kind: '1d',
-      triggerDate: addDays(eff, -1),
-      title: `Аптечка: ${item.name} — залишився 1 день`,
-      body: `Завтра (${datePretty}) закінчується термін дії препарату${sourceHint}.`,
-      severity: 'danger',
     },
     {
       kind: 'expired',
@@ -276,7 +262,7 @@ export function formatQuantityWithUnit(quantity: number, unit?: string): string 
   const qStr = Number.isInteger(quantity)
     ? String(quantity)
     : String(Math.round(quantity * 100) / 100).replace('.', ',');
-  return `${qStr} ${unit?.trim() || 'шт.'}`;
+  return `${qStr} ${inflectUkrainianUnit(quantity, unit)}`;
 }
 
 export function formatExpiryCountdownLabel(info: EffectiveExpiryInfo): string | null {

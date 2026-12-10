@@ -437,7 +437,7 @@ export async function syncNativeMedicationAlarms(
       }
     }
 
-    // Schedule upcoming cabinet expiry milestones (3m, 1m, 1w, 1d, expired) & low-stock (5, 3, 1d) at 10:00
+    // Schedule upcoming cabinet expiry milestones (1m, 1w, expired) & low-stock (5, 3, 1d) at 10:00
     const cabinetCutoffDate = addDays(todayKey, CABINET_HORIZON_DAYS);
     const cabinetAlarms: NativeAlarmPayload[] = [];
 

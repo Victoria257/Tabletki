@@ -281,7 +281,7 @@ export interface CabinetAlert {
   id: string;
   cabinetItemId: string;
   itemName: string;
-  kind: 'expiry_3m' | 'expiry_1m' | 'expiry_1w' | 'expiry_1d' | 'expired' | 'low_stock';
+  kind: 'expiry_1m' | 'expiry_1w' | 'expired' | 'low_stock';
   severity: 'danger' | 'warning' | 'info';
   title: string;
   body: string;

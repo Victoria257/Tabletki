@@ -76,6 +76,18 @@ interface TodayScheduleViewProps {
 }
 
 const PERIOD_ORDER: TimePeriod[] = ['night', 'morning', 'afternoon', 'evening'];
+const DISMISSED_ALERTS_STORAGE_KEY = 'vchasno_dismissed_schedule_alerts_v1';
+
+function loadDismissedScheduleAlertIds(): string[] {
+  try {
+    const raw = localStorage.getItem(DISMISSED_ALERTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   profiles,
@@ -106,6 +118,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   const [expandedDoseKey, setExpandedDoseKey] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [dismissedAlertIds, setDismissedAlertIds] = useState<string[]>(loadDismissedScheduleAlertIds);
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const todayKey = getTodayKey();
 
@@ -162,10 +175,53 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
 
   const snoozedMap = useMemo(() => new Map(snoozed.map((s) => [s.doseKey, s])), [snoozed]);
 
-  const urgentCabinetAlerts = useMemo(
-    () => cabinetAlerts.filter((a) => a.severity === 'danger' || a.severity === 'warning'),
-    [cabinetAlerts]
+  const isSelfOnlyList = useMemo(
+    () =>
+      dailyDoses.length > 0 &&
+      dailyDoses.every(
+        (d) => d.profile.relation === 'self' || d.profile.id === 'profile-self'
+      ),
+    [dailyDoses]
   );
+
+  // Prune dismissed IDs that are no longer active so replenished/renewed items notify again next time
+  useEffect(() => {
+    const activeIds = new Set(cabinetAlerts.map((a) => a.id));
+    setDismissedAlertIds((prev) => {
+      const next = prev.filter((id) => activeIds.has(id));
+      if (next.length === prev.length) return prev;
+      try {
+        localStorage.setItem(DISMISSED_ALERTS_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, [cabinetAlerts]);
+
+  const dismissedAlertSet = useMemo(() => new Set(dismissedAlertIds), [dismissedAlertIds]);
+
+  const urgentCabinetAlerts = useMemo(
+    () =>
+      cabinetAlerts.filter(
+        (a) =>
+          (a.severity === 'danger' || a.severity === 'warning') &&
+          !dismissedAlertSet.has(a.id)
+      ),
+    [cabinetAlerts, dismissedAlertSet]
+  );
+
+  const handleClickScheduleAlert = () => {
+    const idsToDismiss = urgentCabinetAlerts.map((a) => a.id);
+    if (idsToDismiss.length > 0) {
+      setDismissedAlertIds((prev) => {
+        const next = Array.from(new Set([...prev, ...idsToDismiss])).slice(-200);
+        try {
+          localStorage.setItem(DISMISSED_ALERTS_STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+    onOpenCabinet();
+  };
 
   const formatRecordedTime = (iso?: string) => {
     if (!iso) return '';
@@ -185,11 +241,11 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
         onRefreshStatus={onRefreshSoundStatus}
       />
 
-      {/* Urgent cabinet expiry / disposal / low-stock reminder banner */}
+      {/* Urgent cabinet expiry / disposal / low-stock reminder banner (dismissed from Schedule on tap) */}
       {urgentCabinetAlerts.length > 0 && (
         <button
           type="button"
-          onClick={onOpenCabinet}
+          onClick={handleClickScheduleAlert}
           className={`w-full text-left rounded-2xl p-3.5 border flex items-center justify-between gap-3 transition ${
             urgentCabinetAlerts[0].severity === 'danger'
               ? 'bg-rose-50/90 border-rose-200 hover:bg-rose-50'
@@ -509,10 +565,10 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                             }
                             className="flex items-center gap-3.5 flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A] rounded-xl"
                           >
-                            {/* Time & Prominent Person Avatar with Mini Form Badge */}
+                            {/* Time & optional Person Avatar (hidden when list only has self meds) */}
                             <div className="flex flex-col items-center justify-center shrink-0 w-14">
                               <span
-                                className={`font-mono text-sm font-bold tabular-nums leading-none ${
+                                className={`font-mono ${isSelfOnlyList ? 'text-base' : 'text-sm'} font-bold tabular-nums leading-none ${
                                   dose.state === 'taken'
                                     ? 'text-slate-400 line-through'
                                     : dose.state === 'overdue'
@@ -524,16 +580,18 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                               >
                                 {dose.scheduledTime}
                               </span>
-                              <ProfileAvatar
-                                profile={dose.profile}
-                                size="lg"
-                                ring
-                                className={`mt-1.5 !w-[52px] !h-[52px] ${
-                                  dose.state === 'taken' || dose.state === 'skipped'
-                                    ? 'opacity-55'
-                                    : ''
-                                }`}
-                              />
+                              {!isSelfOnlyList && (
+                                <ProfileAvatar
+                                  profile={dose.profile}
+                                  size="lg"
+                                  ring
+                                  className={`mt-1.5 !w-[52px] !h-[52px] ${
+                                    dose.state === 'taken' || dose.state === 'skipped'
+                                      ? 'opacity-55'
+                                      : ''
+                                  }`}
+                                />
+                              )}
                             </div>
 
                             {/* Details */}
@@ -550,8 +608,12 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
 
                               {/* Clean unboxed metadata with middle dot separator */}
                               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
-                                <span className="font-semibold text-slate-800">{dose.profile.name}</span>
-                                <span aria-hidden="true">·</span>
+                                {!isSelfOnlyList && (
+                                  <>
+                                    <span className="font-semibold text-slate-800">{dose.profile.name}</span>
+                                    <span aria-hidden="true">·</span>
+                                  </>
+                                )}
                                 <span className="font-medium text-slate-700">{dosageLabel}</span>
                                 {dose.medication.mealTiming !== 'any' && (
                                   <>

@@ -618,6 +618,13 @@ export default function App() {
 
       <ReminderAlertModal
         alert={store.activeAlert}
+        hideSelfIdentity={
+          store.medications.length > 0 &&
+          store.medications.every((m) => {
+            const p = store.profiles.find((pr) => pr.id === m.profileId);
+            return Boolean(p && (p.relation === 'self' || p.id === 'profile-self'));
+          })
+        }
         onTake={() => {
           if (!store.activeAlert) return;
           if (store.activeAlert.isTest) {

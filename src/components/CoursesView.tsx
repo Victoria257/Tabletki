@@ -101,6 +101,18 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
   const activeTotalCount = activeCourses.length + pausedCourses.length;
 
+  const isSelfOnlyList = useMemo(() => {
+    const visibleList =
+      sectionTab === 'active' ? [...activeCourses, ...pausedCourses] : archivedCourses;
+    return (
+      visibleList.length > 0 &&
+      visibleList.every((m) => {
+        const p = profileMap.get(m.profileId);
+        return Boolean(p && (p.relation === 'self' || p.id === 'profile-self'));
+      })
+    );
+  }, [sectionTab, activeCourses, pausedCourses, archivedCourses, profileMap]);
+
   const handleMarkCompleted = (med: Medication) => {
     onCompleteMedication(med.id);
     setRecentlyArchivedName(med.name);
@@ -118,7 +130,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3.5 min-w-0">
             <div className="shrink-0">
-              {profile ? (
+              {profile && !isSelfOnlyList ? (
                 <ProfileAvatar profile={profile} size="lg" ring />
               ) : (
                 <div
@@ -131,8 +143,12 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900 truncate">{med.name}</h3>
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
-                {profile && <span className="font-semibold text-slate-700">{profile.name}</span>}
-                <span aria-hidden="true">·</span>
+                {profile && !isSelfOnlyList && (
+                  <>
+                    <span className="font-semibold text-slate-700">{profile.name}</span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
                 <span>{formLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>{formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm)}</span>
@@ -333,7 +349,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3.5 min-w-0">
             <div className="shrink-0 opacity-85">
-              {profile ? (
+              {profile && !isSelfOnlyList ? (
                 <ProfileAvatar profile={profile} size="lg" ring />
               ) : (
                 <div
@@ -346,8 +362,12 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-800 truncate">{med.name}</h3>
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
-                {profile && <span className="font-semibold text-slate-700">{profile.name}</span>}
-                <span aria-hidden="true">·</span>
+                {profile && !isSelfOnlyList && (
+                  <>
+                    <span className="font-semibold text-slate-700">{profile.name}</span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
                 <span>{formLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>{formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm)}</span>

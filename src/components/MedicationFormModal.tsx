@@ -22,6 +22,7 @@ import {
   getDefaultTimesForFrequency,
   getIntervalScheduleTimes,
   getTodayKey,
+  inflectUkrainianUnit,
 } from '../utils/schedule';
 import { MedicationFormIcon } from './MedicationFormIcon';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -220,62 +221,6 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     }
   }, [isOpen, profiles, profileId]);
 
-  if (!isOpen) return null;
-
-  const formMeta = MEDICATION_FORMS[form] || MEDICATION_FORMS.other;
-  const activeUnitLabel =
-    form === 'other' && customForm.trim() ? customForm.trim() : formMeta.shortUnit;
-
-  const selectedCabinetItem = cabinetItemId
-    ? cabinetItems.find((c) => c.id === cabinetItemId)
-    : undefined;
-
-  const handleSelectForm = (nextForm: MedicationForm) => {
-    setForm(nextForm);
-    setDosageAmount(MEDICATION_FORMS[nextForm].defaultAmount);
-    if (error) setError(null);
-  };
-
-  const handleChangeTimesPerDay = (nextCount: number) => {
-    setTimesPerDay(nextCount);
-    setScheduleTimes(getDefaultTimesForFrequency(nextCount));
-  };
-
-  const handleTimeSlotChange = (index: number, value: string) => {
-    setScheduleTimes((prev) => prev.map((t, i) => (i === index ? value : t)));
-  };
-
-  const handleAddTimeSlot = () => {
-    setScheduleTimes((prev) => {
-      const next = [...prev, getCurrentTimeHHMM()];
-      setTimesPerDay(next.length);
-      return next;
-    });
-  };
-
-  const handleRemoveTimeSlot = (index: number) => {
-    setScheduleTimes((prev) => {
-      if (prev.length <= 1) return prev;
-      const next = prev.filter((_, i) => i !== index);
-      setTimesPerDay(next.length);
-      return next;
-    });
-  };
-
-  const stepDosage = (direction: -1 | 1) => {
-    const next = Math.round((dosageAmount + direction * formMeta.step) * 100) / 100;
-    setDosageAmount(Math.max(formMeta.min, Math.min(formMeta.max, next)));
-  };
-
-  const dosagePresets =
-    form === 'tablet'
-      ? [0.5, 1, 1.5, 2]
-      : form === 'syrup'
-      ? [2.5, 5, 7.5, 10]
-      : form === 'drops'
-      ? [3, 5, 10, 15]
-      : [1, 2, 3];
-
   const profileMap = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
 
   const eligibleParentMedications = useMemo(() => {
@@ -346,6 +291,62 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     const n = parseInt(durationDaysStr, 10);
     return Number.isFinite(n) && n >= 1 ? Math.min(365, n) : 1;
   })();
+
+  if (!isOpen) return null;
+
+  const formMeta = MEDICATION_FORMS[form] || MEDICATION_FORMS.other;
+  const activeUnitLabel =
+    form === 'other' && customForm.trim() ? customForm.trim() : formMeta.shortUnit;
+
+  const selectedCabinetItem = cabinetItemId
+    ? cabinetItems.find((c) => c.id === cabinetItemId)
+    : undefined;
+
+  const handleSelectForm = (nextForm: MedicationForm) => {
+    setForm(nextForm);
+    setDosageAmount(MEDICATION_FORMS[nextForm].defaultAmount);
+    if (error) setError(null);
+  };
+
+  const handleChangeTimesPerDay = (nextCount: number) => {
+    setTimesPerDay(nextCount);
+    setScheduleTimes(getDefaultTimesForFrequency(nextCount));
+  };
+
+  const handleTimeSlotChange = (index: number, value: string) => {
+    setScheduleTimes((prev) => prev.map((t, i) => (i === index ? value : t)));
+  };
+
+  const handleAddTimeSlot = () => {
+    setScheduleTimes((prev) => {
+      const next = [...prev, getCurrentTimeHHMM()];
+      setTimesPerDay(next.length);
+      return next;
+    });
+  };
+
+  const handleRemoveTimeSlot = (index: number) => {
+    setScheduleTimes((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((_, i) => i !== index);
+      setTimesPerDay(next.length);
+      return next;
+    });
+  };
+
+  const stepDosage = (direction: -1 | 1) => {
+    const next = Math.round((dosageAmount + direction * formMeta.step) * 100) / 100;
+    setDosageAmount(Math.max(formMeta.min, Math.min(formMeta.max, next)));
+  };
+
+  const dosagePresets =
+    form === 'tablet'
+      ? [0.5, 1, 1.5, 2]
+      : form === 'syrup'
+      ? [2.5, 5, 7.5, 10]
+      : form === 'drops'
+      ? [3, 5, 10, 15]
+      : [1, 2, 3];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -663,7 +664,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                   className="w-20 text-center font-mono text-lg font-bold text-slate-900 bg-transparent focus:outline-none tabular-nums"
                 />
                 <span className="text-sm font-medium text-slate-500 truncate max-w-[110px]">
-                  {activeUnitLabel}
+                  {form === 'other' && customForm.trim()
+                    ? inflectUkrainianUnit(dosageAmount, customForm.trim())
+                    : activeUnitLabel}
                 </span>
               </div>
 
@@ -689,7 +692,10 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  {String(preset).replace('.', ',')} {activeUnitLabel}
+                  {String(preset).replace('.', ',')}{' '}
+                  {form === 'other' && customForm.trim()
+                    ? inflectUkrainianUnit(preset, customForm.trim())
+                    : activeUnitLabel}
                 </button>
               ))}
             </div>

@@ -123,6 +123,167 @@ export function formatTimesPerDayUk(times: number): string {
   return `${times} ${pluralUk(times, ['раз', 'рази', 'разів'])} на день`;
 }
 
+const UK_UNIT_DECLENSIONS: [string, string, string][] = [
+  ['таблетка', 'таблетки', 'таблеток'],
+  ['пігулка', 'пігулки', 'пігулок'],
+  ['капсула', 'капсули', 'капсул'],
+  ['суспензія', 'суспензії', 'суспензій'],
+  ['емульсія', 'емульсії', 'емульсій'],
+  ['мікстура', 'мікстури', 'мікстур'],
+  ['крапля', 'краплі', 'крапель'],
+  ['свічка', 'свічки', 'свічок'],
+  ['супозиторій', 'супозиторії', 'супозиторіїв'],
+  ['ампула', 'ампули', 'ампул'],
+  ["ін'єкція", "ін'єкції", "ін'єкцій"],
+  ['інєкція', 'інєкції', 'інєкцій'],
+  ['укол', 'уколи', 'уколів'],
+  ['льодяник', 'льодяники', 'льодяників'],
+  ['пастилка', 'пастилки', 'пастилок'],
+  ['пластир', 'пластирі', 'пластирів'],
+  ['пакет', 'пакети', 'пакетів'],
+  ['пакетик', 'пакетики', 'пакетиків'],
+  ['порошок', 'порошки', 'порошків'],
+  ['флакон', 'флакони', 'флаконів'],
+  ['бутилочка', 'бутилочки', 'бутилочок'],
+  ['пляшка', 'пляшки', 'пляшок'],
+  ['туба', 'туби', 'туб'],
+  ['тюбик', 'тюбики', 'тюбиків'],
+  ['упаковка', 'упаковки', 'упаковок'],
+  ['пачка', 'пачки', 'пачок'],
+  ['блістер', 'блістери', 'блістерів'],
+  ['доза', 'дози', 'доз'],
+  ['вприскування', 'вприскування', 'вприскувань'],
+  ['вприск', 'вприски', 'вприсків'],
+  ['нанесення', 'нанесення', 'нанесень'],
+  ['змащування', 'змащування', 'змащувань'],
+  ['закапування', 'закапування', 'закапувань'],
+  ['чайна ложка', 'чайні ложки', 'чайних ложок'],
+  ['столова ложка', 'столові ложки', 'столових ложок'],
+  ['мірна ложка', 'мірні ложки', 'мірних ложок'],
+  ['ложка', 'ложки', 'ложок'],
+  ['гранула', 'гранули', 'гранул'],
+  ['мазь', 'мазі', 'мазей'],
+  ['крем', 'креми', 'кремів'],
+  ['гель', 'гелі', 'гелів'],
+  ['бальзам', 'бальзами', 'бальзамів'],
+  ['сироп', 'сиропи', 'сиропів'],
+  ['спрей', 'спреї', 'спреїв'],
+  ['аерозоль', 'аерозолі', 'аерозолів'],
+  ['розчин', 'розчини', 'розчинів'],
+  ['настоянка', 'настоянки', 'настоянок'],
+  ['відвар', 'відвари', 'відварів'],
+  ['шприц', 'шприци', 'шприців'],
+  ['шприц-ручка', 'шприц-ручки', 'шприц-ручок'],
+  ['інгаляція', 'інгаляції', 'інгаляцій'],
+  ['клізма', 'клізми', 'клізм'],
+  ['тампон', 'тампони', 'тампонів'],
+  ["пов'язка", "пов'язки", "пов'язок"],
+  ['одиниця', 'одиниці', 'одиниць'],
+  ['штука', 'штуки', 'штук'],
+  ['порція', 'порції', 'порцій'],
+  ['склянка', 'склянки', 'склянок'],
+  ['чашка', 'чашки', 'чашок'],
+  ['ковток', 'ковтки', 'ковтків'],
+  ['пшик', 'пшики', 'пшиків'],
+];
+
+const UK_UNIT_LOOKUP = new Map<string, [string, string, string]>();
+for (const forms of UK_UNIT_DECLENSIONS) {
+  for (const f of forms) {
+    if (!UK_UNIT_LOOKUP.has(f)) {
+      UK_UNIT_LOOKUP.set(f, forms);
+    }
+  }
+}
+
+const UK_INVARIANT_UNITS = new Set([
+  'саше',
+  'драже',
+  'мл',
+  'мг',
+  'г',
+  'кг',
+  'л',
+  'мкг',
+  'мо',
+  'шт',
+  'ml',
+  'mg',
+  'g',
+  'kg',
+  'mcg',
+  'iu',
+]);
+
+function applyInitialCap(result: string, source: string): string {
+  if (!result || !source) return result;
+  const first = source[0];
+  if (first !== first.toLowerCase() && first === first.toUpperCase()) {
+    return result[0].toUpperCase() + result.slice(1);
+  }
+  return result;
+}
+
+export function inflectUkrainianUnit(quantity: number, rawUnit?: string): string {
+  const trimmed = rawUnit?.trim();
+  if (!trimmed) return 'шт.';
+
+  // Keep abbreviations (ending with dot) and metric/invariant units unchanged
+  if (trimmed.endsWith('.')) return trimmed;
+  const lower = trimmed.toLowerCase().replace(/[’`]/g, "'");
+  if (UK_INVARIANT_UNITS.has(lower)) return trimmed;
+
+  const exactForms = UK_UNIT_LOOKUP.get(lower);
+  if (exactForms) {
+    return applyInitialCap(pluralUk(quantity, exactForms), trimmed);
+  }
+
+  // Fallback morphological rules for arbitrary singular Ukrainian words
+  if (!/^[а-яіїєґ'\-\s]+$/i.test(lower) || lower.length < 3) {
+    return trimmed;
+  }
+
+  let guessed: [string, string, string] | null = null;
+  if (lower.endsWith('ія')) {
+    const stem = lower.slice(0, -2);
+    guessed = [stem + 'ія', stem + 'ії', stem + 'ій'];
+  } else if (lower.endsWith('ння')) {
+    const stem = lower.slice(0, -1);
+    guessed = [lower, lower, stem.slice(0, -2) + 'нь'];
+  } else if (lower.endsWith('ка')) {
+    const stem = lower.slice(0, -2);
+    const prev = stem[stem.length - 1] || '';
+    const isVowel = /[аеиіоуюяєї]/.test(prev);
+    guessed = isVowel
+      ? [lower, stem + 'ки', stem + 'ок']
+      : [lower, stem + 'ки', stem + 'ок'];
+  } else if (lower.endsWith('а')) {
+    const stem = lower.slice(0, -1);
+    guessed = [lower, stem + 'и', stem];
+  } else if (lower.endsWith('я')) {
+    const stem = lower.slice(0, -1);
+    guessed = [lower, stem + 'і', stem + 'ь'];
+  } else if (lower.endsWith('ок')) {
+    const stem = lower.slice(0, -2);
+    guessed = [lower, stem + 'ки', stem + 'ків'];
+  } else if (lower.endsWith('ик')) {
+    guessed = [lower, lower + 'и', lower + 'ів'];
+  } else if (lower.endsWith('ей')) {
+    const stem = lower.slice(0, -2);
+    guessed = [lower, stem + 'еї', stem + 'еїв'];
+  } else if (lower.endsWith('ій')) {
+    const stem = lower.slice(0, -2);
+    guessed = [lower, stem + 'ії', stem + 'іїв'];
+  } else if (/[бвгґджзклмнпрстфхцчшщ]$/.test(lower)) {
+    guessed = [lower, lower + 'и', lower + 'ів'];
+  }
+
+  if (guessed) {
+    return applyInitialCap(pluralUk(quantity, guessed), trimmed);
+  }
+  return trimmed;
+}
+
 export function getFormDisplayLabel(form: MedicationForm, customForm?: string): string {
   if (form === 'other' && customForm?.trim()) {
     return customForm.trim();
@@ -140,7 +301,7 @@ export function formatDosageUk(
   const amountStr = Number.isInteger(amount) ? String(amount) : String(amount).replace('.', ',');
   const unitWord =
     form === 'other' && customForm?.trim()
-      ? customForm.trim()
+      ? inflectUkrainianUnit(amount, customForm.trim())
       : pluralUk(amount, meta.forms);
   const base = `${amountStr} ${unitWord}`;
   return strength?.trim() ? `${base} (${strength.trim()})` : base;

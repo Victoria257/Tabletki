@@ -5,10 +5,12 @@ import {
   MEAL_TIMING_LABELS,
 } from '../types/medication';
 import { formatDosageUk } from '../utils/schedule';
+import { MedicationFormIcon } from './MedicationFormIcon';
 import { ProfileAvatar } from './ProfileAvatar';
 
 interface ReminderAlertModalProps {
   alert: ActiveAlert | null;
+  hideSelfIdentity?: boolean;
   onTake: () => void;
   onSnooze10: () => void;
   onSnooze60: () => void;
@@ -18,6 +20,7 @@ interface ReminderAlertModalProps {
 
 export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
   alert,
+  hideSelfIdentity = false,
   onTake,
   onSnooze10,
   onSnooze60,
@@ -96,15 +99,27 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
         {/* Medication Summary */}
         <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 space-y-2">
           <div className="flex items-center gap-3.5">
-            <ProfileAvatar profile={alert.profile} size="lg" ring />
+            {hideSelfIdentity &&
+            (alert.profile.relation === 'self' || alert.profile.id === 'profile-self') ? (
+              <div className="w-12 h-12 rounded-full bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
+                <MedicationFormIcon form={alert.medication.form} className="w-5 h-5" />
+              </div>
+            ) : (
+              <ProfileAvatar profile={alert.profile} size="lg" ring />
+            )}
             <div className="min-w-0">
               <h2 id="reminder-alert-title" className="text-lg font-bold text-slate-900 truncate">
                 {alert.medication.name}
               </h2>
-              <p className="text-xs text-slate-600">
-                Кому:{' '}
-                <strong className="font-semibold text-slate-900">{alert.profile.name}</strong>
-              </p>
+              {!(
+                hideSelfIdentity &&
+                (alert.profile.relation === 'self' || alert.profile.id === 'profile-self')
+              ) && (
+                <p className="text-xs text-slate-600">
+                  Кому:{' '}
+                  <strong className="font-semibold text-slate-900">{alert.profile.name}</strong>
+                </p>
+              )}
             </div>
           </div>
 

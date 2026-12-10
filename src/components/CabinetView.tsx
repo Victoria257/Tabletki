@@ -81,6 +81,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [alertsCollapsed, setAlertsCollapsed] = useState<boolean>(false);
 
   // Unpack date dialog state
   const [unpackingItem, setUnpackingItem] = useState<CabinetItem | null>(null);
@@ -191,6 +192,17 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
     setUnpackingItem(null);
   };
 
+  const handleDisposeItem = (item: CabinetItem, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    onDeleteItem(item.id);
+    if (expandedId === item.id) setExpandedId(null);
+    if (confirmDeleteId === item.id) setConfirmDeleteId(null);
+    setStatusMessage({
+      type: 'success',
+      text: `Препарат «${item.name}» утилізовано та прибрано з аптечки.`,
+    });
+  };
+
   const handleShareList = async () => {
     setStatusMessage(null);
     const listToShare = filteredItems.length > 0 ? filteredItems : items;
@@ -284,32 +296,47 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         </button>
       </div>
 
-      {/* Attention banner for expired / soon expiring / low stock */}
+      {/* Attention banner for expired / soon expiring / low stock (collapsible) */}
       {cabinetAlerts.length > 0 && (
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-4 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>Потребує уваги ({cabinetAlerts.length})</span>
-          </div>
-          <div className="space-y-2">
-            {cabinetAlerts.slice(0, 4).map((alert) => (
-              <button
-                key={alert.id}
-                type="button"
-                onClick={() => setExpandedId(alert.cabinetItemId)}
-                className={`w-full text-left rounded-xl px-3 py-2 text-xs transition border ${
-                  alert.severity === 'danger'
-                    ? 'bg-rose-50/90 border-rose-200 text-rose-900'
-                    : alert.severity === 'warning'
-                    ? 'bg-amber-50/90 border-amber-200 text-amber-900'
-                    : 'bg-slate-50 border-slate-200 text-slate-800'
-                }`}
-              >
-                <p className="font-bold">{alert.title}</p>
-                <p className="opacity-90 mt-0.5">{alert.body}</p>
-              </button>
-            ))}
-          </div>
+        <div className="rounded-2xl bg-white border border-slate-200/80 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setAlertsCollapsed((prev) => !prev)}
+            aria-expanded={!alertsCollapsed}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-800 hover:bg-slate-50/80 transition"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>Потребує уваги ({cabinetAlerts.length})</span>
+            </span>
+            {alertsCollapsed ? (
+              <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+            ) : (
+              <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+            )}
+          </button>
+
+          {!alertsCollapsed && (
+            <div className="px-4 pb-4 space-y-2">
+              {cabinetAlerts.map((alert) => (
+                <button
+                  key={alert.id}
+                  type="button"
+                  onClick={() => setExpandedId(alert.cabinetItemId)}
+                  className={`w-full text-left rounded-xl px-3 py-2 text-xs transition border ${
+                    alert.severity === 'danger'
+                      ? 'bg-rose-50/90 border-rose-200 text-rose-900'
+                      : alert.severity === 'warning'
+                      ? 'bg-amber-50/90 border-amber-200 text-amber-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-800'
+                  }`}
+                >
+                  <p className="font-bold">{alert.title}</p>
+                  <p className="opacity-90 mt-0.5">{alert.body}</p>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -641,27 +668,41 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                       )}
                     </button>
 
-                    {hasAfterOpeningRule && (
-                      <button
-                        type="button"
-                        onClick={(e) => handleToggleUnpacked(item, e)}
-                        className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                          item.openedAt
-                            ? 'bg-[#0D7A72] text-white'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                        }`}
-                      >
-                        <span
-                          className={`w-4 h-4 rounded flex items-center justify-center border ${
-                            item.openedAt
-                              ? 'bg-white/20 border-white/50 text-white'
-                              : 'bg-white border-slate-300 text-transparent'
-                          }`}
-                        >
-                          <Check className="w-3 h-3" strokeWidth={3} />
-                        </span>
-                        <span>Розпаковано</span>
-                      </button>
+                    {(hasAfterOpeningRule || expiry.isExpired) && (
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                        {expiry.isExpired && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleDisposeItem(item, e)}
+                            className="min-h-[34px] px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 active:scale-[0.97] transition inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Утилізовано</span>
+                          </button>
+                        )}
+                        {hasAfterOpeningRule && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleUnpacked(item, e)}
+                            className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                              item.openedAt
+                                ? 'bg-[#0D7A72] text-white'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            <span
+                              className={`w-4 h-4 rounded flex items-center justify-center border ${
+                                item.openedAt
+                                  ? 'bg-white/20 border-white/50 text-white'
+                                  : 'bg-white border-slate-300 text-transparent'
+                              }`}
+                            >
+                              <Check className="w-3 h-3" strokeWidth={3} />
+                            </span>
+                            <span>Розпаковано</span>
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -827,6 +868,19 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                       >
                         <Pencil className="w-3.5 h-3.5" />
                         <span>Редагувати</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDisposeItem(item)}
+                        className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1.5 ${
+                          expiry.isExpired
+                            ? 'bg-rose-600 text-white hover:bg-rose-700'
+                            : 'bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Утилізовано</span>
                       </button>
 
                       {!isConfirmingDelete ? (

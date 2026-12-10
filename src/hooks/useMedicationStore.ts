@@ -17,6 +17,7 @@ import {
   ParsedBackupResult,
 } from '../utils/backup';
 import {
+  formatQuantityWithUnit,
   getCabinetStockInfo,
   getEffectiveExpiryInfo,
   getExpiryMilestones,
@@ -327,17 +328,7 @@ export function useMedicationStore() {
             kind: 'expired',
             severity: 'danger',
             title: `${item.name} — протерміновано`,
-            body: 'Термін придатності минув. Ці ліки потрібно утилізувати.',
-          });
-        } else if (expiryInfo.daysLeft <= 1) {
-          alerts.push({
-            id: `exp-1d-${item.id}`,
-            cabinetItemId: item.id,
-            itemName: item.name,
-            kind: 'expiry_1d',
-            severity: 'danger',
-            title: `${item.name} — залишився ${expiryInfo.daysLeft === 0 ? 'останній день' : '1 день'}`,
-            body: `Термін придатності закінчується ${expiryInfo.daysLeft === 0 ? 'сьогодні' : 'завтра'}.`,
+            body: 'Термін придатності минув. Потрібно утилізувати.',
           });
         } else if (expiryInfo.daysLeft <= 7) {
           alerts.push({
@@ -346,8 +337,11 @@ export function useMedicationStore() {
             itemName: item.name,
             kind: 'expiry_1w',
             severity: 'warning',
-            title: `${item.name} — менше тижня до кінця терміну`,
-            body: `Залишилось ${formatDaysUk(expiryInfo.daysLeft)}.`,
+            title: `${item.name} — залишився тиждень або менше`,
+            body:
+              expiryInfo.daysLeft === 0
+                ? 'Термін придатності закінчується сьогодні.'
+                : `До кінця терміну дії залишилось ${formatDaysUk(expiryInfo.daysLeft)}.`,
           });
         } else if (expiryInfo.daysLeft <= 31) {
           alerts.push({
@@ -356,18 +350,8 @@ export function useMedicationStore() {
             itemName: item.name,
             kind: 'expiry_1m',
             severity: 'warning',
-            title: `${item.name} — залишився менше 1 місяця`,
+            title: `${item.name} — залишився 1 місяць або менше`,
             body: `До кінця терміну дії залишилось ${formatDaysUk(expiryInfo.daysLeft)}.`,
-          });
-        } else if (expiryInfo.daysLeft <= 92) {
-          alerts.push({
-            id: `exp-3m-${item.id}`,
-            cabinetItemId: item.id,
-            itemName: item.name,
-            kind: 'expiry_3m',
-            severity: 'info',
-            title: `${item.name} — залишилось до 3 місяців`,
-            body: `Перевірте запас — до закінчення строку дії ${formatDaysUk(expiryInfo.daysLeft)}.`,
           });
         }
       }
@@ -427,7 +411,7 @@ export function useMedicationStore() {
         dispatchCabinetAlertOnce(
           key,
           `Закінчуються ліки: ${item.name}`,
-          `Препарату в аптечці залишилось на ${formatDaysUk(threshold)} (залишок: ${item.quantity} ${item.unit}).`
+          `Препарату в аптечці залишилось на ${formatDaysUk(threshold)} (залишок: ${formatQuantityWithUnit(item.quantity, item.unit)}).`
         );
       } else if (stockInfo.lowStockMilestone === 0) {
         const key = `cab_stock_${item.id}_0_${todayKey}`;
