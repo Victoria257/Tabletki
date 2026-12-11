@@ -50,6 +50,7 @@ interface CabinetViewProps {
   cabinetAlerts: CabinetAlert[];
   onAddItem: () => void;
   onEditItem: (item: CabinetItem) => void;
+  onDisposeItem: (id: string) => void;
   onDeleteItem: (id: string) => void;
   onAdjustQuantity: (id: string, delta: number) => void;
   onMarkOpened: (id: string, openedAt?: string) => void;
@@ -70,6 +71,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   cabinetAlerts,
   onAddItem,
   onEditItem,
+  onDisposeItem,
   onDeleteItem,
   onAdjustQuantity,
   onMarkOpened,
@@ -82,6 +84,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [alertsCollapsed, setAlertsCollapsed] = useState<boolean>(false);
+  const [disposedCollapsed, setDisposedCollapsed] = useState<boolean>(false);
 
   // Unpack date dialog state
   const [unpackingItem, setUnpackingItem] = useState<CabinetItem | null>(null);
@@ -103,26 +106,36 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
 
   const todayKey = getTodayKey();
 
+  const activeCabinetItems = useMemo(
+    () => items.filter((item) => !item.disposedAt),
+    [items]
+  );
+
+  const disposedCabinetItems = useMemo(
+    () => items.filter((item) => Boolean(item.disposedAt)),
+    [items]
+  );
+
   // Build dynamic filter buttons: Усі, Для дорослих, each profile, and any used categories
   const filterOptions = useMemo(() => {
     const opts: { id: CabinetFilter; label: string; count: number }[] = [
-      { id: 'all', label: 'Усі', count: items.length },
+      { id: 'all', label: 'Усі', count: activeCabinetItems.length },
       {
         id: 'adults',
         label: 'Для дорослих',
-        count: items.filter((i) => i.audience.kind === 'adults').length,
+        count: activeCabinetItems.filter((i) => i.audience.kind === 'adults').length,
       },
     ];
 
     profiles.forEach((p) => {
-      const count = items.filter(
+      const count = activeCabinetItems.filter(
         (i) => i.audience.kind === 'profile' && i.audience.profileId === p.id
       ).length;
       opts.push({ id: `profile:${p.id}`, label: p.name, count });
     });
 
     (['child', 'partner', 'parent', 'family'] as CabinetCategory[]).forEach((cat) => {
-      const count = items.filter(
+      const count = activeCabinetItems.filter(
         (i) => i.audience.kind === 'category' && i.audience.category === cat
       ).length;
       if (count > 0) {
@@ -131,27 +144,29 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
     });
 
     return opts;
-  }, [items, profiles]);
+  }, [activeCabinetItems, profiles]);
+
+  const matchesFilterAndSearch = (item: CabinetItem, q: string) => {
+    if (filter === 'adults' && item.audience.kind !== 'adults') return false;
+    if (filter.startsWith('profile:')) {
+      const pid = filter.slice('profile:'.length);
+      if (item.audience.kind !== 'profile' || item.audience.profileId !== pid) return false;
+    }
+    if (filter.startsWith('category:')) {
+      const cat = filter.slice('category:'.length);
+      if (item.audience.kind !== 'category' || item.audience.category !== cat) return false;
+    }
+    if (q) {
+      const hay = `${item.name} ${item.purpose} ${item.warnings || ''} ${item.notes || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  };
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return items
-      .filter((item) => {
-        if (filter === 'adults' && item.audience.kind !== 'adults') return false;
-        if (filter.startsWith('profile:')) {
-          const pid = filter.slice('profile:'.length);
-          if (item.audience.kind !== 'profile' || item.audience.profileId !== pid) return false;
-        }
-        if (filter.startsWith('category:')) {
-          const cat = filter.slice('category:'.length);
-          if (item.audience.kind !== 'category' || item.audience.category !== cat) return false;
-        }
-        if (q) {
-          const hay = `${item.name} ${item.purpose} ${item.warnings || ''} ${item.notes || ''}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      })
+    return activeCabinetItems
+      .filter((item) => matchesFilterAndSearch(item, q))
       .sort((a, b) => {
         // Expired and critical items float to top so user notices them immediately
         const expA = getEffectiveExpiryInfo(a, todayKey);
@@ -162,7 +177,19 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         }
         return a.name.localeCompare(b.name, 'uk');
       });
-  }, [items, filter, searchQuery, todayKey]);
+  }, [activeCabinetItems, filter, searchQuery, todayKey]);
+
+  const filteredDisposedItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return disposedCabinetItems
+      .filter((item) => matchesFilterAndSearch(item, q))
+      .sort((a, b) => {
+        const da = a.disposedAt || '';
+        const db = b.disposedAt || '';
+        if (da !== db) return db.localeCompare(da);
+        return a.name.localeCompare(b.name, 'uk');
+      });
+  }, [disposedCabinetItems, filter, searchQuery]);
 
   const activeFilterLabel =
     filterOptions.find((f) => f.id === filter)?.label || 'Усі';
@@ -194,18 +221,18 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
 
   const handleDisposeItem = (item: CabinetItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    onDeleteItem(item.id);
+    onDisposeItem(item.id);
     if (expandedId === item.id) setExpandedId(null);
     if (confirmDeleteId === item.id) setConfirmDeleteId(null);
     setStatusMessage({
       type: 'success',
-      text: `Препарат «${item.name}» утилізовано та прибрано з аптечки.`,
+      text: `Препарат «${item.name}» позначено як утилізований.`,
     });
   };
 
   const handleShareList = async () => {
     setStatusMessage(null);
-    const listToShare = filteredItems.length > 0 ? filteredItems : items;
+    const listToShare = filteredItems.length > 0 ? filteredItems : activeCabinetItems;
     if (listToShare.length === 0) {
       setStatusMessage({ type: 'error', text: 'Аптечка порожня — немає що поширювати.' });
       return;
@@ -533,21 +560,21 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             <BriefcaseMedical className="w-6 h-6" />
           </div>
           <h2 className="text-base font-bold text-slate-900 mt-4">
-            {items.length === 0 ? 'Аптечка поки порожня' : 'За цим фільтром нічого не знайдено'}
+            {activeCabinetItems.length === 0 ? 'В аптечці немає активних ліків' : 'За цим фільтром нічого не знайдено'}
           </h2>
           <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto leading-relaxed">
-            {items.length === 0
+            {activeCabinetItems.length === 0
               ? 'Додайте наявні вдома ліки, терміни придатності та фото рецептів — додаток сам нагадає про закінчення строку дії та запасів.'
               : 'Спробуйте обрати іншу категорію або очистити пошук.'}
           </p>
-          {items.length === 0 && (
+          {activeCabinetItems.length === 0 && (
             <button
               type="button"
               onClick={onAddItem}
               className="mt-5 inline-flex items-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] transition"
             >
               <Plus className="w-4 h-4" />
-              <span>Додати перший препарат</span>
+              <span>Додати препарат</span>
             </button>
           )}
         </div>
@@ -920,6 +947,75 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Disposed (Утилізовані) collapsible section at the bottom of the cabinet list */}
+      {filteredDisposedItems.length > 0 && (
+        <div className="rounded-2xl bg-slate-100 border border-slate-200/90 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setDisposedCollapsed((prev) => !prev)}
+            aria-expanded={!disposedCollapsed}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-700 hover:bg-slate-200/50 transition"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>Утилізовані ({filteredDisposedItems.length})</span>
+            </span>
+            {disposedCollapsed ? (
+              <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+            ) : (
+              <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+            )}
+          </button>
+
+          {!disposedCollapsed && (
+            <div className="px-3 pb-3 space-y-2">
+              {filteredDisposedItems.map((item) => {
+                const audienceLabel = formatAudienceLabel(item.audience, profiles);
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl bg-slate-200/70 border border-slate-300/80 px-3.5 py-3 flex items-center justify-between gap-3 text-slate-600"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <h3 className="text-sm font-bold text-slate-700 leading-snug break-words">
+                          {item.name}
+                        </h3>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-300/80 text-slate-700 text-[11px] font-semibold whitespace-nowrap">
+                          Утилізовано
+                          {item.disposedAt ? ` · ${formatFullDateDot(item.disposedAt)}` : ''}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
+                        <span>{formatQuantityWithUnit(item.quantity, item.unit)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{audienceLabel}</span>
+                        {item.purpose && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="break-words">{item.purpose}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onDeleteItem(item.id)}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-rose-700 text-xs font-semibold hover:bg-rose-50 hover:border-rose-200 active:scale-[0.97] transition inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Видалити</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

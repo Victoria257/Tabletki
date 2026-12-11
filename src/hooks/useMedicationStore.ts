@@ -318,6 +318,7 @@ export function useMedicationStore() {
     const alerts: CabinetAlert[] = [];
 
     for (const item of cabinetItems) {
+      if (item.disposedAt) continue;
       const expiryInfo = getEffectiveExpiryInfo(item, todayKey);
       if (expiryInfo.effectiveExpiryDate && expiryInfo.daysLeft !== null) {
         if (expiryInfo.isExpired) {
@@ -392,6 +393,7 @@ export function useMedicationStore() {
     if (!notificationSettings.enabled) return;
 
     for (const item of cabinetItems) {
+      if (item.disposedAt) continue;
       const milestones = getExpiryMilestones(item);
       for (const m of milestones) {
         if (m.triggerDate === todayKey) {
@@ -785,6 +787,16 @@ export function useMedicationStore() {
   const markCabinetItemOpened = useCallback((id: string, openedAt?: string) => {
     setCabinetItems((prev) =>
       prev.map((item) => (item.id === id ? { ...item, openedAt } : item))
+    );
+  }, []);
+
+  const disposeCabinetItem = useCallback((id: string) => {
+    const today = getTodayKey();
+    setCabinetItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, disposedAt: today } : item))
+    );
+    setMedications((prev) =>
+      prev.map((m) => (m.cabinetItemId === id ? { ...m, cabinetItemId: undefined } : m))
     );
   }, []);
 
@@ -1303,6 +1315,7 @@ export function useMedicationStore() {
     updateCabinetItem,
     adjustCabinetQuantity,
     markCabinetItemOpened,
+    disposeCabinetItem,
     deleteCabinetItem,
     importCabinetItems,
     logDose,

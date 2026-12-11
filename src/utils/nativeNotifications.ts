@@ -442,6 +442,7 @@ export async function syncNativeMedicationAlarms(
     const cabinetAlarms: NativeAlarmPayload[] = [];
 
     for (const item of cabinetItems) {
+      if (item.disposedAt) continue;
       const milestones = getExpiryMilestones(item);
       for (const m of milestones) {
         if (m.triggerDate < todayKey || m.triggerDate > cabinetCutoffDate) continue;

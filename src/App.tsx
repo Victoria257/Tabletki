@@ -346,6 +346,7 @@ export default function App() {
                 cabinetAlerts={store.cabinetAlerts}
                 onAddItem={() => openAddCabinetItem()}
                 onEditItem={openEditCabinetItem}
+                onDisposeItem={store.disposeCabinetItem}
                 onDeleteItem={store.deleteCabinetItem}
                 onAdjustQuantity={store.adjustCabinetQuantity}
                 onMarkOpened={store.markCabinetItemOpened}
@@ -501,7 +502,7 @@ export default function App() {
       <MedicationFormModal
         isOpen={medModalOpen}
         profiles={store.profiles}
-        cabinetItems={store.cabinetItems}
+        cabinetItems={store.cabinetItems.filter((c) => !c.disposedAt)}
         allMedications={store.medications}
         initialProfileId={medModalDefaultProfileId}
         initialStartDate={medModalStartDate}

@@ -635,6 +635,10 @@ export function sanitizeCabinetItems(rawItems: unknown): CabinetItem[] {
           : undefined,
       audience,
       photos,
+      disposedAt:
+        typeof item.disposedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.disposedAt)
+          ? item.disposedAt
+          : undefined,
       createdAt:
         typeof item.createdAt === 'string' && item.createdAt
           ? item.createdAt

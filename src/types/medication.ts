@@ -274,6 +274,7 @@ export interface CabinetItem {
   notes?: string; // Примітки
   audience: CabinetAudience;
   photos: string[]; // up to 3 compressed data URLs
+  disposedAt?: string; // YYYY-MM-DD when marked disposed (утилізовано)
   createdAt: string;
 }
 
