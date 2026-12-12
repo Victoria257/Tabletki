@@ -22,14 +22,14 @@
             android:layout_width="42dp"
             android:layout_height="42dp"
             android:background="@drawable/bg_widget_logo_badge"
-            android:padding="5dp">
+            android:padding="2dp">
 
             <ImageView
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:contentDescription="@string/app_name"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_tabletky_logo" />
+                android:src="@mipmap/ic_launcher" />
         </FrameLayout>
 
         <LinearLayout
@@ -82,7 +82,8 @@
                 android:layout_width="38dp"
                 android:layout_height="38dp"
                 android:contentDescription="Виконання за день"
-                android:scaleType="fitCenter" />
+                android:scaleType="fitCenter"
+                android:src="@drawable/bg_widget_ring_preview" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -116,13 +117,14 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Divider -->
-    <View
+    <!-- Divider (ImageView is @RemoteView-safe; generic View is disallowed in RemoteViews) -->
+    <ImageView
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="9dp"
         android:layout_marginBottom="9dp"
-        android:background="#D9E7E5" />
+        android:background="#D9E7E5"
+        android:contentDescription="@null" />
 
     <!-- Next Dose Label -->
     <TextView
@@ -588,13 +590,14 @@
     </LinearLayout>
 
     <!-- Footer Divider -->
-    <View
+    <ImageView
         android:id="@+id/widget_footer_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="9dp"
         android:layout_marginBottom="7dp"
-        android:background="#D9E7E5" />
+        android:background="#D9E7E5"
+        android:contentDescription="@null" />
 
     <!-- Bottom Summary Footer -->
     <LinearLayout
