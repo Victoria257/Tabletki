@@ -21,7 +21,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   CabinetAlert,
   CabinetItem,
@@ -1142,7 +1142,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       {/* Unpack Date Modal */}
       {unpackingItem && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 pb-[var(--keyboard-inset,0px)] overscroll-none touch-none"
           role="dialog"
           aria-modal="true"
           aria-labelledby="unpack-dialog-title"
@@ -1150,7 +1150,8 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
           <div className="fixed inset-0" onClick={() => setUnpackingItem(null)} aria-hidden="true" />
           <form
             onSubmit={handleConfirmUnpack}
-            className="relative z-10 w-full sm:max-w-sm max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl space-y-4"
+            onFocusCapture={scrollFocusedFieldIntoView}
+            className="relative z-10 w-full sm:max-w-sm max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset,0px)-0.75rem))] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">

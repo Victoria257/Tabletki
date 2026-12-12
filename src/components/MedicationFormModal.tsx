@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BriefcaseMedical, Clock, Link2, Minus, Plus, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
-import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   CabinetItem,
   MEDICATION_FORM_LIST,
@@ -420,14 +420,14 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 pb-[var(--keyboard-inset,0px)] overscroll-none touch-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="med-form-title"
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative z-10 w-full sm:max-w-xl max-h-[90dvh] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+      <div className="relative z-10 w-full sm:max-w-xl max-h-[min(92dvh,calc(100dvh-var(--keyboard-inset,0px)-0.75rem))] sm:max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset,0px)-1.5rem))] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
         <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1.5 rounded-full bg-slate-300" />
         </div>
@@ -452,7 +452,12 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
         </div>
 
         {/* Scrollable Form Body */}
-        <form id="medication-form" onSubmit={handleSubmit} className="overflow-y-auto overscroll-contain touch-auto px-5 py-5 space-y-6 flex-1">
+        <form
+          id="medication-form"
+          onSubmit={handleSubmit}
+          onFocusCapture={scrollFocusedFieldIntoView}
+          className="overflow-y-auto overscroll-contain touch-auto px-5 py-5 space-y-6 flex-1"
+        >
           {error && (
             <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-800">
               {error}

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Trash2, X } from 'lucide-react';
-import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   PROFILE_COLOR_STYLES,
   Profile,
@@ -103,14 +103,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
+        className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 pb-[var(--keyboard-inset,0px)] overscroll-none touch-none"
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-modal-title"
       >
         <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-        <div className="relative z-10 w-full sm:max-w-md max-h-[92dvh] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+        <div className="relative z-10 w-full sm:max-w-md max-h-[min(92dvh,calc(100dvh-var(--keyboard-inset,0px)-0.75rem))] sm:max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset,0px)-1.5rem))] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
           <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
             <div className="w-10 h-1.5 rounded-full bg-slate-300" />
           </div>
@@ -129,7 +129,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="overflow-y-auto overscroll-contain touch-auto p-5 space-y-5 flex-1">
+          <form
+            onSubmit={handleSubmit}
+            onFocusCapture={scrollFocusedFieldIntoView}
+            className="overflow-y-auto overscroll-contain touch-auto p-5 space-y-5 flex-1"
+          >
             {error && (
               <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-800">
                 {error}
