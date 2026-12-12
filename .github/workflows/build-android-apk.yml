@@ -40,6 +40,16 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Cache Gradle dependencies & wrapper
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json', 'package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
@@ -108,7 +118,7 @@ jobs:
           ANDROID_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease
+          ./gradlew assembleRelease bundleRelease -I "${{ github.workspace }}/.github/gradle-maven-mirror.init.gradle" --no-daemon --max-workers=2
           mkdir -p ../release-outputs
           cp app/build/outputs/apk/release/app-release.apk "../release-outputs/Tabletky-v${ANDROID_VERSION_NAME}.apk"
           cp app/build/outputs/bundle/release/app-release.aab "../release-outputs/Tabletky-v${ANDROID_VERSION_NAME}.aab"
@@ -166,7 +176,7 @@ jobs:
           ANDROID_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug -I "${{ github.workspace }}/.github/gradle-maven-mirror.init.gradle" --no-daemon --max-workers=2
 
       - name: Upload Debug APK artifact
         if: steps.meta.outputs.signed_release != 'true'
@@ -179,10 +189,14 @@ jobs:
       - name: Build summary
         if: always()
         env:
+          JOB_STATUS: ${{ job.status }}
           SIGNED: ${{ steps.meta.outputs.signed_release }}
           VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
-          if [ "$SIGNED" = "true" ]; then
+          if [ "$JOB_STATUS" != "success" ]; then
+            echo "## ❌ Помилка під час збірки Таблетки v${VERSION_NAME}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Перевірте крок із червоним хрестиком у журналі збірки \`build-apk\`." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$SIGNED" = "true" ]; then
             echo "## ✅ Підписану Release-збірку Таблетки v${VERSION_NAME} зібрано!" >> "$GITHUB_STEP_SUMMARY"
             echo "- **tabletky-release-apk** — підписаний APK для встановлення, GitHub Releases, Samsung Galaxy Store або APKPure." >> "$GITHUB_STEP_SUMMARY"
             echo "- **tabletky-release-aab** — підписаний App Bundle для Google Play." >> "$GITHUB_STEP_SUMMARY"
