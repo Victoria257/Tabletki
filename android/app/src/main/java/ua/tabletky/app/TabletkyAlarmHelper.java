@@ -425,6 +425,9 @@ public final class TabletkyAlarmHelper {
         isoFmt.setTimeZone(TimeZone.getTimeZone("UTC"));
         String recordedAt = isoFmt.format(new Date(now));
 
+        long snoozeUntilMs = 0L;
+        boolean nextAfterHour = prevAfterHour;
+
         JSONObject actionEvent = new JSONObject();
         try {
             actionEvent.put("actionId", actionId);
@@ -436,17 +439,25 @@ public final class TabletkyAlarmHelper {
 
             if ("snooze_10".equals(actionId) || "snooze_60".equals(actionId)) {
                 int minutes = "snooze_60".equals(actionId) ? 60 : 10;
-                boolean nextAfterHour = "snooze_60".equals(actionId) || prevAfterHour;
-                long baseSnoozeMs = now + minutes * 60_000L;
+                nextAfterHour = "snooze_60".equals(actionId) || prevAfterHour;
+                snoozeUntilMs = now + minutes * 60_000L;
 
-                actionEvent.put("snoozeUntil", baseSnoozeMs);
+                actionEvent.put("snoozeUntil", snoozeUntilMs);
                 actionEvent.put("afterOneHourSnooze", nextAfterHour);
 
-                scheduleSnoozeFamily(context, alarm, baseSnoozeMs, nextAfterHour);
+                scheduleSnoozeFamily(context, alarm, snoozeUntilMs, nextAfterHour);
             }
         } catch (Exception ignored) {}
 
         appendPendingAction(context, actionEvent);
+        TabletkyWidgetHelper.applyNotificationActionToSnapshot(
+            context,
+            actionId,
+            alarm,
+            snoozeUntilMs,
+            nextAfterHour,
+            recordedAt
+        );
         TabletkyAlarmPlugin.deliverBackgroundActionIfAlive(actionEvent);
     }
 
@@ -486,6 +497,16 @@ public final class TabletkyAlarmHelper {
             arr.put(actionEvent);
             prefs.edit().putString(KEY_PENDING_ACTIONS, arr.toString()).apply();
         } catch (Exception ignored) {}
+    }
+
+    public static synchronized JSONArray peekPendingActions(Context context) {
+        SharedPreferences prefs = getPrefs(context);
+        String raw = prefs.getString(KEY_PENDING_ACTIONS, "[]");
+        try {
+            return new JSONArray(raw != null ? raw : "[]");
+        } catch (Exception e) {
+            return new JSONArray();
+        }
     }
 
     public static synchronized JSONArray consumePendingActions(Context context) {

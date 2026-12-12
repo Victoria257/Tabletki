@@ -13,6 +13,8 @@ public class TabletkyAlarmReceiver extends BroadcastReceiver {
 
         if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             TabletkyAlarmHelper.rescheduleAllSavedAlarms(context);
+            TabletkyWidgetHelper.updateAllWidgets(context);
+            TabletkyWidgetHelper.scheduleNextWidgetRefresh(context);
             return;
         }
 
@@ -23,6 +25,8 @@ public class TabletkyAlarmReceiver extends BroadcastReceiver {
             JSONObject alarm = new JSONObject(raw);
             TabletkyAlarmHelper.showNotification(context, alarm);
             TabletkyAlarmPlugin.deliverForegroundAlarmIfActive(alarm);
+            TabletkyWidgetHelper.updateAllWidgets(context);
+            TabletkyWidgetHelper.scheduleNextWidgetRefresh(context);
         } catch (Exception ignored) {}
     }
 }

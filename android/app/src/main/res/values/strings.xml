@@ -4,4 +4,6 @@
     <string name="title_activity_main">Таблетки</string>
     <string name="package_name">ua.tabletky.app</string>
     <string name="custom_url_scheme">ua.tabletky.app</string>
+    <string name="widget_label">Прийом ліків</string>
+    <string name="widget_description">Наступний прийом, швидкі кнопки прийняття або відкладення та розклад на сьогодні.</string>
 </resources>

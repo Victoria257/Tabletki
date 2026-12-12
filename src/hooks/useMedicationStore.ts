@@ -53,6 +53,7 @@ import {
   scheduleNativeTestNotification,
   showNativeInfoNotification,
   syncNativeMedicationAlarms,
+  syncNativeWidgetSnapshot,
 } from '../utils/nativeNotifications';
 import {
   formatDaysUk,
@@ -292,8 +293,16 @@ export function useMedicationStore() {
   }, [refreshSoundStatus]);
 
   // Automatically sync upcoming medication + cabinet expiry/stock alarms into Android AlarmManager
+  // and keep the native Android home-screen widget updated
   useEffect(() => {
     if (!isNativeAndroidApp()) return;
+    syncNativeWidgetSnapshot(
+      medications,
+      profiles,
+      logs,
+      snoozed,
+      notificationSettings
+    );
     syncNativeMedicationAlarms(
       medications,
       profiles,

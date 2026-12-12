@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Back capsule (exact match to app logo icon.svg) -->
+    <group
+        android:translateX="292"
+        android:translateY="276"
+        android:rotation="40">
+        <path
+            android:fillColor="#FFFFFF"
+            android:strokeColor="#1E7340"
+            android:strokeWidth="16"
+            android:pathData="M -66,-72 A 66,66 0 0 1 66,-72 L 66,72 A 66,66 0 0 1 -66,72 Z" />
+        <path
+            android:fillColor="#C9EED5"
+            android:pathData="M 30,-118 C 52,-104 58,-76 58,-54 L 58,58 C 58,92 38,118 8,128 L -14,128 C 20,124 40,94 40,56 L 40,-56 C 40,-84 36,-106 30,-118 Z" />
+        <path
+            android:strokeColor="#1E7340"
+            android:strokeWidth="14"
+            android:pathData="M -66,0 L 66,0" />
+        <path
+            android:strokeColor="#6DBE88"
+            android:strokeWidth="11"
+            android:strokeLineCap="round"
+            android:pathData="M -28,-96 A 42,42 0 0 1 28,-96" />
+    </group>
+    <!-- Front capsule -->
+    <group
+        android:translateX="202"
+        android:translateY="256"
+        android:rotation="24">
+        <path
+            android:fillColor="#FFFFFF"
+            android:strokeColor="#1E7340"
+            android:strokeWidth="18"
+            android:pathData="M -74,-80 A 74,74 0 0 1 74,-80 L 74,80 A 74,74 0 0 1 -74,80 Z" />
+        <path
+            android:fillColor="#C9EED5"
+            android:pathData="M 34,-132 C 58,-116 65,-86 65,-62 L 65,64 C 65,104 42,134 10,144 L -16,144 C 22,138 46,106 46,64 L 46,-62 C 46,-94 41,-118 34,-132 Z" />
+        <path
+            android:strokeColor="#1E7340"
+            android:strokeWidth="16"
+            android:pathData="M -74,0 L 74,0" />
+        <path
+            android:strokeColor="#6DBE88"
+            android:strokeWidth="12"
+            android:strokeLineCap="round"
+            android:pathData="M -42,-46 L -42,-82 A 44,44 0 0 1 22,-120" />
+    </group>
+</vector>

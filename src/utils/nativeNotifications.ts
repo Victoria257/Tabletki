@@ -67,6 +67,32 @@ export interface NativeSoundStatus {
   channelVibrationEnabled: boolean;
 }
 
+export interface NativeWidgetDoseItem {
+  doseKey: string;
+  medicationId: string;
+  medName: string;
+  profileName: string;
+  dosageText: string;
+  mealPart: string;
+  form: string;
+  scheduledTime: string;
+  nominalTime: string;
+  status: 'none' | 'taken' | 'skipped';
+  recordedAt?: string;
+  snoozeUntil?: number;
+  afterOneHourSnooze?: boolean;
+}
+
+export interface NativeWidgetSnapshot {
+  generatedAt: number;
+  multipleProfiles: boolean;
+  hideMedName: boolean;
+  melody: NotificationMelodyId;
+  soundEnabled: boolean;
+  vibrationEnabled: boolean;
+  days: Record<string, NativeWidgetDoseItem[]>;
+}
+
 interface TabletkyAlarmPluginInterface {
   initChannels(): Promise<void>;
   getSoundStatus(options?: { melody?: NotificationMelodyId }): Promise<NativeSoundStatus>;
@@ -100,6 +126,7 @@ interface TabletkyAlarmPluginInterface {
   consumeIncomingBackup(): Promise<{ content?: string }>;
   shareText(options: { title: string; text: string }): Promise<void>;
   showInfoNotification(options: { alarm: NativeAlarmPayload }): Promise<void>;
+  updateWidgetData(options: { snapshot: NativeWidgetSnapshot }): Promise<void>;
   addListener(
     eventName: 'alarmTapped' | 'alarmReceivedInForeground',
     listenerFunc: (alarm: Record<string, unknown>) => void
@@ -334,6 +361,85 @@ export async function consumePendingNativeTap(): Promise<Record<string, unknown>
     return res?.alarm || null;
   } catch {
     return null;
+  }
+}
+
+export async function syncNativeWidgetSnapshot(
+  medications: Medication[],
+  profiles: Profile[],
+  logs: Record<string, DoseLog>,
+  snoozed: SnoozedDose[],
+  settings: NotificationSettings
+): Promise<void> {
+  if (!isNativeAndroidApp()) return;
+
+  try {
+    const profileMap = new Map(profiles.map((p) => [p.id, p]));
+    const medMap = new Map(medications.map((m) => [m.id, m]));
+    const snoozedMap = new Map(snoozed.map((s) => [s.doseKey, s]));
+    const todayKey = getTodayKey();
+    const days: Record<string, NativeWidgetDoseItem[]> = {};
+
+    for (let dayOffset = 0; dayOffset < SCHEDULE_HORIZON_DAYS; dayOffset++) {
+      const dateKey = addDays(todayKey, dayOffset);
+      const dayItems: NativeWidgetDoseItem[] = [];
+
+      for (const med of medications) {
+        if (!isMedicationActiveOnDate(med, dateKey)) continue;
+        const profile = profileMap.get(med.profileId);
+        if (!profile) continue;
+
+        const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
+        const mealPart =
+          med.mealTiming !== 'any' ? MEAL_TIMING_LABELS[med.mealTiming] : '';
+
+        const slots = resolveMedicationDaySlots(med, medMap, logs, dateKey);
+        for (const slot of slots) {
+          const doseKey = makeDoseKey(med.id, dateKey, slot.nominalTime);
+          const log = logs[doseKey];
+          const snooze = snoozedMap.get(doseKey);
+
+          dayItems.push({
+            doseKey,
+            medicationId: med.id,
+            medName: med.name,
+            profileName: profile.name,
+            dosageText,
+            mealPart,
+            form: med.form,
+            scheduledTime: slot.effectiveTime,
+            nominalTime: slot.nominalTime,
+            status: log?.status === 'taken' ? 'taken' : log?.status === 'skipped' ? 'skipped' : 'none',
+            recordedAt: log?.recordedAt,
+            snoozeUntil: snooze?.snoozeUntil,
+            afterOneHourSnooze: snooze?.afterOneHourSnooze,
+          });
+        }
+      }
+
+      dayItems.sort((a, b) => {
+        if (a.scheduledTime !== b.scheduledTime) {
+          return a.scheduledTime.localeCompare(b.scheduledTime);
+        }
+        return a.medName.localeCompare(b.medName, 'uk');
+      });
+
+      days[dateKey] = dayItems;
+    }
+
+    await TabletkyAlarm.updateWidgetData({
+      snapshot: {
+        generatedAt: Date.now(),
+        multipleProfiles: profiles.length > 1,
+        hideMedName: Boolean(settings.hideMedNameInTray),
+        melody: settings.melody || DEFAULT_MELODY_ID,
+        soundEnabled: settings.soundEnabled,
+        vibrationEnabled: settings.vibrationEnabled,
+        days,
+      },
+    });
+  } catch {
+    // Ignore on unsupported platforms
   }
 }
 

@@ -441,4 +441,13 @@ public class TabletkyAlarmPlugin extends Plugin {
         }
         call.resolve();
     }
+
+    @PluginMethod
+    public void updateWidgetData(PluginCall call) {
+        JSObject snapshot = call.getObject("snapshot");
+        if (snapshot != null) {
+            TabletkyWidgetHelper.saveWidgetSnapshot(getContext(), snapshot);
+        }
+        call.resolve();
+    }
 }
