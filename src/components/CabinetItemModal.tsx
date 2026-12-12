@@ -1,19 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Camera, ImagePlus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Camera, ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   AfterOpeningUnit,
-  CABINET_CATEGORY_LABELS,
-  CabinetAudience,
-  CabinetCategory,
   CabinetItem,
+  DEFAULT_CABINET_CATEGORIES,
   MEDICATION_FORM_LIST,
   MEDICATION_FORMS,
   MedicationForm,
-  Profile,
 } from '../types/medication';
-import { compressCabinetPhoto } from '../utils/cabinet';
-import { ProfileAvatar } from './ProfileAvatar';
+import { compressCabinetPhoto, getCabinetItemCategory } from '../utils/cabinet';
 
 export interface CabinetPrefill {
   name?: string;
@@ -23,26 +19,29 @@ export interface CabinetPrefill {
   form?: MedicationForm;
   customForm?: string;
   notes?: string;
-  profileId?: string;
+  category?: string;
 }
 
 interface CabinetItemModalProps {
   isOpen: boolean;
-  profiles: Profile[];
+  categories: string[];
   editingItem?: CabinetItem | null;
   prefill?: CabinetPrefill | null;
+  onAddCategory: (name: string) => string | null;
+  onDeleteCategory: (name: string) => void;
   onClose: () => void;
   onSave: (data: Omit<CabinetItem, 'id' | 'createdAt'>, editingId?: string) => void;
 }
 
 const UNIT_PRESETS = ['таблеток', 'капсул', 'мл', 'саше', 'шт.', 'уп.', 'крапель'];
-const CATEGORY_OPTIONS: CabinetCategory[] = ['child', 'partner', 'parent', 'family'];
 
 export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
   isOpen,
-  profiles,
+  categories,
   editingItem,
   prefill,
+  onAddCategory,
+  onDeleteCategory,
   onClose,
   onSave,
 }) => {
@@ -60,7 +59,9 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
   const [openedAt, setOpenedAt] = useState('');
   const [warnings, setWarnings] = useState('');
   const [notes, setNotes] = useState('');
-  const [audience, setAudience] = useState<CabinetAudience>({ kind: 'adults' });
+  const [category, setCategory] = useState<string>('');
+  const [showNewCategoryInput, setShowNewCategoryInput] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +69,8 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
+    setShowNewCategoryInput(false);
+    setNewCategoryName('');
     if (editingItem) {
       setName(editingItem.name);
       setPurpose(editingItem.purpose || '');
@@ -83,7 +86,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
       setOpenedAt(editingItem.openedAt || '');
       setWarnings(editingItem.warnings || '');
       setNotes(editingItem.notes || '');
-      setAudience(editingItem.audience);
+      setCategory(getCabinetItemCategory(editingItem));
       setPhotos(editingItem.photos || []);
     } else if (prefill) {
       setName(prefill.name || '');
@@ -108,11 +111,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
       setOpenedAt('');
       setWarnings('');
       setNotes(prefill.notes || '');
-      setAudience(
-        prefill.profileId
-          ? { kind: 'profile', profileId: prefill.profileId }
-          : { kind: 'adults' }
-      );
+      setCategory(prefill.category || '');
       setPhotos([]);
     } else {
       setName('');
@@ -127,7 +126,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
       setOpenedAt('');
       setWarnings('');
       setNotes('');
-      setAudience({ kind: 'adults' });
+      setCategory('');
       setPhotos([]);
     }
   }, [isOpen, editingItem, prefill]);
@@ -194,7 +193,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
         openedAt: afterOpeningValue && openedAt.trim() ? openedAt.trim() : undefined,
         warnings: warnings.trim() || undefined,
         notes: notes.trim() || undefined,
-        audience,
+        category: category.trim() || undefined,
         photos: photos.slice(0, 3),
       },
       editingItem?.id
@@ -202,16 +201,17 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
     onClose();
   };
 
-  const isAudienceSelected = (candidate: CabinetAudience): boolean => {
-    if (candidate.kind !== audience.kind) return false;
-    if (candidate.kind === 'adults') return true;
-    if (candidate.kind === 'profile' && audience.kind === 'profile') {
-      return candidate.profileId === audience.profileId;
+  const defaultCategorySet = new Set(
+    DEFAULT_CABINET_CATEGORIES.map((c) => c.toLocaleLowerCase('uk'))
+  );
+
+  const handleCreateCustomCategory = () => {
+    const added = onAddCategory(newCategoryName);
+    if (added) {
+      setCategory(added);
+      setNewCategoryName('');
+      setShowNewCategoryInput(false);
     }
-    if (candidate.kind === 'category' && audience.kind === 'category') {
-      return candidate.category === audience.category;
-    }
-    return false;
   };
 
   return (
@@ -443,61 +443,98 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
             </div>
           )}
 
-          {/* 5. Для кого */}
-          <div className="space-y-2">
-            <label className="block text-sm font-semibold text-slate-800">Для кого</label>
-            <div className="flex flex-wrap gap-2">
-              {/* Для дорослих */}
+          {/* 5. Категорія */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-sm font-semibold text-slate-800">Категорія</label>
               <button
                 type="button"
-                onClick={() => setAudience({ kind: 'adults' })}
-                className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${
-                  isAudienceSelected({ kind: 'adults' })
+                onClick={() => setShowNewCategoryInput((prev) => !prev)}
+                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Своя категорія</span>
+              </button>
+            </div>
+
+            {showNewCategoryInput && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleCreateCustomCategory();
+                    }
+                  }}
+                  placeholder="Напр.: Вітаміни, Від алергії, Для шлунку..."
+                  maxLength={60}
+                  autoFocus
+                  className="flex-1 min-h-[42px] px-3 rounded-xl bg-white border border-[#0D7A72]/50 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0D7A72] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleCreateCustomCategory}
+                  disabled={!newCategoryName.trim()}
+                  className="min-h-[42px] px-3.5 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] disabled:opacity-50 transition whitespace-nowrap"
+                >
+                  Додати
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setCategory('')}
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${
+                  !category
                     ? 'bg-[#0D7A72] text-white'
                     : 'bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300'
                 }`}
               >
-                Для дорослих
+                Без категорії
               </button>
 
-              {/* Конкретні профілі */}
-              {profiles.map((p) => {
-                const candidate: CabinetAudience = { kind: 'profile', profileId: p.id };
-                const selected = isAudienceSelected(candidate);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setAudience(candidate)}
-                    className={`min-h-[42px] pl-2 pr-3 py-1 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
-                      selected
-                        ? 'bg-[#0D7A72] text-white'
-                        : 'bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <ProfileAvatar profile={p} size="xs" inverted={selected} />
-                    <span>{p.name}</span>
-                  </button>
-                );
-              })}
+              {categories.map((cat) => {
+                const selected = category.toLocaleLowerCase('uk') === cat.toLocaleLowerCase('uk');
+                const isCustom = !defaultCategorySet.has(cat.toLocaleLowerCase('uk'));
 
-              {/* Категорії */}
-              {CATEGORY_OPTIONS.map((cat) => {
-                const candidate: CabinetAudience = { kind: 'category', category: cat };
-                const selected = isAudienceSelected(candidate);
                 return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setAudience(candidate)}
-                    className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${
-                      selected
-                        ? 'bg-[#0D7A72] text-white'
-                        : 'bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    {CABINET_CATEGORY_LABELS[cat]}
-                  </button>
+                  <div key={cat} className="inline-flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => setCategory(selected ? '' : cat)}
+                      className={`min-h-[40px] px-3.5 py-1.5 text-xs font-semibold transition ${
+                        isCustom ? 'rounded-l-xl' : 'rounded-xl'
+                      } ${
+                        selected
+                          ? 'bg-[#0D7A72] text-white'
+                          : 'bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                    {isCustom && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selected) setCategory('');
+                          onDeleteCategory(cat);
+                        }}
+                        aria-label={`Видалити категорію ${cat}`}
+                        className={`min-h-[40px] px-2 rounded-r-xl border-y border-r transition flex items-center justify-center ${
+                          selected
+                            ? 'bg-[#0A645D] border-[#0A645D] text-white/90 hover:text-white'
+                            : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50'
+                        }`}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>

@@ -23,19 +23,17 @@ import {
 } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
-  CABINET_CATEGORY_LABELS,
   CabinetAlert,
-  CabinetCategory,
   CabinetItem,
+  DEFAULT_CABINET_CATEGORIES,
   Medication,
-  Profile,
 } from '../types/medication';
 import {
-  formatAudienceLabel,
   formatExpiryCountdownLabel,
   formatFullDateDot,
   formatQuantityWithUnit,
   getAfterOpeningLabel,
+  getCabinetItemCategory,
   getCabinetStockInfo,
   getEffectiveExpiryInfo,
   parseAndValidateCabinetJSON,
@@ -46,7 +44,7 @@ import { formatDaysUk, getTodayKey } from '../utils/schedule';
 
 interface CabinetViewProps {
   items: CabinetItem[];
-  profiles: Profile[];
+  categories: string[];
   medications: Medication[];
   cabinetAlerts: CabinetAlert[];
   onAddItem: () => void;
@@ -56,18 +54,16 @@ interface CabinetViewProps {
   onAdjustQuantity: (id: string, delta: number) => void;
   onMarkOpened: (id: string, openedAt?: string) => void;
   onStartCourseFromCabinet: (item: CabinetItem) => void;
+  onAddCategory: (name: string) => string | null;
+  onDeleteCategory: (name: string) => void;
   onImportItems: (items: CabinetItem[], mode: 'merge' | 'replace') => void;
 }
 
-type CabinetFilter =
-  | 'all'
-  | 'adults'
-  | `profile:${string}`
-  | `category:${CabinetCategory}`;
+type CabinetSortBy = 'urgency' | 'name' | 'category';
 
 export const CabinetView: React.FC<CabinetViewProps> = ({
   items,
-  profiles,
+  categories,
   medications,
   cabinetAlerts,
   onAddItem,
@@ -77,10 +73,15 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   onAdjustQuantity,
   onMarkOpened,
   onStartCourseFromCabinet,
+  onAddCategory,
+  onDeleteCategory,
   onImportItems,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [filter, setFilter] = useState<CabinetFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<CabinetSortBy>('urgency');
+  const [showAddCategory, setShowAddCategory] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -119,48 +120,42 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
     [items]
   );
 
-  // Build dynamic filter buttons: Усі, Для дорослих, each profile, and any used categories
-  const filterOptions = useMemo(() => {
-    const opts: { id: CabinetFilter; label: string; count: number }[] = [
-      { id: 'all', label: 'Усі', count: activeCabinetItems.length },
-      {
-        id: 'adults',
-        label: 'Для дорослих',
-        count: activeCabinetItems.filter((i) => i.audience.kind === 'adults').length,
-      },
-    ];
+  const defaultCategorySet = useMemo(
+    () => new Set(DEFAULT_CABINET_CATEGORIES.map((c) => c.toLocaleLowerCase('uk'))),
+    []
+  );
 
-    profiles.forEach((p) => {
+  const customCategories = useMemo(
+    () => categories.filter((c) => !defaultCategorySet.has(c.toLocaleLowerCase('uk'))),
+    [categories, defaultCategorySet]
+  );
+
+  const categoryOptions = useMemo(() => {
+    return categories.map((cat) => {
+      const catLower = cat.toLocaleLowerCase('uk');
       const count = activeCabinetItems.filter(
-        (i) => i.audience.kind === 'profile' && i.audience.profileId === p.id
+        (i) => getCabinetItemCategory(i).toLocaleLowerCase('uk') === catLower
       ).length;
-      opts.push({ id: `profile:${p.id}`, label: p.name, count });
+      return { value: cat, label: cat, count };
     });
+  }, [categories, activeCabinetItems]);
 
-    (['child', 'partner', 'parent', 'family'] as CabinetCategory[]).forEach((cat) => {
-      const count = activeCabinetItems.filter(
-        (i) => i.audience.kind === 'category' && i.audience.category === cat
-      ).length;
-      if (count > 0) {
-        opts.push({ id: `category:${cat}`, label: CABINET_CATEGORY_LABELS[cat], count });
-      }
-    });
-
-    return opts;
-  }, [activeCabinetItems, profiles]);
+  const uncategorizedCount = useMemo(
+    () => activeCabinetItems.filter((i) => !getCabinetItemCategory(i)).length,
+    [activeCabinetItems]
+  );
 
   const matchesFilterAndSearch = (item: CabinetItem, q: string) => {
-    if (filter === 'adults' && item.audience.kind !== 'adults') return false;
-    if (filter.startsWith('profile:')) {
-      const pid = filter.slice('profile:'.length);
-      if (item.audience.kind !== 'profile' || item.audience.profileId !== pid) return false;
-    }
-    if (filter.startsWith('category:')) {
-      const cat = filter.slice('category:'.length);
-      if (item.audience.kind !== 'category' || item.audience.category !== cat) return false;
+    const itemCategory = getCabinetItemCategory(item);
+    if (categoryFilter === 'uncategorized') {
+      if (itemCategory) return false;
+    } else if (categoryFilter !== 'all') {
+      if (itemCategory.toLocaleLowerCase('uk') !== categoryFilter.toLocaleLowerCase('uk')) {
+        return false;
+      }
     }
     if (q) {
-      const hay = `${item.name} ${item.purpose} ${item.warnings || ''} ${item.notes || ''}`.toLowerCase();
+      const hay = `${item.name} ${item.purpose} ${itemCategory} ${item.warnings || ''} ${item.notes || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -171,7 +166,17 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
     return activeCabinetItems
       .filter((item) => matchesFilterAndSearch(item, q))
       .sort((a, b) => {
-        // Expired and critical items float to top so user notices them immediately
+        if (sortBy === 'name') {
+          return a.name.localeCompare(b.name, 'uk');
+        }
+        if (sortBy === 'category') {
+          const catA = getCabinetItemCategory(a) || '\uffff';
+          const catB = getCabinetItemCategory(b) || '\uffff';
+          const cmp = catA.localeCompare(catB, 'uk');
+          if (cmp !== 0) return cmp;
+          return a.name.localeCompare(b.name, 'uk');
+        }
+        // Default ('urgency'): expired and critical items float to top
         const expA = getEffectiveExpiryInfo(a, todayKey);
         const expB = getEffectiveExpiryInfo(b, todayKey);
         const rankMap = { expired: 0, critical: 1, warning: 2, soon: 3, ok: 4, none: 5 };
@@ -180,7 +185,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         }
         return a.name.localeCompare(b.name, 'uk');
       });
-  }, [activeCabinetItems, filter, searchQuery, todayKey]);
+  }, [activeCabinetItems, categoryFilter, sortBy, searchQuery, todayKey]);
 
   const filteredDisposedItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -192,10 +197,23 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         if (da !== db) return db.localeCompare(da);
         return a.name.localeCompare(b.name, 'uk');
       });
-  }, [disposedCabinetItems, filter, searchQuery]);
+  }, [disposedCabinetItems, categoryFilter, searchQuery]);
 
   const activeFilterLabel =
-    filterOptions.find((f) => f.id === filter)?.label || 'Усі';
+    categoryFilter === 'all'
+      ? 'Усі категорії'
+      : categoryFilter === 'uncategorized'
+      ? 'Без категорії'
+      : categoryFilter;
+
+  const handleAddCustomCategory = () => {
+    const created = onAddCategory(newCategoryInput);
+    if (created) {
+      setCategoryFilter(created);
+      setNewCategoryInput('');
+      setShowAddCategory(false);
+    }
+  };
 
   const handleToggleUnpacked = (item: CabinetItem, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -241,7 +259,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       return;
     }
     try {
-      const res = await shareCabinetExcelFile(listToShare, profiles, activeFilterLabel);
+      const res = await shareCabinetExcelFile(listToShare, activeFilterLabel);
       if (!res.shared) {
         setStatusMessage({
           type: 'success',
@@ -535,25 +553,116 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         )}
       </div>
 
-      {/* Audience Filter Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-        {filterOptions.map((opt) => {
-          const isActive = filter === opt.id;
-          return (
+      {/* Category Dropdown Filter + Sort Dropdown + Custom Category Adder */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <div className="sm:col-span-6 flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <select
+                aria-label="Фільтр за категорією"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="w-full min-h-[44px] pl-3.5 pr-9 rounded-xl bg-white border border-slate-200/80 text-sm font-semibold text-slate-800 appearance-none focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/15 transition"
+              >
+                <option value="all">Усі категорії ({activeCabinetItems.length})</option>
+                {categoryOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label} ({opt.count})
+                  </option>
+                ))}
+                {uncategorizedCount > 0 && (
+                  <option value="uncategorized">Без категорії ({uncategorizedCount})</option>
+                )}
+              </select>
+              <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
+
             <button
-              key={opt.id}
               type="button"
-              onClick={() => setFilter(opt.id)}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-sm font-semibold transition whitespace-nowrap shrink-0 tabular-nums ${
-                isActive
-                  ? 'bg-[#0D7A72] text-white'
-                  : 'bg-white text-slate-700 border border-slate-200/80 hover:border-slate-300'
+              onClick={() => setShowAddCategory((prev) => !prev)}
+              aria-label="Додати свою категорію"
+              aria-expanded={showAddCategory}
+              className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                showAddCategory
+                  ? 'bg-[#0D7A72] border-[#0D7A72] text-white'
+                  : 'bg-white border-slate-200/80 text-[#0D7A72] hover:border-[#0D7A72]'
               }`}
             >
-              {opt.label} ({opt.count})
+              <Plus className="w-4 h-4" />
+              <span>Категорія</span>
             </button>
-          );
-        })}
+          </div>
+
+          <div className="sm:col-span-6 relative">
+            <select
+              aria-label="Сортування списку"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as CabinetSortBy)}
+              className="w-full min-h-[44px] pl-3.5 pr-9 rounded-xl bg-white border border-slate-200/80 text-sm font-semibold text-slate-800 appearance-none focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/15 transition"
+            >
+              <option value="urgency">Сортування: за терміном дії</option>
+              <option value="name">Сортування: за назвою (А–Я)</option>
+              <option value="category">Сортування: за категорією</option>
+            </select>
+            <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+          </div>
+        </div>
+
+        {showAddCategory && (
+          <div className="rounded-xl bg-white border border-slate-200/80 p-3 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newCategoryInput}
+                onChange={(e) => setNewCategoryInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomCategory();
+                  }
+                }}
+                placeholder="Назва нової категорії (напр.: Вітаміни, Серце, Алергія)"
+                maxLength={60}
+                className="flex-1 min-h-[40px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleAddCustomCategory}
+                disabled={!newCategoryInput.trim()}
+                className="min-h-[40px] px-3.5 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] disabled:opacity-50 transition whitespace-nowrap"
+              >
+                Додати
+              </button>
+            </div>
+
+            {customCategories.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[11px] text-slate-500 mr-1">Ваші категорії:</span>
+                {customCategories.map((cat) => (
+                  <span
+                    key={cat}
+                    className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium"
+                  >
+                    <span>{cat}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (categoryFilter.toLocaleLowerCase('uk') === cat.toLocaleLowerCase('uk')) {
+                          setCategoryFilter('all');
+                        }
+                        onDeleteCategory(cat);
+                      }}
+                      aria-label={`Видалити категорію ${cat}`}
+                      className="w-5 h-5 rounded hover:bg-rose-100 hover:text-rose-700 flex items-center justify-center transition"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Empty State or Medicine List */}
@@ -590,7 +699,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             const afterOpenLabel = getAfterOpeningLabel(item);
             const hasAfterOpeningRule = Boolean(item.afterOpeningValue && item.afterOpeningValue > 0);
             const stockInfo = getCabinetStockInfo(item, medications, todayKey);
-            const audienceLabel = formatAudienceLabel(item.audience, profiles);
+            const categoryLabel = getCabinetItemCategory(item);
             const isConfirmingDelete = confirmDeleteId === item.id;
 
             return (
@@ -655,10 +764,12 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                       className="flex-1 min-w-0 text-left space-y-1 focus-visible:outline-none"
                     >
                       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
-                        <span>{audienceLabel}</span>
+                        {categoryLabel && (
+                          <span className="font-medium text-slate-600">{categoryLabel}</span>
+                        )}
                         {expiryLabel && (
                           <>
-                            <span aria-hidden="true">·</span>
+                            {categoryLabel && <span aria-hidden="true">·</span>}
                             <span
                               className={
                                 expiry.isExpired || expiry.urgency === 'critical'
@@ -674,7 +785,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                         )}
                         {stockInfo.wholeDaysRemaining !== null && (
                           <>
-                            <span aria-hidden="true">·</span>
+                            {(categoryLabel || expiryLabel) && <span aria-hidden="true">·</span>}
                             <span
                               className={
                                 stockInfo.lowStockMilestone !== null
@@ -772,8 +883,10 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                     {/* All entered dates & shelf life details */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                       <div className="rounded-xl bg-white border border-slate-200/70 p-3 space-y-1">
-                        <span className="text-slate-500 block">Для кого</span>
-                        <span className="font-semibold text-slate-900 block">{audienceLabel}</span>
+                        <span className="text-slate-500 block">Категорія</span>
+                        <span className="font-semibold text-slate-900 block">
+                          {categoryLabel || 'Без категорії'}
+                        </span>
                       </div>
 
                       <div className="rounded-xl bg-white border border-slate-200/70 p-3 space-y-1">
@@ -976,7 +1089,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
           {!disposedCollapsed && (
             <div className="px-3 pb-3 space-y-2">
               {filteredDisposedItems.map((item) => {
-                const audienceLabel = formatAudienceLabel(item.audience, profiles);
+                const categoryLabel = getCabinetItemCategory(item);
                 return (
                   <div
                     key={item.id}
@@ -995,8 +1108,12 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
 
                       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
                         <span>{formatQuantityWithUnit(item.quantity, item.unit)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{audienceLabel}</span>
+                        {categoryLabel && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{categoryLabel}</span>
+                          </>
+                        )}
                         {item.purpose && (
                           <>
                             <span aria-hidden="true">·</span>

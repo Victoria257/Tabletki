@@ -1,13 +1,12 @@
 import * as XLSX from 'xlsx';
 import {
-  CABINET_CATEGORY_LABELS,
   CabinetAudience,
   CabinetCategory,
   CabinetItem,
+  DEFAULT_CABINET_CATEGORIES,
   MEDICATION_FORMS,
   Medication,
   MedicationForm,
-  Profile,
 } from '../types/medication';
 import {
   isNativeAndroidApp,
@@ -244,18 +243,42 @@ export function getCabinetStockInfo(
   };
 }
 
-export function formatAudienceLabel(
-  audience: CabinetAudience,
-  profiles: Profile[]
+export function getCabinetItemCategory(
+  item: Pick<CabinetItem, 'category' | 'audience'>
 ): string {
-  if (audience.kind === 'adults') {
-    return 'Для дорослих';
+  if (item.category && item.category.trim()) {
+    return item.category.trim();
   }
-  if (audience.kind === 'profile') {
-    const found = profiles.find((p) => p.id === audience.profileId);
-    return found ? found.name : 'Член родини';
+  if (item.audience?.kind === 'category' && item.audience.category === 'child') {
+    return 'Дітям';
   }
-  return CABINET_CATEGORY_LABELS[audience.category] || 'Для всієї родини';
+  return '';
+}
+
+export function mergeCabinetCategories(
+  customCategories: string[],
+  items: CabinetItem[]
+): string[] {
+  const result: string[] = [];
+  const seenLower = new Set<string>();
+
+  const pushUnique = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLocaleLowerCase('uk');
+    if (seenLower.has(key)) return;
+    seenLower.add(key);
+    result.push(trimmed);
+  };
+
+  DEFAULT_CABINET_CATEGORIES.forEach(pushUnique);
+  customCategories.forEach(pushUnique);
+  items.forEach((item) => {
+    const cat = getCabinetItemCategory(item);
+    if (cat) pushUnique(cat);
+  });
+
+  return result;
 }
 
 export function formatQuantityWithUnit(quantity: number, unit?: string): string {
@@ -333,10 +356,9 @@ export async function compressCabinetPhoto(file: File, maxDimension = 840): Prom
  */
 export function formatCabinetShareText(
   items: CabinetItem[],
-  profiles: Profile[],
   filterTitle?: string
 ): string {
-  const header = filterTitle && filterTitle !== 'Усі'
+  const header = filterTitle && filterTitle !== 'Усі категорії' && filterTitle !== 'Усі'
     ? `Аптечка (${filterTitle}) — ${items.length} поз.`
     : `Домашня аптечка — ${items.length} поз.`;
 
@@ -347,15 +369,17 @@ export function formatCabinetShareText(
   const lines: string[] = [header, ''];
   items.forEach((item, index) => {
     const expiry = getEffectiveExpiryInfo(item);
-    const audience = formatAudienceLabel(item.audience, profiles);
+    const category = getCabinetItemCategory(item);
     const parts: string[] = [`${index + 1}. ${item.name}`];
     if (item.purpose.trim()) {
       parts[0] += ` — ${item.purpose.trim()}`;
     }
     const details: string[] = [
       `Кількість: ${formatQuantityWithUnit(item.quantity, item.unit)}`,
-      `Для кого: ${audience}`,
     ];
+    if (category) {
+      details.push(`Категорія: ${category}`);
+    }
     if (expiry.effectiveExpiryDate) {
       details.push(
         expiry.isExpired
@@ -383,10 +407,7 @@ export function formatCabinetShareText(
  * Generates a real binary Excel (.xlsx) workbook with auto-sized columns
  * that opens natively in Microsoft Excel, Google Sheets, WPS Office, and iOS/Android Excel apps.
  */
-export function buildCabinetXlsxWorkbook(
-  items: CabinetItem[],
-  profiles: Profile[]
-): XLSX.WorkBook {
+export function buildCabinetXlsxWorkbook(items: CabinetItem[]): XLSX.WorkBook {
   const todayKey = getTodayKey();
 
   const headers = [
@@ -394,7 +415,7 @@ export function buildCabinetXlsxWorkbook(
     'Назва препарату',
     'Призначення',
     'Кількість',
-    'Для кого',
+    'Категорія',
     'Дійсний до (раніший)',
     'Статус терміну',
     'Термін на упаковці',
@@ -407,7 +428,7 @@ export function buildCabinetXlsxWorkbook(
 
   items.forEach((item, idx) => {
     const expiry = getEffectiveExpiryInfo(item, todayKey);
-    const audience = formatAudienceLabel(item.audience, profiles);
+    const category = getCabinetItemCategory(item) || '—';
     const qty = formatQuantityWithUnit(item.quantity, item.unit);
     const generalExp = expiry.generalExpiryDate
       ? formatFullDateDot(expiry.generalExpiryDate)
@@ -436,7 +457,7 @@ export function buildCabinetXlsxWorkbook(
       item.name,
       item.purpose || '—',
       qty,
-      audience,
+      category,
       effectiveExp,
       expiryStatus,
       generalExp,
@@ -468,15 +489,14 @@ export function buildCabinetXlsxWorkbook(
 
 export async function shareCabinetExcelFile(
   items: CabinetItem[],
-  profiles: Profile[],
   filterTitle?: string
 ): Promise<{ shared: boolean; filename: string; location?: string }> {
-  const workbook = buildCabinetXlsxWorkbook(items, profiles);
+  const workbook = buildCabinetXlsxWorkbook(items);
   const filename = `Аптечка-${getTodayKey()}.xlsx`;
   const mimeType =
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const title =
-    filterTitle && filterTitle !== 'Усі'
+    filterTitle && filterTitle !== 'Усі категорії' && filterTitle !== 'Усі'
       ? `Домашня аптечка (${filterTitle})`
       : 'Домашня аптечка';
 
@@ -561,7 +581,7 @@ export function sanitizeCabinetItems(rawItems: unknown): CabinetItem[] {
         ? Math.round(item.quantity * 100) / 100
         : 0;
 
-    let audience: CabinetAudience = { kind: 'adults' };
+    let audience: CabinetAudience | undefined;
     if (item.audience && typeof item.audience === 'object') {
       const a = item.audience as Record<string, unknown>;
       if (a.kind === 'profile' && typeof a.profileId === 'string' && a.profileId.trim()) {
@@ -572,10 +592,15 @@ export function sanitizeCabinetItems(rawItems: unknown): CabinetItem[] {
         VALID_CATEGORIES.has(a.category as CabinetCategory)
       ) {
         audience = { kind: 'category', category: a.category as CabinetCategory };
-      } else {
-        audience = { kind: 'adults' };
       }
     }
+
+    const category =
+      typeof item.category === 'string' && item.category.trim()
+        ? item.category.trim().slice(0, 60)
+        : audience?.kind === 'category' && audience.category === 'child'
+        ? 'Дітям'
+        : undefined;
 
     const form: MedicationForm | undefined =
       typeof item.form === 'string' && VALID_FORMS.has(item.form)
@@ -633,6 +658,7 @@ export function sanitizeCabinetItems(rawItems: unknown): CabinetItem[] {
         typeof item.notes === 'string' && item.notes.trim()
           ? item.notes.trim().slice(0, 500)
           : undefined,
+      category,
       audience,
       photos,
       disposedAt:

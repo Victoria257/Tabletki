@@ -258,6 +258,13 @@ export type CabinetAudience =
   | { kind: 'adults' }
   | { kind: 'category'; category: CabinetCategory };
 
+export const DEFAULT_CABINET_CATEGORIES: string[] = [
+  'Дітям',
+  'Від болю',
+  'Антибіотики',
+  'Від температури',
+];
+
 export interface CabinetItem {
   id: string;
   name: string;
@@ -272,7 +279,8 @@ export interface CabinetItem {
   openedAt?: string; // YYYY-MM-DD when marked "розпаковано"
   warnings?: string; // Застереження (highlighted in red)
   notes?: string; // Примітки
-  audience: CabinetAudience;
+  category?: string; // e.g. 'Дітям', 'Від болю', 'Антибіотики', 'Від температури', or custom
+  audience?: CabinetAudience; // Legacy field kept optional for backwards compatibility
   photos: string[]; // up to 3 compressed data URLs
   disposedAt?: string; // YYYY-MM-DD when marked disposed (утилізовано)
   createdAt: string;

@@ -344,7 +344,7 @@ export default function App() {
             {activeTab === 'cabinet' && (
               <CabinetView
                 items={store.cabinetItems}
-                profiles={store.profiles}
+                categories={store.cabinetCategories}
                 medications={store.medications}
                 cabinetAlerts={store.cabinetAlerts}
                 onAddItem={() => openAddCabinetItem()}
@@ -355,10 +355,12 @@ export default function App() {
                 onMarkOpened={store.markCabinetItemOpened}
                 onStartCourseFromCabinet={(item) =>
                   openAddMedication(
-                    item.audience.kind === 'profile' ? item.audience.profileId : undefined,
+                    item.audience?.kind === 'profile' ? item.audience.profileId : undefined,
                     { startDate: selectedDate, cabinetItemId: item.id }
                   )
                 }
+                onAddCategory={store.addCabinetCategory}
+                onDeleteCategory={store.deleteCabinetCategory}
                 onImportItems={store.importCabinetItems}
               />
             )}
@@ -568,6 +570,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   const med = cabinetPromptMed;
+                  const medProfile = store.profiles.find((p) => p.id === med.profileId);
                   setCabinetPromptMed(null);
                   openAddCabinetItem(
                     {
@@ -575,7 +578,7 @@ export default function App() {
                       form: med.form,
                       customForm: med.customForm,
                       notes: med.notes,
-                      profileId: med.profileId,
+                      category: medProfile?.relation === 'child' ? 'Дітям' : undefined,
                     },
                     med.id
                   );
@@ -598,9 +601,11 @@ export default function App() {
 
       <CabinetItemModal
         isOpen={cabinetModalOpen}
-        profiles={store.profiles}
+        categories={store.cabinetCategories}
         editingItem={editingCabinetItem}
         prefill={cabinetPrefill}
+        onAddCategory={store.addCabinetCategory}
+        onDeleteCategory={store.deleteCabinetCategory}
         onClose={() => {
           setCabinetModalOpen(false);
           setEditingCabinetItem(null);

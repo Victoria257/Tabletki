@@ -3,6 +3,7 @@ import {
   ActiveAlert,
   CabinetAlert,
   CabinetItem,
+  DEFAULT_CABINET_CATEGORIES,
   DoseLog,
   DoseLogStatus,
   MEAL_TIMING_LABELS,
@@ -21,6 +22,7 @@ import {
   getCabinetStockInfo,
   getEffectiveExpiryInfo,
   getExpiryMilestones,
+  mergeCabinetCategories,
   parseAndValidateCabinetJSON,
 } from '../utils/cabinet';
 import { DEFAULT_MELODY_ID, isValidMelodyId } from '../utils/melodies';
@@ -70,6 +72,7 @@ const STORAGE_KEYS = {
   settings: 'vchasno_notif_settings_v1',
   notified: 'vchasno_notified_keys_v1',
   cabinet: 'vchasno_cabinet_v1',
+  cabinetCategories: 'vchasno_cabinet_categories_v1',
 };
 
 const DEFAULT_PROFILES: Profile[] = [
@@ -133,6 +136,14 @@ export function useMedicationStore() {
   const [cabinetItems, setCabinetItems] = useState<CabinetItem[]>(() =>
     loadJSON<CabinetItem[]>(STORAGE_KEYS.cabinet, [])
   );
+
+  const [customCabinetCategories, setCustomCabinetCategories] = useState<string[]>(() => {
+    const stored = loadJSON<unknown>(STORAGE_KEYS.cabinetCategories, []);
+    if (!Array.isArray(stored)) return [];
+    return stored
+      .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+      .map((c) => c.trim().slice(0, 60));
+  });
 
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() => {
     const stored = loadJSON<Partial<NotificationSettings>>(STORAGE_KEYS.settings, {});
@@ -205,6 +216,15 @@ export function useMedicationStore() {
       localStorage.setItem(STORAGE_KEYS.cabinet, JSON.stringify(cabinetItems));
     } catch {}
   }, [cabinetItems]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.cabinetCategories,
+        JSON.stringify(customCabinetCategories)
+      );
+    } catch {}
+  }, [customCabinetCategories]);
 
   useEffect(() => {
     try {
@@ -660,8 +680,8 @@ export function useMedicationStore() {
     setMedications((prev) => prev.filter((m) => m.profileId !== id));
     setCabinetItems((prev) =>
       prev.map((item) =>
-        item.audience.kind === 'profile' && item.audience.profileId === id
-          ? { ...item, audience: { kind: 'adults' } }
+        item.audience?.kind === 'profile' && item.audience.profileId === id
+          ? { ...item, audience: undefined }
           : item
       )
     );
@@ -804,6 +824,49 @@ export function useMedicationStore() {
     setCabinetItems((prev) => prev.filter((item) => item.id !== id));
     setMedications((prev) =>
       prev.map((m) => (m.cabinetItemId === id ? { ...m, cabinetItemId: undefined } : m))
+    );
+  }, []);
+
+  const cabinetCategories = useMemo(
+    () => mergeCabinetCategories(customCabinetCategories, cabinetItems),
+    [customCabinetCategories, cabinetItems]
+  );
+
+  const addCabinetCategory = useCallback((rawName: string): string | null => {
+    const trimmed = rawName.trim().slice(0, 60);
+    if (!trimmed) return null;
+    const lower = trimmed.toLocaleLowerCase('uk');
+    const existingDefault = DEFAULT_CABINET_CATEGORIES.find(
+      (c) => c.toLocaleLowerCase('uk') === lower
+    );
+    if (existingDefault) return existingDefault;
+
+    let resolved = trimmed;
+    setCustomCabinetCategories((prev) => {
+      const existingCustom = prev.find((c) => c.toLocaleLowerCase('uk') === lower);
+      if (existingCustom) {
+        resolved = existingCustom;
+        return prev;
+      }
+      return [...prev, trimmed];
+    });
+    return resolved;
+  }, []);
+
+  const deleteCabinetCategory = useCallback((name: string) => {
+    const lower = name.trim().toLocaleLowerCase('uk');
+    if (DEFAULT_CABINET_CATEGORIES.some((c) => c.toLocaleLowerCase('uk') === lower)) {
+      return;
+    }
+    setCustomCabinetCategories((prev) =>
+      prev.filter((c) => c.toLocaleLowerCase('uk') !== lower)
+    );
+    setCabinetItems((prev) =>
+      prev.map((item) =>
+        item.category && item.category.trim().toLocaleLowerCase('uk') === lower
+          ? { ...item, category: undefined }
+          : item
+      )
     );
   }, []);
 
@@ -1295,6 +1358,7 @@ export function useMedicationStore() {
     medications,
     logs,
     cabinetItems,
+    cabinetCategories,
     cabinetAlerts,
     snoozed,
     now,
@@ -1317,6 +1381,8 @@ export function useMedicationStore() {
     markCabinetItemOpened,
     disposeCabinetItem,
     deleteCabinetItem,
+    addCabinetCategory,
+    deleteCabinetCategory,
     importCabinetItems,
     logDose,
     clearDoseLog,

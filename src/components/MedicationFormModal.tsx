@@ -111,7 +111,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     if (!notes.trim() && item.notes) {
       setNotes(item.notes);
     }
-    if (item.audience.kind === 'profile') {
+    if (item.audience?.kind === 'profile') {
       const targetProfileId = item.audience.profileId;
       if (profiles.some((p) => p.id === targetProfileId)) {
         setProfileId(targetProfileId);
@@ -163,7 +163,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
         : undefined;
 
       const preAudienceProfileId =
-        preItem?.audience.kind === 'profile' ? preItem.audience.profileId : undefined;
+        preItem?.audience?.kind === 'profile' ? preItem.audience.profileId : undefined;
       const resolvedProfileId =
         initialProfileId ||
         (preAudienceProfileId && profiles.some((p) => p.id === preAudienceProfileId)
