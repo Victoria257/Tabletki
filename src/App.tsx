@@ -18,6 +18,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { ReminderAlertModal } from './components/ReminderAlertModal';
 import { SettingsView } from './components/SettingsView';
 import { TodayScheduleView } from './components/TodayScheduleView';
+import { useBodyScrollLock } from './hooks/useBodyScrollLock';
 import { useMedicationStore } from './hooks/useMedicationStore';
 import { CabinetItem, Medication, Profile } from './types/medication';
 import { buildDailyDoses, getTodayKey } from './utils/schedule';
@@ -62,6 +63,8 @@ export default function App() {
   // Profile Modal
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
+
+  useBodyScrollLock(Boolean(cabinetPromptMed || store.incomingFileImport));
 
   const openAddMedication = (
     defaultProfileId?: string,
@@ -522,7 +525,7 @@ export default function App() {
       {/* Prompt: Ask if newly added medication should also be added to Аптечка */}
       {cabinetPromptMed && (
         <div
-          className="fixed inset-0 z-[55] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4"
+          className="fixed inset-0 z-[55] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-to-cabinet-prompt-title"
@@ -532,7 +535,7 @@ export default function App() {
             onClick={() => setCabinetPromptMed(null)}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl space-y-4">
+          <div className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
                 <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
@@ -674,12 +677,12 @@ export default function App() {
       {/* Modal when user opens a .txt/.json backup file directly from Viber / Telegram / file manager */}
       {store.incomingFileImport && (
         <div
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs sm:p-4 overscroll-none"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
           role="dialog"
           aria-modal="true"
           aria-labelledby="incoming-backup-modal-title"
         >
-          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 pb-safe shadow-2xl space-y-4">
+          <div className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-6 pb-safe shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 id="incoming-backup-modal-title" className="text-lg font-bold text-slate-900">

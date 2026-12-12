@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { DoseLog, Medication, Profile } from '../types/medication';
 import {
   buildDailyDoses,
@@ -122,6 +123,8 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
     return cells;
   }, [viewYear, viewMonth, medications, profiles, logs, selectedProfileId]);
 
+  useBodyScrollLock(isOpen);
+
   if (!isOpen) return null;
 
   const goPrevMonth = () => {
@@ -149,14 +152,14 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="full-calendar-title"
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative z-10 w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden pb-safe">
+      <div className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl pb-safe">
         {/* Grab handle */}
         <div className="sm:hidden pt-3 pb-1 flex justify-center">
           <div className="w-10 h-1.5 rounded-full bg-slate-300" />

@@ -21,6 +21,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   CABINET_CATEGORY_LABELS,
   CabinetAlert,
@@ -92,6 +93,8 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
 
   // Photo lightbox state
   const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
+
+  useBodyScrollLock(Boolean(unpackingItem || lightboxPhoto));
 
   // Share / Export / Import status
   const [showImportInfo, setShowImportInfo] = useState(false);
@@ -1022,7 +1025,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       {/* Unpack Date Modal */}
       {unpackingItem && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
           role="dialog"
           aria-modal="true"
           aria-labelledby="unpack-dialog-title"
@@ -1030,7 +1033,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
           <div className="fixed inset-0" onClick={() => setUnpackingItem(null)} aria-hidden="true" />
           <form
             onSubmit={handleConfirmUnpack}
-            className="relative z-10 w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl space-y-4"
+            className="relative z-10 w-full sm:max-w-sm max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -1096,7 +1099,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       {/* Fullscreen Photo Lightbox */}
       {lightboxPhoto && (
         <div
-          className="fixed inset-0 z-[70] bg-slate-900/85 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[70] bg-slate-900/85 backdrop-blur-xs flex items-center justify-center p-4 overscroll-none touch-none"
           onClick={() => setLightboxPhoto(null)}
           role="dialog"
           aria-modal="true"

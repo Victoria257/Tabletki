@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Download, Share, Smartphone, X } from 'lucide-react';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -13,6 +14,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+
+  useBodyScrollLock(showGuide);
 
   if (isInstalled) {
     return null;
@@ -53,13 +56,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
         {showGuide && (
           <div
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
             role="dialog"
             aria-modal="true"
             aria-labelledby="pwa-guide-title"
           >
             <div className="fixed inset-0" onClick={() => setShowGuide(false)} aria-hidden="true" />
-            <div className="relative z-10 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto rounded-t-3xl sm:rounded-3xl bg-white p-6 shadow-2xl space-y-4">
               <div className="flex items-center justify-between">
                 <h3 id="pwa-guide-title" className="text-lg font-bold text-slate-900">
                   Встановлення на телефон

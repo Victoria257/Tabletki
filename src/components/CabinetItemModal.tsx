@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Camera, ImagePlus, Trash2, X } from 'lucide-react';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   AfterOpeningUnit,
   CABINET_CATEGORY_LABELS,
@@ -131,6 +132,8 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
     }
   }, [isOpen, editingItem, prefill]);
 
+  useBodyScrollLock(isOpen);
+
   if (!isOpen) return null;
 
   const handlePhotoFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -213,7 +216,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cabinet-form-title"
@@ -243,7 +246,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
         <form
           id="cabinet-item-form"
           onSubmit={handleSubmit}
-          className="overflow-y-auto px-5 py-5 space-y-5 flex-1"
+          className="overflow-y-auto overscroll-contain touch-auto px-5 py-5 space-y-5 flex-1"
         >
           {error && (
             <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-800">

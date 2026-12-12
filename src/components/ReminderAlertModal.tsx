@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { BellRing, Check, Clock, SkipForward, X } from 'lucide-react';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   ActiveAlert,
   MEAL_TIMING_LABELS,
@@ -27,28 +28,7 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
   onSkip,
   onDismiss,
 }) => {
-  useEffect(() => {
-    if (!alert) return;
-
-    const scrollY = window.scrollY;
-    const prevBodyOverflow = document.body.style.overflow;
-    const prevBodyOverscroll = document.body.style.overscrollBehavior;
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    const prevHtmlOverscroll = document.documentElement.style.overscrollBehavior;
-
-    document.body.style.overflow = 'hidden';
-    document.body.style.overscrollBehavior = 'none';
-    document.documentElement.style.overflow = 'hidden';
-    document.documentElement.style.overscrollBehavior = 'none';
-
-    return () => {
-      document.body.style.overflow = prevBodyOverflow;
-      document.body.style.overscrollBehavior = prevBodyOverscroll;
-      document.documentElement.style.overflow = prevHtmlOverflow;
-      document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
-      window.scrollTo(0, scrollY);
-    };
-  }, [alert]);
+  useBodyScrollLock(Boolean(alert));
 
   if (!alert) return null;
 

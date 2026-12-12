@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Minus, Plus, RotateCw, X } from 'lucide-react';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface AvatarCropperModalProps {
   imageSrc: string | null;
@@ -154,6 +155,8 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
     ctx.restore();
   }, [imgLoaded, zoom, rotation, offset, isDragging, getEffectiveDimensions]);
 
+  useBodyScrollLock(Boolean(imageSrc));
+
   if (!imageSrc) return null;
 
   const applyZoom = (nextZoom: number) => {
@@ -250,12 +253,12 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-900/75 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-900/75 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="avatar-cropper-title"
     >
-      <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl">
+      <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl">
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
           <h3 id="avatar-cropper-title" className="text-base font-bold text-slate-900">
             Обрізка фото профілю

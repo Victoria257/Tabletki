@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BriefcaseMedical, Clock, Link2, Minus, Plus, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   CabinetItem,
   MEDICATION_FORM_LIST,
@@ -292,6 +293,8 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     return Number.isFinite(n) && n >= 1 ? Math.min(365, n) : 1;
   })();
 
+  useBodyScrollLock(isOpen);
+
   if (!isOpen) return null;
 
   const formMeta = MEDICATION_FORMS[form] || MEDICATION_FORMS.other;
@@ -417,7 +420,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="med-form-title"
@@ -449,7 +452,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
         </div>
 
         {/* Scrollable Form Body */}
-        <form id="medication-form" onSubmit={handleSubmit} className="overflow-y-auto px-5 py-5 space-y-6 flex-1">
+        <form id="medication-form" onSubmit={handleSubmit} className="overflow-y-auto overscroll-contain touch-auto px-5 py-5 space-y-6 flex-1">
           {error && (
             <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-800">
               {error}
