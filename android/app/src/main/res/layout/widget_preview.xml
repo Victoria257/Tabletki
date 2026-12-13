@@ -42,9 +42,9 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="Прийом ліків"
+                android:text="Таблетки"
                 android:textColor="#0F172A"
-                android:textSize="15.5sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -260,64 +260,96 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="4dp"
+            android:layout_marginEnd="5dp"
             android:layout_weight="1"
             android:background="@drawable/bg_widget_chip_taken"
             android:orientation="vertical"
-            android:padding="7dp">
+            android:paddingLeft="8dp"
+            android:paddingTop="6dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="6dp">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="13:00 · Омега-3"
-                android:textColor="#0F172A"
+                android:text="13:00"
+                android:textColor="#15803D"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:gravity="top|start"
+                android:includeFontPadding="false"
+                android:maxLines="2"
+                android:minLines="2"
+                android:text="Омега-3"
+                android:textColor="#1E293B"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="4dp"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="✓ Прийнято"
                 android:textColor="#15803D"
-                android:textSize="10sp"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="4dp"
+            android:layout_marginEnd="5dp"
             android:layout_weight="1"
             android:background="@drawable/bg_widget_chip_active"
             android:orientation="vertical"
-            android:padding="7dp">
+            android:paddingLeft="8dp"
+            android:paddingTop="6dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="6dp">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="18:30 · Омепразол"
-                android:textColor="#0F172A"
+                android:text="18:30"
+                android:textColor="#0D7A72"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:gravity="top|start"
+                android:includeFontPadding="false"
+                android:maxLines="2"
+                android:minLines="2"
+                android:text="Омепразол"
+                android:textColor="#1E293B"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="4dp"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="● Зараз"
                 android:textColor="#0D7A72"
-                android:textSize="10sp"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -327,28 +359,44 @@
             android:layout_weight="1"
             android:background="@drawable/bg_widget_chip_default"
             android:orientation="vertical"
-            android:padding="7dp">
+            android:paddingLeft="8dp"
+            android:paddingTop="6dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="6dp">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="21:30 · Магній B6"
+                android:text="21:30"
                 android:textColor="#0F172A"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:gravity="top|start"
+                android:includeFontPadding="false"
+                android:maxLines="2"
+                android:minLines="2"
+                android:text="Магній B6"
+                android:textColor="#1E293B"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="4dp"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Заплановано"
                 android:textColor="#64748B"
-                android:textSize="10sp"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>

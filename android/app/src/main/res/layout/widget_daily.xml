@@ -6,9 +6,9 @@
     android:background="@drawable/bg_widget_container"
     android:orientation="vertical"
     android:paddingLeft="14dp"
-    android:paddingTop="13dp"
+    android:paddingTop="11dp"
     android:paddingRight="14dp"
-    android:paddingBottom="12dp">
+    android:paddingBottom="10dp">
 
     <!-- Header: Logo + Title & Today Count (left) | Progress Ring + % & Date (right) -->
     <LinearLayout
@@ -47,9 +47,9 @@
                 android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="Прийом ліків"
+                android:text="Таблетки"
                 android:textColor="#0F172A"
-                android:textSize="15.5sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -121,8 +121,8 @@
     <ImageView
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginTop="9dp"
-        android:layout_marginBottom="9dp"
+        android:layout_marginTop="7dp"
+        android:layout_marginBottom="7dp"
         android:background="#D9E7E5"
         android:contentDescription="@null" />
 
@@ -363,18 +363,18 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Today's Schedule Strip (only last 'taken' + remaining doses) -->
+    <!-- Today's Schedule Strip (only last 'taken' + pending doses; skipped doses hidden) -->
     <LinearLayout
         android:id="@+id/widget_schedule_section"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:orientation="vertical">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="6dp"
+            android:layout_marginBottom="5dp"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="Розклад на сьогодні"
@@ -392,36 +392,53 @@
                 android:id="@+id/widget_chip_0"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="2dp"
-                android:layout_marginRight="2dp"
+                android:layout_marginLeft="2.5dp"
+                android:layout_marginRight="2.5dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_widget_chip_default"
                 android:orientation="vertical"
-                android:padding="7dp"
+                android:paddingLeft="8dp"
+                android:paddingTop="6dp"
+                android:paddingRight="8dp"
+                android:paddingBottom="6dp"
                 android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/widget_chip_0_time"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="#0F172A"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/widget_chip_0_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
+                    android:gravity="top|start"
                     android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:textColor="#0F172A"
+                    android:lineSpacingMultiplier="0.95"
+                    android:maxLines="2"
+                    android:minLines="2"
+                    android:textColor="#1E293B"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <ImageView
                         android:id="@+id/widget_chip_0_icon"
-                        android:layout_width="11dp"
-                        android:layout_height="11dp"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
                         android:layout_marginEnd="3dp"
                         android:contentDescription="@null" />
 
@@ -432,7 +449,7 @@
                         android:ellipsize="end"
                         android:includeFontPadding="false"
                         android:maxLines="1"
-                        android:textSize="10sp"
+                        android:textSize="9.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
@@ -442,36 +459,53 @@
                 android:id="@+id/widget_chip_1"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="2dp"
-                android:layout_marginRight="2dp"
+                android:layout_marginLeft="2.5dp"
+                android:layout_marginRight="2.5dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_widget_chip_default"
                 android:orientation="vertical"
-                android:padding="7dp"
+                android:paddingLeft="8dp"
+                android:paddingTop="6dp"
+                android:paddingRight="8dp"
+                android:paddingBottom="6dp"
                 android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/widget_chip_1_time"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="#0F172A"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/widget_chip_1_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
+                    android:gravity="top|start"
                     android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:textColor="#0F172A"
+                    android:lineSpacingMultiplier="0.95"
+                    android:maxLines="2"
+                    android:minLines="2"
+                    android:textColor="#1E293B"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <ImageView
                         android:id="@+id/widget_chip_1_icon"
-                        android:layout_width="11dp"
-                        android:layout_height="11dp"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
                         android:layout_marginEnd="3dp"
                         android:contentDescription="@null" />
 
@@ -482,7 +516,7 @@
                         android:ellipsize="end"
                         android:includeFontPadding="false"
                         android:maxLines="1"
-                        android:textSize="10sp"
+                        android:textSize="9.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
@@ -492,36 +526,53 @@
                 android:id="@+id/widget_chip_2"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="2dp"
-                android:layout_marginRight="2dp"
+                android:layout_marginLeft="2.5dp"
+                android:layout_marginRight="2.5dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_widget_chip_default"
                 android:orientation="vertical"
-                android:padding="7dp"
+                android:paddingLeft="8dp"
+                android:paddingTop="6dp"
+                android:paddingRight="8dp"
+                android:paddingBottom="6dp"
                 android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/widget_chip_2_time"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="#0F172A"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/widget_chip_2_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
+                    android:gravity="top|start"
                     android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:textColor="#0F172A"
+                    android:lineSpacingMultiplier="0.95"
+                    android:maxLines="2"
+                    android:minLines="2"
+                    android:textColor="#1E293B"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <ImageView
                         android:id="@+id/widget_chip_2_icon"
-                        android:layout_width="11dp"
-                        android:layout_height="11dp"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
                         android:layout_marginEnd="3dp"
                         android:contentDescription="@null" />
 
@@ -532,7 +583,7 @@
                         android:ellipsize="end"
                         android:includeFontPadding="false"
                         android:maxLines="1"
-                        android:textSize="10sp"
+                        android:textSize="9.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
@@ -542,36 +593,53 @@
                 android:id="@+id/widget_chip_3"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="2dp"
-                android:layout_marginRight="2dp"
+                android:layout_marginLeft="2.5dp"
+                android:layout_marginRight="2.5dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_widget_chip_default"
                 android:orientation="vertical"
-                android:padding="7dp"
+                android:paddingLeft="8dp"
+                android:paddingTop="6dp"
+                android:paddingRight="8dp"
+                android:paddingBottom="6dp"
                 android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/widget_chip_3_time"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="#0F172A"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/widget_chip_3_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
+                    android:gravity="top|start"
                     android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:textColor="#0F172A"
+                    android:lineSpacingMultiplier="0.95"
+                    android:maxLines="2"
+                    android:minLines="2"
+                    android:textColor="#1E293B"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <ImageView
                         android:id="@+id/widget_chip_3_icon"
-                        android:layout_width="11dp"
-                        android:layout_height="11dp"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
                         android:layout_marginEnd="3dp"
                         android:contentDescription="@null" />
 
@@ -582,7 +650,7 @@
                         android:ellipsize="end"
                         android:includeFontPadding="false"
                         android:maxLines="1"
-                        android:textSize="10sp"
+                        android:textSize="9.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
@@ -594,8 +662,8 @@
         android:id="@+id/widget_footer_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginTop="9dp"
-        android:layout_marginBottom="7dp"
+        android:layout_marginTop="7dp"
+        android:layout_marginBottom="6dp"
         android:background="#D9E7E5"
         android:contentDescription="@null" />
 

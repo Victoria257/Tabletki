@@ -65,6 +65,12 @@ public final class TabletkyWidgetHelper {
         R.id.widget_chip_2,
         R.id.widget_chip_3,
     };
+    private static final int[] CHIP_TIME_IDS = new int[] {
+        R.id.widget_chip_0_time,
+        R.id.widget_chip_1_time,
+        R.id.widget_chip_2_time,
+        R.id.widget_chip_3_time,
+    };
     private static final int[] CHIP_TITLE_IDS = new int[] {
         R.id.widget_chip_0_title,
         R.id.widget_chip_1_title,
@@ -253,14 +259,14 @@ public final class TabletkyWidgetHelper {
         int minWidth = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) : 0;
         int minHeight = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) : 0;
 
-        int maxChips = 4;
-        if (minWidth > 0 && minWidth < 250) {
+        int maxChips = 3;
+        if (minWidth > 0 && minWidth < 235) {
             maxChips = 2;
-        } else if (minWidth > 0 && minWidth < 310) {
-            maxChips = 3;
+        } else if (minWidth >= 360) {
+            maxChips = 4;
         }
-        boolean showSchedule = minHeight == 0 || minHeight >= 185;
-        boolean showFooter = minHeight == 0 || minHeight >= 225;
+        boolean showSchedule = minHeight == 0 || minHeight >= 175;
+        boolean showFooter = minHeight == 0 || minHeight >= 215;
 
         long nowMs = System.currentTimeMillis();
         Calendar cal = Calendar.getInstance();
@@ -303,7 +309,7 @@ public final class TabletkyWidgetHelper {
         int percent = total > 0 ? Math.round((takenCount * 100f) / total) : 0;
 
         // Header
-        views.setTextViewText(R.id.widget_title, "Прийом ліків");
+        views.setTextViewText(R.id.widget_title, "Таблетки");
         views.setTextViewText(R.id.widget_today_count, "Сьогодні: " + takenCount + " з " + total);
         views.setTextViewText(R.id.widget_progress_percent, percent + "%");
         views.setTextViewText(R.id.widget_date_text, headerDate);
@@ -421,7 +427,7 @@ public final class TabletkyWidgetHelper {
             }
         }
 
-        // Today's Schedule Strip: show ONLY the last "taken" dose and hide earlier "taken" doses
+        // Today's Schedule Strip: show ONLY the last "taken" dose + pending doses (hide earlier taken & all skipped)
         List<DoseEntry> scheduleChips = buildVisibleScheduleChips(todayDoses, maxChips);
         if (!showSchedule || scheduleChips.isEmpty()) {
             views.setViewVisibility(R.id.widget_schedule_section, View.GONE);
@@ -432,35 +438,36 @@ public final class TabletkyWidgetHelper {
                     DoseEntry chip = scheduleChips.get(i);
                     views.setViewVisibility(CHIP_IDS[i], View.VISIBLE);
                     String labelName = hideMedName ? "Ліки" : chip.medName;
-                    views.setTextViewText(CHIP_TITLE_IDS[i], chip.scheduledTime + " · " + labelName);
+                    views.setTextViewText(CHIP_TIME_IDS[i], chip.scheduledTime);
+                    views.setTextViewText(CHIP_TITLE_IDS[i], labelName);
 
                     if ("taken".equals(chip.status)) {
                         views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_taken);
+                        views.setTextColor(CHIP_TIME_IDS[i], Color.parseColor("#15803D"));
                         views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_check);
                         views.setTextViewText(CHIP_STATUS_IDS[i], "Прийнято");
                         views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#15803D"));
-                    } else if ("skipped".equals(chip.status)) {
-                        views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_default);
-                        views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_clock);
-                        views.setTextViewText(CHIP_STATUS_IDS[i], "Пропущено");
-                        views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#64748B"));
                     } else if (chip.isDueNow) {
                         views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_active);
+                        views.setTextColor(CHIP_TIME_IDS[i], Color.parseColor("#0D7A72"));
                         views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_pill);
                         views.setTextViewText(CHIP_STATUS_IDS[i], "Зараз");
                         views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#0D7A72"));
                     } else if (chip.isActivelySnoozed) {
                         views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_default);
+                        views.setTextColor(CHIP_TIME_IDS[i], Color.parseColor("#0D7A72"));
                         views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_clock);
                         views.setTextViewText(CHIP_STATUS_IDS[i], "О " + formatTimeHHMM(chip.snoozeUntil));
                         views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#0D7A72"));
                     } else if (chip.isOverdue) {
                         views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_default);
+                        views.setTextColor(CHIP_TIME_IDS[i], Color.parseColor("#B45309"));
                         views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_alert);
-                        views.setTextViewText(CHIP_STATUS_IDS[i], "Прострочено");
+                        views.setTextViewText(CHIP_STATUS_IDS[i], "Очікує");
                         views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#B45309"));
                     } else {
                         views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_default);
+                        views.setTextColor(CHIP_TIME_IDS[i], Color.parseColor("#0F172A"));
                         views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_clock);
                         views.setTextViewText(CHIP_STATUS_IDS[i], "Заплановано");
                         views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#64748B"));
@@ -640,7 +647,8 @@ public final class TabletkyWidgetHelper {
     }
 
     /**
-     * Rule: in "Розклад на сьогодні", show ONLY the last "taken" dose and hide all earlier "taken" doses.
+     * Rule: in "Розклад на сьогодні", show ONLY the last "taken" dose + pending ("none") doses.
+     * Earlier "taken" doses and all "skipped" doses are hidden.
      */
     private static List<DoseEntry> buildVisibleScheduleChips(List<DoseEntry> doses, int maxChips) {
         int lastTakenIndex = -1;
@@ -657,7 +665,7 @@ public final class TabletkyWidgetHelper {
                 if (i == lastTakenIndex) {
                     filtered.add(d);
                 }
-            } else {
+            } else if (!"skipped".equals(d.status)) {
                 filtered.add(d);
             }
         }
