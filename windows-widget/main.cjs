@@ -1,4 +1,14 @@
-const { app, BrowserWindow, ipcMain, Menu, Notification, Tray, nativeImage } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  Notification,
+  screen,
+  Tray,
+  nativeImage,
+} = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
@@ -89,18 +99,38 @@ function deleteDataFromDisk() {
   } catch {}
 }
 
+function isRectVisibleOnAnyDisplay(bounds) {
+  try {
+    const displays = screen.getAllDisplays();
+    return displays.some((d) => {
+      const area = d.workArea;
+      return (
+        bounds.x + 80 > area.x &&
+        bounds.x < area.x + area.width - 80 &&
+        bounds.y + 80 > area.y &&
+        bounds.y < area.y + area.height - 80
+      );
+    });
+  } catch {
+    return false;
+  }
+}
+
 function loadWindowBounds() {
   try {
     const file = getWindowBoundsPath();
     if (!fs.existsSync(file)) return null;
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (typeof raw?.x === 'number' && typeof raw?.y === 'number') {
-      return {
+      const candidate = {
         x: raw.x,
         y: raw.y,
-        width: typeof raw.width === 'number' ? raw.width : 400,
-        height: typeof raw.height === 'number' ? raw.height : 560,
+        width: typeof raw.width === 'number' ? Math.max(340, Math.min(520, raw.width)) : 400,
+        height: typeof raw.height === 'number' ? Math.max(420, Math.min(820, raw.height)) : 560,
       };
+      if (isRectVisibleOnAnyDisplay(candidate)) {
+        return candidate;
+      }
     }
   } catch {}
   return null;
@@ -179,28 +209,33 @@ function startLocalUiServer() {
   return new Promise((resolve) => {
     const webDir = path.resolve(__dirname, 'web');
     const server = http.createServer((req, res) => {
-      const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
-      let pathname = decodeURIComponent(reqUrl.pathname);
-      if (pathname === '/') pathname = '/index.html';
+      try {
+        const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+        let pathname = decodeURIComponent(reqUrl.pathname);
+        if (pathname === '/') pathname = '/index.html';
 
-      const targetPath = path.resolve(webDir, '.' + pathname);
-      if (!targetPath.startsWith(webDir)) {
-        res.writeHead(403);
-        res.end('Forbidden');
-        return;
+        const targetPath = path.resolve(webDir, '.' + pathname);
+        if (!targetPath.startsWith(webDir)) {
+          res.writeHead(403);
+          res.end('Forbidden');
+          return;
+        }
+
+        let fileToServe = targetPath;
+        if (!fs.existsSync(fileToServe) || fs.statSync(fileToServe).isDirectory()) {
+          fileToServe = path.join(webDir, 'index.html');
+        }
+
+        const ext = path.extname(fileToServe).toLowerCase();
+        res.writeHead(200, {
+          'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+          'Cache-Control': 'no-cache',
+        });
+        fs.createReadStream(fileToServe).pipe(res);
+      } catch {
+        res.writeHead(500);
+        res.end('Internal Error');
       }
-
-      let fileToServe = targetPath;
-      if (!fs.existsSync(fileToServe) || fs.statSync(fileToServe).isDirectory()) {
-        fileToServe = path.join(webDir, 'index.html');
-      }
-
-      const ext = path.extname(fileToServe).toLowerCase();
-      res.writeHead(200, {
-        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-        'Cache-Control': 'no-cache',
-      });
-      fs.createReadStream(fileToServe).pipe(res);
     });
 
     server.on('error', () => {
@@ -381,15 +416,26 @@ function createWindow() {
   const savedBounds = loadWindowBounds();
   const iconPath = resolveIconPath();
 
+  let defaultX;
+  let defaultY;
+  if (!savedBounds) {
+    try {
+      const workArea = screen.getPrimaryDisplay().workArea;
+      defaultX = Math.max(workArea.x + 16, workArea.x + workArea.width - 420);
+      defaultY = Math.max(workArea.y + 16, workArea.y + 24);
+    } catch {}
+  }
+
   mainWindow = new BrowserWindow({
     width: savedBounds?.width || 400,
     height: savedBounds?.height || 560,
-    x: savedBounds?.x,
-    y: savedBounds?.y,
+    x: savedBounds ? savedBounds.x : defaultX,
+    y: savedBounds ? savedBounds.y : defaultY,
     minWidth: 340,
     minHeight: 420,
     maxWidth: 520,
     frame: false,
+    show: true,
     resizable: true,
     alwaysOnTop,
     backgroundColor: '#F6FAF9',
@@ -399,8 +445,15 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true,
+      sandbox: false,
     },
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
   });
 
   mainWindow.loadURL(`http://127.0.0.1:${uiPort}/?mode=desktop-widget`);
@@ -408,26 +461,32 @@ function createWindow() {
   mainWindow.on('move', () => saveWindowBounds(mainWindow));
   mainWindow.on('resize', () => saveWindowBounds(mainWindow));
   mainWindow.on('close', (event) => {
-    if (!isQuitting) {
+    if (!isQuitting && tray) {
       event.preventDefault();
       mainWindow.hide();
     }
   });
 
   if (iconPath) {
-    const img = nativeImage.createFromPath(iconPath);
-    tray = new Tray(img.resize({ width: 16, height: 16 }));
-    tray.setToolTip('Таблетки — Віджет');
-    tray.on('click', () => {
-      if (!mainWindow) return;
-      if (mainWindow.isVisible()) {
-        mainWindow.focus();
-      } else {
-        mainWindow.show();
-        mainWindow.focus();
+    try {
+      const img = nativeImage.createFromPath(iconPath);
+      if (!img.isEmpty()) {
+        tray = new Tray(img.resize({ width: 16, height: 16 }));
+        tray.setToolTip('Таблетки — Віджет');
+        tray.on('click', () => {
+          if (!mainWindow) return;
+          if (mainWindow.isVisible()) {
+            mainWindow.focus();
+          } else {
+            mainWindow.show();
+            mainWindow.focus();
+          }
+        });
+        updateTrayMenu();
       }
-    });
-    updateTrayMenu();
+    } catch {
+      tray = null;
+    }
   }
 }
 
@@ -439,114 +498,137 @@ app.on('second-instance', () => {
   }
 });
 
-app.whenReady().then(async () => {
-  const existing = loadSavedDataFromDisk();
-  acceptingPair = !existing;
+app.on('window-all-closed', () => {
+  if (!tray) {
+    app.quit();
+  }
+});
 
-  await startLocalUiServer();
-  await startLanPairingServer();
-  createWindow();
+app.whenReady()
+  .then(async () => {
+    const existing = loadSavedDataFromDisk();
+    acceptingPair = !existing;
 
-  ipcMain.handle('tabletky:get-pairing-state', () => getPairingState());
+    await startLocalUiServer();
+    await startLanPairingServer();
+    createWindow();
 
-  ipcMain.handle('tabletky:regenerate-pairing-token', () => {
-    pairingToken = generateToken();
-    return getPairingState();
-  });
+    ipcMain.handle('tabletky:get-pairing-state', () => getPairingState());
 
-  ipcMain.handle('tabletky:set-accepting-pair', (_event, accepting) => {
-    acceptingPair = Boolean(accepting);
-    if (acceptingPair) {
+    ipcMain.handle('tabletky:regenerate-pairing-token', () => {
       pairingToken = generateToken();
-    }
-    return getPairingState();
-  });
-
-  ipcMain.handle('tabletky:load-data', () => loadSavedDataFromDisk());
-
-  ipcMain.handle('tabletky:save-data', (_event, data) => {
-    if (data && Array.isArray(data.profiles) && Array.isArray(data.medications)) {
-      saveDataToDisk(data);
-      return true;
-    }
-    return false;
-  });
-
-  ipcMain.handle('tabletky:clear-data', async () => {
-    deleteDataFromDisk();
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      try {
-        await mainWindow.webContents.session.clearStorageData({
-          storages: ['localstorage', 'indexdb', 'cachestorage'],
-        });
-      } catch {}
-    }
-    acceptingPair = true;
-    pairingToken = generateToken();
-    return getPairingState();
-  });
-
-  ipcMain.handle('tabletky:get-always-on-top', () => alwaysOnTop);
-
-  ipcMain.handle('tabletky:set-always-on-top', (_event, flag) => {
-    alwaysOnTop = Boolean(flag);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.setAlwaysOnTop(alwaysOnTop);
-    }
-    updateTrayMenu();
-    return alwaysOnTop;
-  });
-
-  ipcMain.handle('tabletky:minimize', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.minimize();
-    }
-  });
-
-  ipcMain.handle('tabletky:hide-to-tray', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.hide();
-    }
-  });
-
-  ipcMain.handle('tabletky:show-notification', (_event, payload) => {
-    if (!Notification.isSupported()) return false;
-    const iconPath = resolveIconPath();
-    const notif = new Notification({
-      title: String(payload?.title || 'Час прийому ліків'),
-      body: String(payload?.body || ''),
-      icon: iconPath || undefined,
-      silent: false,
-      actions: [
-        { type: 'button', text: 'Прийнято' },
-        { type: 'button', text: '+10 хв' },
-      ],
+      return getPairingState();
     });
 
-    notif.on('click', () => {
-      if (mainWindow) {
-        if (!mainWindow.isVisible()) mainWindow.show();
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.focus();
+    ipcMain.handle('tabletky:set-accepting-pair', (_event, accepting) => {
+      acceptingPair = Boolean(accepting);
+      if (acceptingPair) {
+        pairingToken = generateToken();
+      }
+      return getPairingState();
+    });
+
+    ipcMain.handle('tabletky:load-data', () => loadSavedDataFromDisk());
+
+    ipcMain.handle('tabletky:save-data', (_event, data) => {
+      if (data && Array.isArray(data.profiles) && Array.isArray(data.medications)) {
+        saveDataToDisk(data);
+        return true;
+      }
+      return false;
+    });
+
+    ipcMain.handle('tabletky:clear-data', async () => {
+      deleteDataFromDisk();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try {
+          await mainWindow.webContents.session.clearStorageData({
+            storages: ['localstorage', 'indexdb', 'cachestorage'],
+          });
+        } catch {}
+      }
+      acceptingPair = true;
+      pairingToken = generateToken();
+      return getPairingState();
+    });
+
+    ipcMain.handle('tabletky:get-always-on-top', () => alwaysOnTop);
+
+    ipcMain.handle('tabletky:set-always-on-top', (_event, flag) => {
+      alwaysOnTop = Boolean(flag);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setAlwaysOnTop(alwaysOnTop);
+      }
+      updateTrayMenu();
+      return alwaysOnTop;
+    });
+
+    ipcMain.handle('tabletky:minimize', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.minimize();
       }
     });
 
-    notif.on('action', (_ev, index) => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      const actionType = index === 0 ? 'taken' : 'snooze_10';
-      mainWindow.webContents.send('tabletky:notification-action', {
-        action: actionType,
-        doseKey: String(payload?.doseKey || ''),
-        medicationId: String(payload?.medicationId || ''),
-        date: String(payload?.date || ''),
-        scheduledTime: String(payload?.scheduledTime || ''),
-      });
+    ipcMain.handle('tabletky:hide-to-tray', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (tray) {
+          mainWindow.hide();
+        } else {
+          mainWindow.minimize();
+        }
+      }
     });
 
-    notif.show();
-    return true;
+    ipcMain.handle('tabletky:show-notification', (_event, payload) => {
+      if (!Notification.isSupported()) return false;
+      const iconPath = resolveIconPath();
+      const opts = {
+        title: String(payload?.title || 'Час прийому ліків'),
+        body: String(payload?.body || ''),
+        icon: iconPath || undefined,
+        silent: false,
+      };
+      if (process.platform === 'darwin') {
+        opts.actions = [
+          { type: 'button', text: 'Прийнято' },
+          { type: 'button', text: '+10 хв' },
+        ];
+      }
+      const notif = new Notification(opts);
+
+      notif.on('click', () => {
+        if (mainWindow) {
+          if (!mainWindow.isVisible()) mainWindow.show();
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.focus();
+        }
+      });
+
+      notif.on('action', (_ev, index) => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        const actionType = index === 0 ? 'taken' : 'snooze_10';
+        mainWindow.webContents.send('tabletky:notification-action', {
+          action: actionType,
+          doseKey: String(payload?.doseKey || ''),
+          medicationId: String(payload?.medicationId || ''),
+          date: String(payload?.date || ''),
+          scheduledTime: String(payload?.scheduledTime || ''),
+        });
+      });
+
+      notif.show();
+      return true;
+    });
+  })
+  .catch((err) => {
+    try {
+      dialog.showErrorBox(
+        'Таблетки — помилка запуску',
+        err instanceof Error ? err.message : String(err)
+      );
+    } catch {}
+    app.quit();
   });
-});
 
 app.on('before-quit', () => {
   isQuitting = true;

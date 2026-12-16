@@ -9,7 +9,8 @@
   },
   "build": {
     "appId": "ua.tabletky.widget",
-    "productName": "Таблетки Віджет",
+    "productName": "TabletkyWidget",
+    "asar": false,
     "directories": {
       "output": "dist-win"
     },
@@ -20,24 +21,22 @@
       "web/**/*"
     ],
     "win": {
+      "executableName": "TabletkyWidget",
       "icon": "icon.png",
+      "artifactName": "Tabletky-Widget-Windows.${ext}",
       "target": [
         {
           "target": "portable",
           "arch": ["x64"]
         },
         {
-          "target": "nsis",
+          "target": "zip",
           "arch": ["x64"]
         }
-      ],
-      "artifactName": "Tabletky-Widget-${version}-${arch}.${ext}"
+      ]
     },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "shortcutName": "Таблетки Віджет"
+    "portable": {
+      "artifactName": "Tabletky-Widget-Portable.exe"
     }
   },
   "devDependencies": {

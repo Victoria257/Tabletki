@@ -650,10 +650,10 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               </button>
             </div>
             <p>
-              1. У вашому репозиторії на GitHub відкрийте вкладку <strong>Actions → Build Windows Widget</strong> і завантажте готовий архів <strong>tabletky-windows-widget</strong> (файл <strong>.exe</strong>).
+              1. У вашому репозиторії на GitHub відкрийте вкладку <strong>Actions → Build Android APK &amp; Windows Widget</strong> і завантажте архів <strong>tabletky-windows-widget</strong> (там є одразу два варіанти: <strong>Tabletky-Widget-Portable.exe</strong> або папка <strong>Tabletky-Widget-Windows.zip</strong>).
             </p>
             <p>
-              2. Запустіть програму на комп’ютері — відкриється компактний віджет із QR-кодом (коли він порожній).
+              2. Запустіть <strong>Tabletky-Widget-Portable.exe</strong> (або розпакуйте <strong>.zip</strong> і запустіть <strong>TabletkyWidget.exe</strong>) — нічого встановлювати не потрібно, одразу відкриється віджет із QR-кодом.
             </p>
             <p>
               3. Переконайтеся, що телефон і комп’ютер у одному Wi-Fi, натисніть вище <strong>«Сканувати QR на ПК»</strong> та наведіть камеру на екран комп’ютера.
