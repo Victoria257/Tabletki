@@ -12241,6 +12241,46 @@ var Info = createLucideIcon("info", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var LayoutGrid = createLucideIcon("layout-grid", [
+	["rect", {
+		width: "7",
+		height: "7",
+		x: "3",
+		y: "3",
+		rx: "1",
+		key: "1g98yp"
+	}],
+	["rect", {
+		width: "7",
+		height: "7",
+		x: "14",
+		y: "3",
+		rx: "1",
+		key: "6d4xhi"
+	}],
+	["rect", {
+		width: "7",
+		height: "7",
+		x: "14",
+		y: "14",
+		rx: "1",
+		key: "nxv5o0"
+	}],
+	["rect", {
+		width: "7",
+		height: "7",
+		x: "3",
+		y: "14",
+		rx: "1",
+		key: "1bb6yr"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Link2 = createLucideIcon("link-2", [
 	["path", {
 		d: "M9 17H7A5 5 0 0 1 7 7h2",
@@ -12736,6 +12776,26 @@ var TriangleAlert = createLucideIcon("triangle-alert", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Type = createLucideIcon("type", [
+	["path", {
+		d: "M12 4v16",
+		key: "1654pz"
+	}],
+	["path", {
+		d: "M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2",
+		key: "e0r10z"
+	}],
+	["path", {
+		d: "M9 20h6",
+		key: "s66wpe"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Upload = createLucideIcon("upload", [
 	["path", {
 		d: "M12 3v12",
@@ -13089,6 +13149,66 @@ function useBodyScrollLock(locked) {
 			releaseLock();
 		};
 	}, [locked]);
+}
+// src/hooks/useBottomSheetDrag.ts
+function useBottomSheetDrag({ isOpen, onClose, closeThresholdPx = 70 }) {
+	const [dragOffset, setDragOffset] = (0, import_react.useState)(0);
+	const [isDragging, setIsDragging] = (0, import_react.useState)(false);
+	const startYRef = (0, import_react.useRef)(null);
+	const startTimeRef = (0, import_react.useRef)(0);
+	const offsetRef = (0, import_react.useRef)(0);
+	(0, import_react.useEffect)(() => {
+		if (!isOpen) {
+			setDragOffset(0);
+			setIsDragging(false);
+			startYRef.current = null;
+			offsetRef.current = 0;
+		}
+	}, [isOpen]);
+	const handleTouchStart = (0, import_react.useCallback)((e) => {
+		if (e.touches.length !== 1) return;
+		if (e.target?.closest("button[data-no-sheet-drag=\"true\"]")) return;
+		startYRef.current = e.touches[0].clientY;
+		startTimeRef.current = Date.now();
+		offsetRef.current = 0;
+		setIsDragging(true);
+	}, []);
+	const handleTouchMove = (0, import_react.useCallback)((e) => {
+		if (startYRef.current === null || e.touches.length !== 1) return;
+		const delta = e.touches[0].clientY - startYRef.current;
+		const clamped = delta > 0 ? delta : 0;
+		offsetRef.current = clamped;
+		setDragOffset(clamped);
+	}, []);
+	const finishDrag = (0, import_react.useCallback)(() => {
+		if (startYRef.current === null) return;
+		const finalOffset = offsetRef.current;
+		const velocity = finalOffset / Math.max(1, Date.now() - startTimeRef.current);
+		startYRef.current = null;
+		setIsDragging(false);
+		if (finalOffset >= closeThresholdPx || finalOffset >= 32 && velocity > .45) {
+			offsetRef.current = 0;
+			setDragOffset(0);
+			onClose();
+			return;
+		}
+		offsetRef.current = 0;
+		setDragOffset(0);
+	}, [closeThresholdPx, onClose]);
+	return {
+		dragOffset,
+		isDragging,
+		sheetDragStyle: dragOffset > 0 || isDragging ? {
+			transform: `translateY(${dragOffset}px)`,
+			transition: isDragging ? "none" : "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+		} : { transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" },
+		handleTouchBind: {
+			onTouchStart: handleTouchStart,
+			onTouchMove: handleTouchMove,
+			onTouchEnd: finishDrag,
+			onTouchCancel: finishDrag
+		}
+	};
 }
 // src/types/medication.ts
 var MEDICATION_FORMS = {
@@ -30888,7 +31008,7 @@ var Weekday;
 	Weekday[Weekday["Saturday"] = 7] = "Saturday";
 })(Weekday || (Weekday = {}));
 // node_modules/@capacitor/local-notifications/dist/esm/index.js
-var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-BL-N02e-.js").then((m) => new m.LocalNotificationsWeb()), []) });
+var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-BjnJFnCv.js").then((m) => new m.LocalNotificationsWeb()), []) });
 // src/utils/melodies.ts
 var REMINDER_MELODIES = [
 	{
@@ -32177,10 +32297,13 @@ async function syncNativeWidgetSnapshot(medications, profiles, logs, snoozed, se
 			});
 			days[dateKey] = dayItems;
 		}
+		const rawScale = typeof settings.widgetFontScale === "number" && Number.isFinite(settings.widgetFontScale) ? settings.widgetFontScale : 1;
+		const widgetFontScale = Math.round(Math.max(.85, Math.min(1.25, rawScale)) * 100) / 100;
 		await TabletkyAlarm.updateWidgetData({ snapshot: {
 			generatedAt: Date.now(),
 			multipleProfiles: profiles.length > 1,
 			hideMedName: Boolean(settings.hideMedNameInTray),
+			widgetFontScale,
 			melody: settings.melody || "bell",
 			soundEnabled: settings.soundEnabled,
 			vibrationEnabled: settings.vibrationEnabled,
@@ -33011,6 +33134,10 @@ var CabinetItemModal = ({ isOpen, categories, editingItem, prefill, onAddCategor
 		prefill
 	]);
 	useBodyScrollLock(isOpen);
+	const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({
+		isOpen,
+		onClose
+	});
 	if (!isOpen) return null;
 	const handlePhotoFiles = async (e) => {
 		const files = Array.from(e.target.files || []);
@@ -33085,24 +33212,35 @@ var CabinetItemModal = ({ isOpen, categories, editingItem, prefill, onAddCategor
 			onClick: onClose,
 			"aria-hidden": "true"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			style: sheetDragStyle,
 			className: "relative z-10 w-full sm:max-w-xl max-h-[min(92dvh,calc(100dvh-var(--keyboard-inset,0px)-0.75rem))] sm:max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset,0px)-1.5rem))] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "sm:hidden pt-3 pb-1 flex justify-center shrink-0",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "w-10 h-1.5 rounded-full bg-slate-300" })
-				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center justify-between px-5 py-3.5 border-b border-slate-100 shrink-0",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-						id: "cabinet-form-title",
-						className: "text-lg font-bold text-slate-900",
-						children: editingItem ? "Редагувати препарат в аптечці" : "Додати ліки в аптечку"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: onClose,
-						"aria-label": "Закрити",
-						className: "min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-5 h-5" })
+					className: "touch-none select-none shrink-0",
+					...handleTouchBind,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "sm:hidden pt-2.5 pb-1 flex justify-center",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: onClose,
+							"aria-label": "Закрити вікно",
+							className: "py-1.5 px-6 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 transition",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-10 h-1.5 rounded-full bg-slate-300 block" })
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between px-5 py-3.5 border-b border-slate-100",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							id: "cabinet-form-title",
+							className: "text-lg font-bold text-slate-900",
+							children: editingItem ? "Редагувати препарат в аптечці" : "Додати ліки в аптечку"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							"data-no-sheet-drag": "true",
+							onClick: onClose,
+							"aria-label": "Закрити",
+							className: "min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-5 h-5" })
+						})]
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
@@ -33454,9 +33592,143 @@ var CabinetItemModal = ({ isOpen, categories, editingItem, prefill, onAddCategor
 		})]
 	});
 };
+// src/components/SelectDropdown.tsx
+var import_react_dom = require_react_dom();
+var SelectDropdown = ({ id, ariaLabel, value, options, placeholder = "Оберіть варіант", onChange, className = "", buttonClassName = "", emptyText = "Список порожній" }) => {
+	const [isOpen, setIsOpen] = (0, import_react.useState)(false);
+	const [menuPos, setMenuPos] = (0, import_react.useState)(null);
+	const triggerRef = (0, import_react.useRef)(null);
+	const menuRef = (0, import_react.useRef)(null);
+	const selectedOption = (0, import_react.useMemo)(() => options.find((opt) => opt.value === value), [options, value]);
+	const updateMenuPosition = (0, import_react.useCallback)(() => {
+		const btn = triggerRef.current;
+		if (!btn) return;
+		const rect = btn.getBoundingClientRect();
+		const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+		const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+		const safeMargin = 12;
+		const gap = 6;
+		const spaceBelow = Math.max(0, viewportHeight - rect.bottom - safeMargin - gap);
+		const spaceAbove = Math.max(0, rect.top - safeMargin - gap);
+		const openUpward = spaceBelow < 180 && spaceAbove > spaceBelow;
+		const maxHeight = Math.max(140, Math.min(288, openUpward ? spaceAbove : spaceBelow));
+		const width = Math.min(rect.width, viewportWidth - 24);
+		const left = Math.max(safeMargin, Math.min(rect.left, viewportWidth - width - safeMargin));
+		const top = openUpward ? Math.max(safeMargin, rect.top - gap) : rect.bottom + gap;
+		setMenuPos({
+			top,
+			left,
+			width,
+			maxHeight,
+			openUpward
+		});
+	}, []);
+	(0, import_react.useLayoutEffect)(() => {
+		if (!isOpen) {
+			setMenuPos(null);
+			return;
+		}
+		updateMenuPosition();
+	}, [
+		isOpen,
+		updateMenuPosition,
+		options.length
+	]);
+	(0, import_react.useEffect)(() => {
+		if (!isOpen) return;
+		const handlePointerDown = (e) => {
+			const target = e.target;
+			if (!target) return;
+			if (triggerRef.current?.contains(target)) return;
+			if (menuRef.current?.contains(target)) return;
+			setIsOpen(false);
+		};
+		const handleKeyDown = (e) => {
+			if (e.key === "Escape") {
+				setIsOpen(false);
+				triggerRef.current?.focus();
+			}
+		};
+		const handleReposition = (e) => {
+			const target = e.target;
+			if (target && menuRef.current?.contains(target)) return;
+			updateMenuPosition();
+		};
+		document.addEventListener("mousedown", handlePointerDown, true);
+		document.addEventListener("touchstart", handlePointerDown, true);
+		document.addEventListener("keydown", handleKeyDown);
+		window.addEventListener("resize", handleReposition);
+		window.addEventListener("scroll", handleReposition, true);
+		return () => {
+			document.removeEventListener("mousedown", handlePointerDown, true);
+			document.removeEventListener("touchstart", handlePointerDown, true);
+			document.removeEventListener("keydown", handleKeyDown);
+			window.removeEventListener("resize", handleReposition);
+			window.removeEventListener("scroll", handleReposition, true);
+		};
+	}, [isOpen, updateMenuPosition]);
+	const handleSelect = (opt) => {
+		if (opt.disabled) return;
+		onChange(opt.value);
+		setIsOpen(false);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: `relative ${className}`,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			ref: triggerRef,
+			id,
+			type: "button",
+			"aria-label": ariaLabel,
+			"aria-haspopup": "listbox",
+			"aria-expanded": isOpen,
+			onClick: () => setIsOpen((prev) => !prev),
+			className: `w-full min-h-[44px] pl-3.5 pr-3 py-2 rounded-xl bg-white border text-left text-sm font-medium flex items-center justify-between gap-2 transition focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/20 ${isOpen ? "border-[#0D7A72] ring-2 ring-[#0D7A72]/20 text-slate-900" : "border-slate-200 text-slate-900 hover:border-slate-300"} ${buttonClassName}`,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: `truncate ${selectedOption ? "text-slate-900" : "text-slate-400"}`,
+				children: selectedOption ? selectedOption.label : placeholder
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: `w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180 text-[#0D7A72]" : ""}` })]
+		}), isOpen && menuPos && typeof document !== "undefined" && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			ref: menuRef,
+			role: "listbox",
+			"aria-label": ariaLabel || placeholder,
+			style: {
+				position: "fixed",
+				left: `${menuPos.left}px`,
+				top: `${menuPos.top}px`,
+				width: `${menuPos.width}px`,
+				maxHeight: `${menuPos.maxHeight}px`,
+				transform: menuPos.openUpward ? "translateY(-100%)" : void 0
+			},
+			className: "z-[90] rounded-2xl bg-white border border-slate-200/90 shadow-xl shadow-slate-900/12 overflow-y-auto overscroll-contain touch-auto p-1.5 space-y-0.5",
+			children: options.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "px-3 py-3 text-xs text-slate-500 text-center",
+				children: emptyText
+			}) : options.map((opt) => {
+				const isSelected = opt.value === value;
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					role: "option",
+					"aria-selected": isSelected,
+					disabled: opt.disabled,
+					onClick: () => handleSelect(opt),
+					className: `w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-sm flex items-center justify-between gap-2.5 transition ${opt.disabled ? "opacity-45 cursor-not-allowed text-slate-400" : isSelected ? "bg-[#E6F4F2] text-[#0D7A72] font-semibold" : "text-slate-800 hover:bg-slate-50 active:bg-slate-100 font-medium"}`,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "leading-snug break-words flex-1 min-w-0",
+						children: opt.label
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: `w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition ${isSelected ? "bg-[#0D7A72] text-white" : "border border-slate-300 bg-white text-transparent"}`,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+							className: "w-3 h-3",
+							strokeWidth: 3
+						})
+					})]
+				}, opt.value);
+			})
+		}), document.body)]
+	});
+};
 // src/components/CabinetView.tsx
-var CabinetView = ({ items, categories, medications, cabinetAlerts, onAddItem, onEditItem, onDisposeItem, onDeleteItem, onAdjustQuantity, onMarkOpened, onStartCourseFromCabinet, onAddCategory, onDeleteCategory, onImportItems }) => {
-	const fileInputRef = (0, import_react.useRef)(null);
+var CabinetView = ({ items, categories, medications, cabinetAlerts, onAddItem, onEditItem, onDisposeItem, onDeleteItem, onAdjustQuantity, onMarkOpened, onStartCourseFromCabinet, onAddCategory, onDeleteCategory }) => {
 	const [categoryFilter, setCategoryFilter] = (0, import_react.useState)("all");
 	const [sortBy, setSortBy] = (0, import_react.useState)("urgency");
 	const [showAddCategory, setShowAddCategory] = (0, import_react.useState)(false);
@@ -33470,9 +33742,7 @@ var CabinetView = ({ items, categories, medications, cabinetAlerts, onAddItem, o
 	const [unpackDate, setUnpackDate] = (0, import_react.useState)(() => getTodayKey());
 	const [lightboxPhoto, setLightboxPhoto] = (0, import_react.useState)(null);
 	useBodyScrollLock(Boolean(unpackingItem || lightboxPhoto));
-	const [showImportInfo, setShowImportInfo] = (0, import_react.useState)(false);
 	const [statusMessage, setStatusMessage] = (0, import_react.useState)(null);
-	const [pendingImport, setPendingImport] = (0, import_react.useState)(null);
 	const todayKey = getTodayKey();
 	const activeCabinetItems = (0, import_react.useMemo)(() => items.filter((item) => !item.disposedAt), [items]);
 	const disposedCabinetItems = (0, import_react.useMemo)(() => items.filter((item) => Boolean(item.disposedAt)), [items]);
@@ -33545,7 +33815,6 @@ var CabinetView = ({ items, categories, medications, cabinetAlerts, onAddItem, o
 		categoryFilter,
 		searchQuery
 	]);
-	const activeFilterLabel = categoryFilter === "all" ? "Усі категорії" : categoryFilter === "uncategorized" ? "Без категорії" : categoryFilter;
 	const handleAddCustomCategory = () => {
 		const created = onAddCategory(newCategoryInput);
 		if (created) {
@@ -33585,72 +33854,38 @@ var CabinetView = ({ items, categories, medications, cabinetAlerts, onAddItem, o
 			text: `Препарат «${item.name}» позначено як утилізований.`
 		});
 	};
-	const handleShareList = async () => {
-		setStatusMessage(null);
-		const listToShare = filteredItems.length > 0 ? filteredItems : activeCabinetItems;
-		if (listToShare.length === 0) {
-			setStatusMessage({
-				type: "error",
-				text: "Аптечка порожня — немає що поширювати."
-			});
-			return;
+	const categoryDropdownOptions = (0, import_react.useMemo)(() => [
+		{
+			value: "all",
+			label: `Усі категорії (${activeCabinetItems.length})`
+		},
+		...categoryOptions.map((opt) => ({
+			value: opt.value,
+			label: `${opt.label} (${opt.count})`
+		})),
+		...uncategorizedCount > 0 ? [{
+			value: "uncategorized",
+			label: `Без категорії (${uncategorizedCount})`
+		}] : []
+	], [
+		activeCabinetItems.length,
+		categoryOptions,
+		uncategorizedCount
+	]);
+	const sortDropdownOptions = (0, import_react.useMemo)(() => [
+		{
+			value: "urgency",
+			label: "Сортування: за терміном дії"
+		},
+		{
+			value: "name",
+			label: "Сортування: за назвою (А–Я)"
+		},
+		{
+			value: "category",
+			label: "Сортування: за категорією"
 		}
-		try {
-			const res = await shareCabinetExcelFile(listToShare, activeFilterLabel);
-			if (!res.shared) setStatusMessage({
-				type: "success",
-				text: `Таблицю Excel «${res.filename}» збережено в «${res.location || "Завантаження"}».`
-			});
-		} catch (err) {
-			setStatusMessage({
-				type: "error",
-				text: err instanceof Error ? err.message : "Не вдалося сформувати таблицю Excel."
-			});
-		}
-	};
-	const handleShareCabinetBackup = async () => {
-		setStatusMessage(null);
-		if (items.length === 0) {
-			setStatusMessage({
-				type: "error",
-				text: "Аптечка порожня — немає що експортувати."
-			});
-			return;
-		}
-		try {
-			await shareCabinetBackupFile(items);
-		} catch (err) {
-			setStatusMessage({
-				type: "error",
-				text: err instanceof Error ? err.message : "Не вдалося експортувати файл аптечки."
-			});
-		}
-	};
-	const handleCabinetFileSelected = async (e) => {
-		const file = e.target.files?.[0];
-		e.target.value = "";
-		if (!file) return;
-		setStatusMessage(null);
-		try {
-			const parsed = parseAndValidateCabinetJSON(await file.text());
-			setPendingImport(parsed);
-		} catch (err) {
-			setPendingImport(null);
-			setStatusMessage({
-				type: "error",
-				text: err instanceof Error ? err.message : "Не вдалося прочитати файл аптечки."
-			});
-		}
-	};
-	const handleConfirmImport = (mode) => {
-		if (!pendingImport) return;
-		onImportItems(pendingImport.items, mode);
-		setStatusMessage({
-			type: "success",
-			text: mode === "merge" ? `До аптечки додано ${pendingImport.count} поз.` : `Аптечку оновлено з файлу (${pendingImport.count} поз.).`
-		});
-		setPendingImport(null);
-	};
+	], []);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "space-y-5",
 		children: [
@@ -33666,7 +33901,7 @@ var CabinetView = ({ items, categories, medications, cabinetAlerts, onAddItem, o
 					type: "button",
 					onClick: onAddItem,
 					className: "min-h-[44px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Додати" })]
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "В аптечку" })]
 				})]
 			}),
 			cabinetAlerts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -33702,161 +33937,43 @@ var CabinetView = ({ items, categories, medications, cabinetAlerts, onAddItem, o
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "space-y-2.5",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "relative",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "text",
-								value: searchQuery,
-								onChange: (e) => setSearchQuery(e.target.value),
-								placeholder: "Пошук за назвою, призначенням або застереженням...",
-								className: "w-full min-h-[44px] pl-10 pr-9 rounded-xl bg-white border border-slate-200/80 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/15 transition"
-							}),
-							searchQuery && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => setSearchQuery(""),
-								"aria-label": "Очистити пошук",
-								className: "absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 flex items-center justify-center",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-4 h-4" })
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						ref: fileInputRef,
-						type: "file",
-						accept: ".txt,.json,text/plain,application/json,application/octet-stream,*/*",
-						onChange: handleCabinetFileSelected,
-						className: "hidden",
-						"aria-label": "Імпортувати файл аптечки"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex flex-wrap items-center gap-2",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: handleShareList,
-								disabled: items.length === 0,
-								className: "min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Поділитись списком (Excel)" })]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: handleShareCabinetBackup,
-								disabled: items.length === 0,
-								className: "min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Експорт аптечки" })]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "inline-flex items-center gap-1.5",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									onClick: () => fileInputRef.current?.click(),
-									className: "min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] transition inline-flex items-center gap-1.5 whitespace-nowrap",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Імпорт аптечки" })]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: () => setShowImportInfo((prev) => !prev),
-									"aria-label": "Інструкція з імпорту аптечки",
-									"aria-expanded": showImportInfo,
-									className: `w-10 h-10 rounded-xl border text-xs font-bold transition flex items-center justify-center shrink-0 ${showImportInfo ? "bg-[#0D7A72] border-[#0D7A72] text-white" : "bg-white border-slate-200/80 text-[#0D7A72] hover:border-[#0D7A72]"}`,
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { className: "w-4 h-4" })
-								})]
-							})
-						]
-					}),
-					showImportInfo && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "rounded-xl bg-[#E6F4F2]/75 border border-[#0D7A72]/25 p-3.5 text-xs text-slate-800 space-y-1.5",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-start justify-between gap-2",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-									className: "font-bold text-[#0D7A72] flex items-center gap-1.5",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Як імпортувати отриманий файл аптечки" })]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: () => setShowImportInfo(false),
-									"aria-label": "Закрити підказку",
-									className: "text-slate-500 hover:text-slate-800 p-0.5",
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-3.5 h-3.5" })
-								})]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-								className: "leading-relaxed",
-								children: [
-									"1. Коли вам надіслали файл аптечки у месенджері (Viber, Telegram тощо), просто натисніть на цей файл і оберіть ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "«Відкрити за допомогою» → додаток «Таблетки»" }),
-									" (або збережіть файл у телефон і оберіть його кнопкою «Імпорт аптечки»)."
-								]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-								className: "leading-relaxed",
-								children: [
-									"2. У вікні, що з'явиться в додатку, оберіть потрібну дію: ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "об'єднати обидві аптечки" }),
-									" («Додати до поточної») або ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "перезаписати всю аптечку" }),
-									" («Замінити аптечку»)."
-								]
-							})
-						]
-					}),
-					pendingImport && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "rounded-xl bg-amber-50 border border-amber-200 p-3.5 space-y-2.5 text-xs",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-								className: "font-bold text-slate-900",
-								children: ["Знайдено препаратів у файлі: ", pendingImport.count]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "text-slate-700",
-								children: "Оберіть, як імпортувати список у вашу аптечку:"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex flex-wrap items-center gap-2",
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => handleConfirmImport("merge"),
-										className: "min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white font-semibold hover:bg-[#0A645D] transition",
-										children: "Додати до поточної"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => handleConfirmImport("replace"),
-										className: "min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-600 text-white font-semibold hover:bg-amber-700 transition",
-										children: "Замінити аптечку"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => setPendingImport(null),
-										className: "min-h-[40px] px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold",
-										children: "Скасувати"
-									})
-								]
-							})
-						]
-					}),
-					statusMessage && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						role: "status",
-						className: `rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${statusMessage.type === "success" ? "bg-emerald-50 border border-emerald-200 text-emerald-800" : "bg-rose-50 border border-rose-200 text-rose-800"}`,
-						children: [
-							statusMessage.type === "success" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleAlert, { className: "w-4 h-4 shrink-0 mt-0.5" }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "flex-1",
-								children: statusMessage.text
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => setStatusMessage(null),
-								"aria-label": "Закрити повідомлення",
-								className: "text-current opacity-70 hover:opacity-100",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-3.5 h-3.5" })
-							})
-						]
-					})
-				]
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "relative",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "text",
+							value: searchQuery,
+							onChange: (e) => setSearchQuery(e.target.value),
+							placeholder: "Пошук за назвою, призначенням або застереженням...",
+							className: "w-full min-h-[44px] pl-10 pr-9 rounded-xl bg-white border border-slate-200/80 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/15 transition"
+						}),
+						searchQuery && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setSearchQuery(""),
+							"aria-label": "Очистити пошук",
+							className: "absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 flex items-center justify-center",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-4 h-4" })
+						})
+					]
+				}), statusMessage && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					role: "status",
+					className: `rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${statusMessage.type === "success" ? "bg-emerald-50 border border-emerald-200 text-emerald-800" : "bg-rose-50 border border-rose-200 text-rose-800"}`,
+					children: [
+						statusMessage.type === "success" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleAlert, { className: "w-4 h-4 shrink-0 mt-0.5" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "flex-1",
+							children: statusMessage.text
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setStatusMessage(null),
+							"aria-label": "Закрити повідомлення",
+							className: "text-current opacity-70 hover:opacity-100",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-3.5 h-3.5" })
+						})
+					]
+				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "space-y-2",
@@ -33864,41 +33981,13 @@ var CabinetView = ({ items, categories, medications, cabinetAlerts, onAddItem, o
 					className: "grid grid-cols-1 sm:grid-cols-12 gap-2",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "sm:col-span-6 flex items-center gap-1.5",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "relative flex-1",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-								"aria-label": "Фільтр за категорією",
-								value: categoryFilter,
-								onChange: (e) => setCategoryFilter(e.target.value),
-								className: "w-full min-h-[44px] pl-3.5 pr-9 rounded-xl bg-white border border-slate-200/80 text-sm font-semibold text-slate-800 appearance-none focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/15 transition",
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-										value: "all",
-										children: [
-											"Усі категорії (",
-											activeCabinetItems.length,
-											")"
-										]
-									}),
-									categoryOptions.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-										value: opt.value,
-										children: [
-											opt.label,
-											" (",
-											opt.count,
-											")"
-										]
-									}, opt.value)),
-									uncategorizedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-										value: "uncategorized",
-										children: [
-											"Без категорії (",
-											uncategorizedCount,
-											")"
-										]
-									})
-								]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: "w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" })]
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectDropdown, {
+							ariaLabel: "Фільтр за категорією",
+							value: categoryFilter,
+							options: categoryDropdownOptions,
+							onChange: (val) => setCategoryFilter(val),
+							className: "flex-1 min-w-0",
+							buttonClassName: "font-semibold border-slate-200/80"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							onClick: () => setShowAddCategory((prev) => !prev),
@@ -33907,28 +33996,15 @@ var CabinetView = ({ items, categories, medications, cabinetAlerts, onAddItem, o
 							className: `min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${showAddCategory ? "bg-[#0D7A72] border-[#0D7A72] text-white" : "bg-white border-slate-200/80 text-[#0D7A72] hover:border-[#0D7A72]"}`,
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Категорія" })]
 						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "sm:col-span-6 relative",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-							"aria-label": "Сортування списку",
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "sm:col-span-6",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectDropdown, {
+							ariaLabel: "Сортування списку",
 							value: sortBy,
-							onChange: (e) => setSortBy(e.target.value),
-							className: "w-full min-h-[44px] pl-3.5 pr-9 rounded-xl bg-white border border-slate-200/80 text-sm font-semibold text-slate-800 appearance-none focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/15 transition",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: "urgency",
-									children: "Сортування: за терміном дії"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: "name",
-									children: "Сортування: за назвою (А–Я)"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: "category",
-									children: "Сортування: за категорією"
-								})
-							]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: "w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" })]
+							options: sortDropdownOptions,
+							onChange: (val) => setSortBy(val),
+							buttonClassName: "font-semibold border-slate-200/80"
+						})
 					})]
 				}), showAddCategory && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "rounded-xl bg-white border border-slate-200/80 p-3 space-y-2.5",
@@ -35269,6 +35345,27 @@ var MedicationFormModal = ({ isOpen, profiles, cabinetItems, allMedications = []
 		return Number.isFinite(n) && n >= 1 ? Math.min(365, n) : 1;
 	})();
 	useBodyScrollLock(isOpen);
+	const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({
+		isOpen,
+		onClose
+	});
+	const cabinetOptions = (0, import_react.useMemo)(() => [{
+		value: "",
+		label: "— Ввести вручну (не прив'язувати) —"
+	}, ...cabinetItems.map((item) => ({
+		value: item.id,
+		label: item.name
+	}))], [cabinetItems]);
+	const parentMedOptions = (0, import_react.useMemo)(() => [{
+		value: "",
+		label: "— Оберіть ліки —"
+	}, ...eligibleParentMedications.map((m) => {
+		const pName = profileMap.get(m.profileId)?.name;
+		return {
+			value: m.id,
+			label: `${m.name}${pName ? ` (${pName})` : ""} · ${m.scheduleTimes.join(", ")}`
+		};
+	})], [eligibleParentMedications, profileMap]);
 	if (!isOpen) return null;
 	const formMeta = MEDICATION_FORMS[form] || MEDICATION_FORMS.other;
 	const activeUnitLabel = form === "other" && customForm.trim() ? customForm.trim() : formMeta.shortUnit;
@@ -35385,24 +35482,35 @@ var MedicationFormModal = ({ isOpen, profiles, cabinetItems, allMedications = []
 			onClick: onClose,
 			"aria-hidden": "true"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			style: sheetDragStyle,
 			className: "relative z-10 w-full sm:max-w-xl max-h-[min(92dvh,calc(100dvh-var(--keyboard-inset,0px)-0.75rem))] sm:max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset,0px)-1.5rem))] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "sm:hidden pt-3 pb-1 flex justify-center shrink-0",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "w-10 h-1.5 rounded-full bg-slate-300" })
-				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center justify-between px-5 py-3.5 border-b border-slate-100 shrink-0",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-						id: "med-form-title",
-						className: "text-lg font-bold text-slate-900",
-						children: editingMedication ? "Редагувати ліки" : initialSingleDose ? "Разова доза" : "Нове нагадування"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: onClose,
-						"aria-label": "Закрити",
-						className: "min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-5 h-5" })
+					className: "touch-none select-none shrink-0",
+					...handleTouchBind,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "sm:hidden pt-2.5 pb-1 flex justify-center",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: onClose,
+							"aria-label": "Закрити вікно",
+							className: "py-1.5 px-6 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 transition",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-10 h-1.5 rounded-full bg-slate-300 block" })
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between px-5 py-3.5 border-b border-slate-100",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							id: "med-form-title",
+							className: "text-lg font-bold text-slate-900",
+							children: editingMedication ? "Редагувати ліки" : initialSingleDose ? "Разова доза" : "Нове нагадування"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							"data-no-sheet-drag": "true",
+							onClick: onClose,
+							"aria-label": "Закрити",
+							className: "min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-5 h-5" })
+						})]
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
@@ -35431,24 +35539,12 @@ var MedicationFormModal = ({ isOpen, profiles, cabinetItems, allMedications = []
 										children: "Відв'язати"
 									})]
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectDropdown, {
 									id: "med-cabinet-select",
+									ariaLabel: "Обрати препарат з аптечки",
 									value: cabinetItemId || "",
-									onChange: (e) => applyCabinetItemSelection(e.target.value || void 0),
-									className: "w-full min-h-[44px] px-3 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-900 focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/20 transition",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "",
-										children: "— Ввести вручну (не прив'язувати) —"
-									}), cabinetItems.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-										value: item.id,
-										children: [
-											item.name,
-											" (",
-											formatQuantityWithUnit(item.quantity, item.unit),
-											")",
-											item.purpose ? ` · ${item.purpose}` : ""
-										]
-									}, item.id))]
+									options: cabinetOptions,
+									onChange: (val) => applyCabinetItemSelection(val || void 0)
 								}),
 								selectedCabinetItem && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 									className: "text-[11px] text-slate-600 flex items-center gap-1.5",
@@ -35816,29 +35912,15 @@ var MedicationFormModal = ({ isOpen, profiles, cabinetItems, allMedications = []
 												htmlFor: "med-after-parent",
 												className: "text-xs font-medium text-slate-600",
 												children: "Після якого препарату приймати"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectDropdown, {
 												id: "med-after-parent",
+												ariaLabel: "Після якого препарату приймати",
 												value: afterMedicationId,
-												onChange: (e) => {
-													setAfterMedicationId(e.target.value);
+												options: parentMedOptions,
+												onChange: (val) => {
+													setAfterMedicationId(val);
 													if (error) setError(null);
-												},
-												className: "w-full min-h-[44px] px-3 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-900 focus:border-[#0D7A72] focus:outline-none",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-													value: "",
-													children: "— Оберіть ліки —"
-												}), eligibleParentMedications.map((m) => {
-													const pName = profileMap.get(m.profileId)?.name;
-													return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-														value: m.id,
-														children: [
-															m.name,
-															pName ? ` (${pName})` : "",
-															" · ",
-															m.scheduleTimes.join(", ")
-														]
-													}, m.id);
-												})]
+												}
 											})]
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -36520,6 +36602,10 @@ var ProfileModal = ({ isOpen, editingProfile, onClose, onSave }) => {
 		}
 	}, [isOpen, editingProfile]);
 	useBodyScrollLock(isOpen);
+	const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({
+		isOpen,
+		onClose
+	});
 	if (!isOpen) return null;
 	const handleFileChange = (e) => {
 		const file = e.target.files?.[0];
@@ -36567,174 +36653,182 @@ var ProfileModal = ({ isOpen, editingProfile, onClose, onSave }) => {
 			onClick: onClose,
 			"aria-hidden": "true"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			style: sheetDragStyle,
 			className: "relative z-10 w-full sm:max-w-md max-h-[min(92dvh,calc(100dvh-var(--keyboard-inset,0px)-0.75rem))] sm:max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset,0px)-1.5rem))] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "sm:hidden pt-3 pb-1 flex justify-center shrink-0",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "w-10 h-1.5 rounded-full bg-slate-300" })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center justify-between px-5 py-3.5 border-b border-slate-100 shrink-0",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "touch-none select-none shrink-0",
+				...handleTouchBind,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "sm:hidden pt-2.5 pb-1 flex justify-center",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: onClose,
+						"aria-label": "Закрити вікно",
+						className: "py-1.5 px-6 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 transition",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-10 h-1.5 rounded-full bg-slate-300 block" })
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center justify-between px-5 py-3.5 border-b border-slate-100",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 						id: "profile-modal-title",
 						className: "text-lg font-bold text-slate-900",
 						children: editingProfile ? "Редагувати профіль" : "Додати людину"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
+						"data-no-sheet-drag": "true",
 						onClick: onClose,
 						"aria-label": "Закрити",
 						className: "min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-5 h-5" })
 					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-					onSubmit: handleSubmit,
-					onFocusCapture: scrollFocusedFieldIntoView,
-					className: "overflow-y-auto overscroll-contain touch-auto p-5 space-y-5 flex-1",
-					children: [
-						error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-800",
-							children: error
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center gap-4",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									onClick: () => fileInputRef.current?.click(),
-									"aria-label": "Завантажити фото профілю",
-									className: "relative group shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D7A72]",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileAvatar, {
-										profile: {
-											name: name || "?",
-											color,
-											avatarUrl
-										},
-										size: "2xl",
-										ring: true
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "absolute -bottom-0.5 -right-0.5 w-8 h-8 rounded-full bg-[#0D7A72] text-white border-2 border-white flex items-center justify-center shadow-xs group-hover:bg-[#0A645D] transition",
-										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Camera, { className: "w-4 h-4" })
-									})]
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									ref: fileInputRef,
-									type: "file",
-									accept: "image/*",
-									onChange: handleFileChange,
-									className: "hidden",
-									"aria-label": "Обрати фото для профілю"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "min-w-0 flex-1 space-y-2",
-									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "text-sm font-semibold text-slate-900",
-											children: "Фото профілю"
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "text-xs text-slate-500 leading-relaxed",
-											children: "Допоможе одразу бачити у спільному списку, чиї це ліки."
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex flex-wrap items-center gap-2 pt-0.5",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-												type: "button",
-												onClick: () => fileInputRef.current?.click(),
-												className: "min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition inline-flex items-center gap-1.5 whitespace-nowrap",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Camera, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: avatarUrl ? "Змінити фото" : "Завантажити фото" })]
-											}), avatarUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-												type: "button",
-												onClick: () => setAvatarUrl(void 0),
-												className: "min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1 whitespace-nowrap",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Прибрати" })]
-											})]
-										})
-									]
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "space-y-2",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-									htmlFor: "profile-name",
-									className: "block text-sm font-semibold text-slate-800",
-									children: "Кому нагадувати"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									id: "profile-name",
-									type: "text",
-									value: name,
-									onChange: (e) => {
-										setName(e.target.value);
-										if (error) setError(null);
-									},
-									placeholder: "Ім'я або роль (наприклад, Мама)",
-									className: "w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none"
-								}),
-								!editingProfile && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "flex flex-wrap gap-1.5 pt-1",
-									children: QUICK_NAMES.map((preset) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => setName(preset),
-										className: "min-h-[34px] px-3 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition",
-										children: preset
-									}, preset))
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "space-y-2",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-								className: "block text-sm font-semibold text-slate-800",
-								children: "Категорія"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "flex flex-wrap gap-2",
-								children: RELATIONS.map((rel) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: () => setRelation(rel),
-									className: `min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold transition ${relation === rel ? "bg-[#0D7A72] text-white" : "bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300"}`,
-									children: RELATION_LABELS[rel]
-								}, rel))
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "space-y-2",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-								className: "block text-sm font-semibold text-slate-800",
-								children: "Колір профілю"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "flex items-center gap-3",
-								children: COLORS.map((c) => {
-									const style = PROFILE_COLOR_STYLES[c];
-									const active = color === c;
-									return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => setColor(c),
-										"aria-label": style.label,
-										className: `min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition ${active ? "ring-2 ring-offset-2 ring-slate-900" : ""} ${style.bg}`,
-										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `w-4 h-4 rounded-full ${style.dot}` })
-									}, c);
-								})
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center gap-3 pt-2 pb-safe",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				})]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				onSubmit: handleSubmit,
+				onFocusCapture: scrollFocusedFieldIntoView,
+				className: "overflow-y-auto overscroll-contain touch-auto p-5 space-y-5 flex-1",
+				children: [
+					error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-800",
+						children: error
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-4",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
-								onClick: onClose,
-								className: "min-h-[48px] px-4 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition",
-								children: "Скасувати"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "submit",
-								className: "flex-1 min-h-[48px] px-5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition",
-								children: editingProfile ? "Зберегти" : "Додати профіль"
-							})]
-						})
-					]
-				})
-			]
+								onClick: () => fileInputRef.current?.click(),
+								"aria-label": "Завантажити фото профілю",
+								className: "relative group shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D7A72]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileAvatar, {
+									profile: {
+										name: name || "?",
+										color,
+										avatarUrl
+									},
+									size: "2xl",
+									ring: true
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "absolute -bottom-0.5 -right-0.5 w-8 h-8 rounded-full bg-[#0D7A72] text-white border-2 border-white flex items-center justify-center shadow-xs group-hover:bg-[#0A645D] transition",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Camera, { className: "w-4 h-4" })
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								ref: fileInputRef,
+								type: "file",
+								accept: "image/*",
+								onChange: handleFileChange,
+								className: "hidden",
+								"aria-label": "Обрати фото для профілю"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "min-w-0 flex-1 space-y-2",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-sm font-semibold text-slate-900",
+										children: "Фото профілю"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-xs text-slate-500 leading-relaxed",
+										children: "Допоможе одразу бачити у спільному списку, чиї це ліки."
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex flex-wrap items-center gap-2 pt-0.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											onClick: () => fileInputRef.current?.click(),
+											className: "min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition inline-flex items-center gap-1.5 whitespace-nowrap",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Camera, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: avatarUrl ? "Змінити фото" : "Завантажити фото" })]
+										}), avatarUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											onClick: () => setAvatarUrl(void 0),
+											className: "min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1 whitespace-nowrap",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Прибрати" })]
+										})]
+									})
+								]
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+								htmlFor: "profile-name",
+								className: "block text-sm font-semibold text-slate-800",
+								children: "Кому нагадувати"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								id: "profile-name",
+								type: "text",
+								value: name,
+								onChange: (e) => {
+									setName(e.target.value);
+									if (error) setError(null);
+								},
+								placeholder: "Ім'я або роль (наприклад, Мама)",
+								className: "w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none"
+							}),
+							!editingProfile && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "flex flex-wrap gap-1.5 pt-1",
+								children: QUICK_NAMES.map((preset) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => setName(preset),
+									className: "min-h-[34px] px-3 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition",
+									children: preset
+								}, preset))
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+							className: "block text-sm font-semibold text-slate-800",
+							children: "Категорія"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "flex flex-wrap gap-2",
+							children: RELATIONS.map((rel) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => setRelation(rel),
+								className: `min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold transition ${relation === rel ? "bg-[#0D7A72] text-white" : "bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300"}`,
+								children: RELATION_LABELS[rel]
+							}, rel))
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+							className: "block text-sm font-semibold text-slate-800",
+							children: "Колір профілю"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "flex items-center gap-3",
+							children: COLORS.map((c) => {
+								const style = PROFILE_COLOR_STYLES[c];
+								const active = color === c;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => setColor(c),
+									"aria-label": style.label,
+									className: `min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition ${active ? "ring-2 ring-offset-2 ring-slate-900" : ""} ${style.bg}`,
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `w-4 h-4 rounded-full ${style.dot}` })
+								}, c);
+							})
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-3 pt-2 pb-safe",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: onClose,
+							className: "min-h-[48px] px-4 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition",
+							children: "Скасувати"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "submit",
+							className: "flex-1 min-h-[48px] px-5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition",
+							children: editingProfile ? "Зберегти" : "Додати профіль"
+						})]
+					})
+				]
+			})]
 		})]
 	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AvatarCropperModal, {
 		imageSrc: rawImageSrc,
@@ -36995,143 +37089,6 @@ var ReminderAlertModal = ({ alert, hideSelfIdentity = false, onTake, onSnooze10,
 		})
 	});
 };
-// src/components/FamilyView.tsx
-var FamilyView = ({ profiles, medications, logs, now, onAddProfile, onEditProfile, onDeleteProfile, onAddMedicationForProfile, onOpenScheduleForProfile }) => {
-	const [confirmDeleteId, setConfirmDeleteId] = (0, import_react.useState)(null);
-	const todayKey = getTodayKey();
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "space-y-6",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "flex items-center justify-between gap-4",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
-				className: "text-xl sm:text-2xl font-bold tracking-tight text-slate-900",
-				children: "Профілі родини"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "text-sm text-slate-500 mt-0.5",
-				children: "Окремий розклад ліків для вас, дитини та інших близьких."
-			})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				onClick: onAddProfile,
-				className: "min-h-[44px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserPlus, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Додати" })]
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100",
-			children: profiles.map((profile) => {
-				const activeMeds = medications.filter((m) => m.profileId === profile.id && m.active && !isMedicationArchived(m));
-				const todayDoses = buildDailyDoses(medications, profiles, logs, todayKey, profile.id, now);
-				const takenToday = todayDoses.filter((d) => d.state === "taken").length;
-				const isConfirming = confirmDeleteId === profile.id;
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "p-4 sm:p-5 space-y-3.5",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex items-center justify-between gap-3",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center gap-3.5 flex-1 min-w-0",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: () => onEditProfile(profile),
-								"aria-label": `Змінити фото профілю ${profile.name}`,
-								className: "relative shrink-0 rounded-full group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D7A72]",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileAvatar, {
-									profile,
-									size: "xl",
-									ring: true
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border border-slate-200 text-slate-700 flex items-center justify-center shadow-xs group-hover:bg-[#E6F4F2] group-hover:text-[#0D7A72] transition",
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Camera, { className: "w-3.5 h-3.5" })
-								})]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: () => onOpenScheduleForProfile(profile.id),
-								className: "min-w-0 flex-1 text-left group",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex items-center gap-1.5",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-										className: "text-base font-bold text-slate-900 truncate group-hover:text-[#0D7A72] transition",
-										children: profile.name
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronRight, { className: "w-4 h-4 text-slate-400 shrink-0" })]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-									className: "text-xs text-slate-500 mt-0.5",
-									children: [
-										RELATION_LABELS[profile.relation],
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "mx-1.5",
-											"aria-hidden": "true",
-											children: "·"
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-											className: "tabular-nums",
-											children: ["Активних ліків: ", activeMeds.length]
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "mx-1.5",
-											"aria-hidden": "true",
-											children: "·"
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-											className: "tabular-nums",
-											children: [
-												"Сьогодні: ",
-												takenToday,
-												" з ",
-												todayDoses.length
-											]
-										})
-									]
-								})]
-							})]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: () => onEditProfile(profile),
-							"aria-label": `Редагувати профіль ${profile.name}`,
-							className: "min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition shrink-0",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "w-4 h-4" })
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex flex-wrap items-center gap-2",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: () => onAddMedicationForProfile(profile.id),
-								className: "min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition inline-flex items-center gap-1.5",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Додати ліки" })]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => onOpenScheduleForProfile(profile.id),
-								className: "min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200/80 transition",
-								children: "Відкрити розклад"
-							}),
-							profiles.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: !isConfirming ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: () => setConfirmDeleteId(profile.id),
-								className: "min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Видалити" })]
-							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center gap-1.5 ml-auto",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: () => {
-										onDeleteProfile(profile.id);
-										setConfirmDeleteId(null);
-									},
-									className: "min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition",
-									children: "Видалити профіль і ліки"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: () => setConfirmDeleteId(null),
-									className: "min-h-[40px] px-2.5 py-1.5 rounded-xl text-slate-500 text-xs font-semibold",
-									children: "Ні"
-								})]
-							}) })
-						]
-					})]
-				}, profile.id);
-			})
-		})]
-	});
-};
 // src/utils/backup.ts
 var VALID_FORMS = new Set(Object.keys(MEDICATION_FORMS));
 var VALID_COLORS = new Set(Object.keys(PROFILE_COLOR_STYLES));
@@ -37301,13 +37258,16 @@ function parseAndValidateBackupJSON(rawText) {
 	let notificationSettings;
 	if (obj.notificationSettings && typeof obj.notificationSettings === "object") {
 		const ns = obj.notificationSettings;
+		const rawScale = typeof ns.widgetFontScale === "number" && Number.isFinite(ns.widgetFontScale) ? ns.widgetFontScale : 1;
+		const widgetFontScale = Math.round(Math.max(.85, Math.min(1.25, rawScale)) * 100) / 100;
 		notificationSettings = {
 			enabled: typeof ns.enabled === "boolean" ? ns.enabled : true,
 			soundEnabled: typeof ns.soundEnabled === "boolean" ? ns.soundEnabled : true,
 			vibrationEnabled: typeof ns.vibrationEnabled === "boolean" ? ns.vibrationEnabled : true,
 			melody: isValidMelodyId(ns.melody) ? ns.melody : DEFAULT_MELODY_ID,
 			hideMedNameInTray: Boolean(ns.hideMedNameInTray),
-			largeFont: Boolean(ns.largeFont)
+			largeFont: Boolean(ns.largeFont),
+			widgetFontScale
 		};
 	}
 	return {
@@ -37329,6 +37289,563 @@ function parseAndValidateBackupJSON(rawText) {
 		}
 	};
 }
+// src/components/BackupSettingsView.tsx
+var BackupSettingsView = ({ profiles, medications, logs, cabinetItems, settings, onImportBackup, onImportCabinetItems }) => {
+	const fullFileInputRef = (0, import_react.useRef)(null);
+	const cabinetFileInputRef = (0, import_react.useRef)(null);
+	const [pendingImport, setPendingImport] = (0, import_react.useState)(null);
+	const [backupMessage, setBackupMessage] = (0, import_react.useState)(null);
+	const [showCabinetImportInfo, setShowCabinetImportInfo] = (0, import_react.useState)(false);
+	const [pendingCabinetImport, setPendingCabinetImport] = (0, import_react.useState)(null);
+	const [cabinetMessage, setCabinetMessage] = (0, import_react.useState)(null);
+	const activeCabinetItems = (0, import_react.useMemo)(() => cabinetItems.filter((item) => !item.disposedAt), [cabinetItems]);
+	const handleExportJSON = async () => {
+		setBackupMessage(null);
+		const payload = createBackupPayload({
+			profiles,
+			medications,
+			logs,
+			cabinetItems,
+			notificationSettings: settings
+		});
+		try {
+			const saved = await downloadBackupJSON(payload);
+			setBackupMessage({
+				type: "success",
+				text: `Файл «${saved.filename}» збережено в папку «${saved.location}».`
+			});
+		} catch (err) {
+			setBackupMessage({
+				type: "error",
+				text: err instanceof Error ? err.message : "Не вдалося зберегти файл резервної копії. Спробуйте ще раз."
+			});
+		}
+	};
+	const handleShareBackup = async () => {
+		setBackupMessage(null);
+		const payload = createBackupPayload({
+			profiles,
+			medications,
+			logs,
+			cabinetItems,
+			notificationSettings: settings
+		});
+		try {
+			await shareBackupFile(payload);
+		} catch (err) {
+			setBackupMessage({
+				type: "error",
+				text: err instanceof Error ? err.message : "Не вдалося відкрити меню надсилання файлу."
+			});
+		}
+	};
+	const handleFullFileSelected = async (e) => {
+		const file = e.target.files?.[0];
+		e.target.value = "";
+		if (!file) return;
+		setBackupMessage(null);
+		try {
+			const parsed = parseAndValidateBackupJSON(await file.text());
+			setPendingImport(parsed);
+		} catch (err) {
+			setPendingImport(null);
+			setBackupMessage({
+				type: "error",
+				text: err instanceof Error ? err.message : "Не вдалося прочитати файл JSON."
+			});
+		}
+	};
+	const handleConfirmFullImport = () => {
+		if (!pendingImport) return;
+		onImportBackup(pendingImport.data);
+		setBackupMessage({
+			type: "success",
+			text: `Дані успішно перенесено: профілів — ${pendingImport.stats.profilesCount}, ліків — ${pendingImport.stats.medicationsCount}, відміток історії — ${pendingImport.stats.logsCount}.`
+		});
+		setPendingImport(null);
+	};
+	const handleShareCabinetExcel = async () => {
+		setCabinetMessage(null);
+		const listToShare = activeCabinetItems;
+		if (listToShare.length === 0) {
+			setCabinetMessage({
+				type: "error",
+				text: "Аптечка порожня — немає що поширювати."
+			});
+			return;
+		}
+		try {
+			const res = await shareCabinetExcelFile(listToShare, "Усі категорії");
+			if (!res.shared) setCabinetMessage({
+				type: "success",
+				text: `Таблицю Excel «${res.filename}» збережено в «${res.location || "Завантаження"}».`
+			});
+		} catch (err) {
+			setCabinetMessage({
+				type: "error",
+				text: err instanceof Error ? err.message : "Не вдалося сформувати таблицю Excel."
+			});
+		}
+	};
+	const handleShareCabinetBackup = async () => {
+		setCabinetMessage(null);
+		if (cabinetItems.length === 0) {
+			setCabinetMessage({
+				type: "error",
+				text: "Аптечка порожня — немає що експортувати."
+			});
+			return;
+		}
+		try {
+			await shareCabinetBackupFile(cabinetItems);
+		} catch (err) {
+			setCabinetMessage({
+				type: "error",
+				text: err instanceof Error ? err.message : "Не вдалося експортувати файл аптечки."
+			});
+		}
+	};
+	const handleCabinetFileSelected = async (e) => {
+		const file = e.target.files?.[0];
+		e.target.value = "";
+		if (!file) return;
+		setCabinetMessage(null);
+		try {
+			const parsed = parseAndValidateCabinetJSON(await file.text());
+			setPendingCabinetImport(parsed);
+		} catch (err) {
+			setPendingCabinetImport(null);
+			setCabinetMessage({
+				type: "error",
+				text: err instanceof Error ? err.message : "Не вдалося прочитати файл аптечки."
+			});
+		}
+	};
+	const handleConfirmCabinetImport = (mode) => {
+		if (!pendingCabinetImport) return;
+		onImportCabinetItems(pendingCabinetImport.items, mode);
+		setCabinetMessage({
+			type: "success",
+			text: mode === "merge" ? `До аптечки додано ${pendingCabinetImport.count} поз.` : `Аптечку оновлено з файлу (${pendingCabinetImport.count} поз.).`
+		});
+		setPendingCabinetImport(null);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "space-y-5",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-start gap-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileJson, { className: "w-5 h-5" })
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							className: "text-base font-bold text-slate-900",
+							children: "Перенесення даних та повний бекап"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "text-xs text-slate-600 mt-1 leading-relaxed",
+							children: [
+								"Копія містить усі профілі, курси ліків, аптечку та історію прийомів у файлі ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: ".txt" }),
+								" (також підтримуються старі файли ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: ".json" }),
+								"). Перешліть файл у Viber чи Telegram, а на іншому телефоні просто відкрийте його або завантажте кнопкою нижче."
+							]
+						})] })]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						ref: fullFileInputRef,
+						type: "file",
+						accept: ".txt,.json,text/plain,application/json,application/octet-stream,*/*",
+						onChange: handleFullFileSelected,
+						className: "hidden",
+						"aria-label": "Обрати файл резервної копії для імпорту"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex flex-wrap items-center gap-2.5",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: handleShareBackup,
+								className: "min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Надіслати файл копії" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: handleExportJSON,
+								className: "min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Зберегти файл (.txt)" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => fullFileInputRef.current?.click(),
+								className: "min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Завантажити файл копії" })]
+							})
+						]
+					}),
+					pendingImport && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-xl bg-amber-50 border border-amber-200 p-4 space-y-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "text-xs text-slate-800 space-y-1",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "font-bold text-slate-900",
+									children: "Підтвердіть імпорт даних"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "tabular-nums",
+									children: [
+										"У файлі знайдено: профілів — ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: pendingImport.stats.profilesCount }),
+										" · курсів ліків (разом з архівом) — ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: pendingImport.stats.medicationsCount }),
+										" · аптечка — ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: pendingImport.stats.cabinetCount }),
+										" · відміток історії — ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: pendingImport.stats.logsCount }),
+										"."
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-amber-800",
+									children: "Поточні дані на цьому пристрої будуть замінені даними з файлу."
+								})
+							]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: handleConfirmFullImport,
+								className: "min-h-[42px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition",
+								children: "Замінити та імпортувати"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => setPendingImport(null),
+								className: "min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition",
+								children: "Скасувати"
+							})]
+						})]
+					}),
+					backupMessage && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						role: "status",
+						className: `rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${backupMessage.type === "success" ? "bg-emerald-50 border border-emerald-200 text-emerald-800" : "bg-rose-50 border border-rose-200 text-rose-800"}`,
+						children: [backupMessage.type === "success" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleAlert, { className: "w-4 h-4 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: backupMessage.text })]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-start gap-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BriefcaseMedical, { className: "w-5 h-5" })
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							className: "text-base font-bold text-slate-900",
+							children: "Експорт та імпорт аптечки"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-xs text-slate-600 mt-1 leading-relaxed",
+							children: "Сформуйте таблицю Excel для друку чи перегляду, поділіться списком препаратів аптечки або перенесіть лише аптечку між пристроями."
+						})] })]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						ref: cabinetFileInputRef,
+						type: "file",
+						accept: ".txt,.json,text/plain,application/json,application/octet-stream,*/*",
+						onChange: handleCabinetFileSelected,
+						className: "hidden",
+						"aria-label": "Імпортувати файл аптечки"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex flex-wrap items-center gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: handleShareCabinetExcel,
+								disabled: activeCabinetItems.length === 0,
+								className: "min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Поділитись списком (Excel)" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: handleShareCabinetBackup,
+								disabled: cabinetItems.length === 0,
+								className: "min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Експорт аптечки" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "inline-flex items-center gap-1.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => cabinetFileInputRef.current?.click(),
+									className: "min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] transition inline-flex items-center gap-1.5 whitespace-nowrap",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Імпорт аптечки" })]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => setShowCabinetImportInfo((prev) => !prev),
+									"aria-label": "Інструкція з імпорту аптечки",
+									"aria-expanded": showCabinetImportInfo,
+									className: `w-10 h-10 rounded-xl border text-xs font-bold transition flex items-center justify-center shrink-0 ${showCabinetImportInfo ? "bg-[#0D7A72] border-[#0D7A72] text-white" : "bg-white border-slate-200/80 text-[#0D7A72] hover:border-[#0D7A72]"}`,
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { className: "w-4 h-4" })
+								})]
+							})
+						]
+					}),
+					showCabinetImportInfo && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-xl bg-[#E6F4F2]/75 border border-[#0D7A72]/25 p-3.5 text-xs text-slate-800 space-y-1.5",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-start justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "font-bold text-[#0D7A72] flex items-center gap-1.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Як імпортувати отриманий файл аптечки" })]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => setShowCabinetImportInfo(false),
+									"aria-label": "Закрити підказку",
+									className: "text-slate-500 hover:text-slate-800 p-0.5",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-3.5 h-3.5" })
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "leading-relaxed",
+								children: [
+									"1. Коли вам надіслали файл аптечки у месенджері (Viber, Telegram тощо), просто натисніть на цей файл і оберіть ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "«Відкрити за допомогою» → додаток «Таблетки»" }),
+									" (або збережіть файл у телефон і оберіть його кнопкою «Імпорт аптечки»)."
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "leading-relaxed",
+								children: [
+									"2. У вікні, що з'явиться в додатку, оберіть потрібну дію: ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "об'єднати обидві аптечки" }),
+									" («Додати до поточної») або ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "перезаписати всю аптечку" }),
+									" («Замінити аптечку»)."
+								]
+							})
+						]
+					}),
+					pendingCabinetImport && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-xl bg-amber-50 border border-amber-200 p-3.5 space-y-2.5 text-xs",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "font-bold text-slate-900",
+								children: ["Знайдено препаратів у файлі: ", pendingCabinetImport.count]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-slate-700",
+								children: "Оберіть, як імпортувати список у вашу аптечку:"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap items-center gap-2",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => handleConfirmCabinetImport("merge"),
+										className: "min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white font-semibold hover:bg-[#0A645D] transition",
+										children: "Додати до поточної"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => handleConfirmCabinetImport("replace"),
+										className: "min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-600 text-white font-semibold hover:bg-amber-700 transition",
+										children: "Замінити аптечку"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => setPendingCabinetImport(null),
+										className: "min-h-[40px] px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold",
+										children: "Скасувати"
+									})
+								]
+							})
+						]
+					}),
+					cabinetMessage && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						role: "status",
+						className: `rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${cabinetMessage.type === "success" ? "bg-emerald-50 border border-emerald-200 text-emerald-800" : "bg-rose-50 border border-rose-200 text-rose-800"}`,
+						children: [
+							cabinetMessage.type === "success" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleAlert, { className: "w-4 h-4 shrink-0 mt-0.5" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "flex-1",
+								children: cabinetMessage.text
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => setCabinetMessage(null),
+								"aria-label": "Закрити повідомлення",
+								className: "text-current opacity-70 hover:opacity-100",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-3.5 h-3.5" })
+							})
+						]
+					})
+				]
+			}),
+			!isNativeAndroidApp() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rounded-2xl bg-white border border-slate-200/80 p-5 space-y-3.5",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-start gap-3",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Smartphone, { className: "w-5 h-5" })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "text-base font-bold text-slate-900",
+						children: "Встановити додаток на телефон"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-xs text-slate-600 mt-1 leading-relaxed",
+						children: "«Таблетки» працює як окремий мобільний додаток на головному екрані iPhone та Android без інтернету."
+					})] })]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PWAInstallButton, {
+					variant: "primary",
+					showFallbackGuide: true
+				})]
+			})
+		]
+	});
+};
+// src/components/FamilyView.tsx
+var FamilyView = ({ profiles, medications, logs, now, onAddProfile, onEditProfile, onDeleteProfile, onAddMedicationForProfile, onOpenScheduleForProfile }) => {
+	const [confirmDeleteId, setConfirmDeleteId] = (0, import_react.useState)(null);
+	const todayKey = getTodayKey();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "space-y-6",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex items-center justify-between gap-4",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+				className: "text-xl sm:text-2xl font-bold tracking-tight text-slate-900",
+				children: "Профілі родини"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm text-slate-500 mt-0.5",
+				children: "Окремий розклад ліків для вас, дитини та інших близьких."
+			})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				onClick: onAddProfile,
+				className: "min-h-[44px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserPlus, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Додати" })]
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100",
+			children: profiles.map((profile) => {
+				const activeMeds = medications.filter((m) => m.profileId === profile.id && m.active && !isMedicationArchived(m));
+				const todayDoses = buildDailyDoses(medications, profiles, logs, todayKey, profile.id, now);
+				const takenToday = todayDoses.filter((d) => d.state === "taken").length;
+				const isConfirming = confirmDeleteId === profile.id;
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "p-4 sm:p-5 space-y-3.5",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between gap-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-3.5 flex-1 min-w-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => onEditProfile(profile),
+								"aria-label": `Змінити фото профілю ${profile.name}`,
+								className: "relative shrink-0 rounded-full group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D7A72]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileAvatar, {
+									profile,
+									size: "xl",
+									ring: true
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white border border-slate-200 text-slate-700 flex items-center justify-center shadow-xs group-hover:bg-[#E6F4F2] group-hover:text-[#0D7A72] transition",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Camera, { className: "w-3.5 h-3.5" })
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => onOpenScheduleForProfile(profile.id),
+								className: "min-w-0 flex-1 text-left group",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center gap-1.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+										className: "text-base font-bold text-slate-900 truncate group-hover:text-[#0D7A72] transition",
+										children: profile.name
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronRight, { className: "w-4 h-4 text-slate-400 shrink-0" })]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "text-xs text-slate-500 mt-0.5",
+									children: [
+										RELATION_LABELS[profile.relation],
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "mx-1.5",
+											"aria-hidden": "true",
+											children: "·"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "tabular-nums",
+											children: ["Активних ліків: ", activeMeds.length]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "mx-1.5",
+											"aria-hidden": "true",
+											children: "·"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "tabular-nums",
+											children: [
+												"Сьогодні: ",
+												takenToday,
+												" з ",
+												todayDoses.length
+											]
+										})
+									]
+								})]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => onEditProfile(profile),
+							"aria-label": `Редагувати профіль ${profile.name}`,
+							className: "min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition shrink-0",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "w-4 h-4" })
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex flex-wrap items-center gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => onAddMedicationForProfile(profile.id),
+								className: "min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition inline-flex items-center gap-1.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Додати ліки" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => onOpenScheduleForProfile(profile.id),
+								className: "min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200/80 transition",
+								children: "Відкрити розклад"
+							}),
+							profiles.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: !isConfirming ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => setConfirmDeleteId(profile.id),
+								className: "min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Видалити" })]
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center gap-1.5 ml-auto",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => {
+										onDeleteProfile(profile.id);
+										setConfirmDeleteId(null);
+									},
+									className: "min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition",
+									children: "Видалити профіль і ліки"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => setConfirmDeleteId(null),
+									className: "min-h-[40px] px-2.5 py-1.5 rounded-xl text-slate-500 text-xs font-semibold",
+									children: "Ні"
+								})]
+							}) })
+						]
+					})]
+				}, profile.id);
+			})
+		})]
+	});
+};
 // src/utils/notifications.ts
 var sharedAudioCtx = null;
 var sharedChimeAudio = null;
@@ -37684,85 +38201,10 @@ var SoundCheckBanner = ({ permission, settings, deviceSoundStatus, onEnableAppSo
 	});
 };
 // src/components/NotificationsView.tsx
-var NotificationsView = ({ permission, settings, deviceSoundStatus, medications, profiles, logs, cabinetItems, scheduledTestCountdown, onEnableNotifications, onUpdateSettings, onOpenDeviceSettings, onRefreshSoundStatus, onTestNow, onTestDelayed, onImportBackup }) => {
-	const fileInputRef = (0, import_react.useRef)(null);
-	const [pendingImport, setPendingImport] = (0, import_react.useState)(null);
-	const [backupMessage, setBackupMessage] = (0, import_react.useState)(null);
-	const handleExportJSON = async () => {
-		setBackupMessage(null);
-		const payload = createBackupPayload({
-			profiles,
-			medications,
-			logs,
-			cabinetItems,
-			notificationSettings: settings
-		});
-		try {
-			const saved = await downloadBackupJSON(payload);
-			setBackupMessage({
-				type: "success",
-				text: `Файл «${saved.filename}» збережено в папку «${saved.location}».`
-			});
-		} catch (err) {
-			setBackupMessage({
-				type: "error",
-				text: err instanceof Error ? err.message : "Не вдалося зберегти файл резервної копії. Спробуйте ще раз."
-			});
-		}
-	};
-	const handleShareBackup = async () => {
-		setBackupMessage(null);
-		const payload = createBackupPayload({
-			profiles,
-			medications,
-			logs,
-			cabinetItems,
-			notificationSettings: settings
-		});
-		try {
-			await shareBackupFile(payload);
-		} catch (err) {
-			setBackupMessage({
-				type: "error",
-				text: err instanceof Error ? err.message : "Не вдалося відкрити меню надсилання файлу."
-			});
-		}
-	};
-	const handleFileSelected = async (e) => {
-		const file = e.target.files?.[0];
-		e.target.value = "";
-		if (!file) return;
-		setBackupMessage(null);
-		try {
-			const parsed = parseAndValidateBackupJSON(await file.text());
-			setPendingImport(parsed);
-		} catch (err) {
-			setPendingImport(null);
-			setBackupMessage({
-				type: "error",
-				text: err instanceof Error ? err.message : "Не вдалося прочитати файл JSON."
-			});
-		}
-	};
-	const handleConfirmImport = () => {
-		if (!pendingImport) return;
-		onImportBackup(pendingImport.data);
-		setBackupMessage({
-			type: "success",
-			text: `Дані успішно перенесено: профілів — ${pendingImport.stats.profilesCount}, ліків — ${pendingImport.stats.medicationsCount}, відміток історії — ${pendingImport.stats.logsCount}.`
-		});
-		setPendingImport(null);
-	};
+var NotificationsView = ({ permission, settings, deviceSoundStatus, scheduledTestCountdown, onEnableNotifications, onUpdateSettings, onOpenDeviceSettings, onRefreshSoundStatus, onTestNow, onTestDelayed }) => {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "space-y-6",
+		className: "space-y-5",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
-				className: "text-xl sm:text-2xl font-bold tracking-tight text-slate-900",
-				children: "Сповіщення та дані"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "text-sm text-slate-500 mt-0.5",
-				children: "Налаштуйте нагадування на телефон та резервне копіювання даних."
-			})] }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SoundCheckBanner, {
 				permission,
 				settings,
@@ -37984,176 +38426,548 @@ var NotificationsView = ({ permission, settings, deviceSoundStatus, medications,
 							className: `relative w-12 h-7 rounded-full transition-colors shrink-0 ${settings.hideMedNameInTray ? "bg-[#0D7A72]" : "bg-slate-200"}`,
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${settings.hideMedNameInTray ? "translate-x-6" : "translate-x-1"}` })
 						})]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "p-4 sm:p-5 flex items-center justify-between gap-4",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center gap-3",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "w-5 h-5" })
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "text-sm font-semibold text-slate-900",
-								children: "Великий шрифт"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "text-xs text-slate-500",
-								children: "Збільшити розмір шрифтів та елементів інтерфейсу для зручності"
-							})] })]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							role: "switch",
-							"aria-checked": Boolean(settings.largeFont),
-							onClick: () => onUpdateSettings({ largeFont: !Boolean(settings.largeFont) }),
-							className: `relative w-12 h-7 rounded-full transition-colors shrink-0 ${settings.largeFont ? "bg-[#0D7A72]" : "bg-slate-200"}`,
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${settings.largeFont ? "translate-x-6" : "translate-x-1"}` })
-						})]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "p-4 sm:p-5 bg-slate-50/80 border-t border-slate-100 space-y-2",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "text-xs font-semibold text-slate-500",
-							children: "Приклад оформлення:"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: `rounded-xl bg-white border border-slate-200 p-4 transition-all ${settings.largeFont ? "text-lg space-y-2 font-medium" : "text-sm space-y-1"}`,
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "font-bold text-slate-900",
-								children: "Час прийому: Вітамін D3"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "text-slate-600",
-								children: "Мені · 1 таблетка · Після їжі"
-							})]
-						})]
 					})
 				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex items-start gap-3",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileJson, { className: "w-5 h-5" })
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-							className: "text-base font-bold text-slate-900",
-							children: "Перенесення даних на інший пристрій"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-							className: "text-xs text-slate-600 mt-1 leading-relaxed",
-							children: [
-								"Копія зберігається у зручному текстовому файлі ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: ".txt" }),
-								" (також підтримуються старі файли ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: ".json" }),
-								"). Ви можете одразу переслати файл у Viber чи Telegram, а на іншому телефоні просто натиснути на отриманий файл і обрати «Таблетки» або завантажити його кнопкою нижче."
-							]
-						})] })]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						ref: fileInputRef,
-						type: "file",
-						accept: ".txt,.json,text/plain,application/json,application/octet-stream,*/*",
-						onChange: handleFileSelected,
-						className: "hidden",
-						"aria-label": "Обрати файл резервної копії для імпорту"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex flex-wrap items-center gap-2.5",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: handleShareBackup,
-								className: "min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Надіслати файл копії" })]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: handleExportJSON,
-								className: "min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Зберегти файл (.txt)" })]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: () => fileInputRef.current?.click(),
-								className: "min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Завантажити файл копії" })]
-							})
-						]
-					}),
-					pendingImport && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "rounded-xl bg-amber-50 border border-amber-200 p-4 space-y-3",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "text-xs text-slate-800 space-y-1",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "font-bold text-slate-900",
-									children: "Підтвердіть імпорт даних"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-									className: "tabular-nums",
-									children: [
-										"У файлі знайдено: профілів — ",
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: pendingImport.stats.profilesCount }),
-										" · курсів ліків (разом з архівом) — ",
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: pendingImport.stats.medicationsCount }),
-										" · аптечка — ",
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: pendingImport.stats.cabinetCount }),
-										" · відміток історії — ",
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: pendingImport.stats.logsCount }),
-										"."
-									]
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "text-amber-800",
-									children: "Поточні дані на цьому пристрої будуть замінені даними з файлу."
-								})
-							]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center gap-2",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: handleConfirmImport,
-								className: "min-h-[42px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition",
-								children: "Замінити та імпортувати"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => setPendingImport(null),
-								className: "min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition",
-								children: "Скасувати"
-							})]
-						})]
-					}),
-					backupMessage && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						role: "status",
-						className: `rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${backupMessage.type === "success" ? "bg-emerald-50 border border-emerald-200 text-emerald-800" : "bg-rose-50 border border-rose-200 text-rose-800"}`,
-						children: [backupMessage.type === "success" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleAlert, { className: "w-4 h-4 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: backupMessage.text })]
-					})
-				]
-			}),
-			!isNativeAndroidApp() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "rounded-2xl bg-white border border-slate-200/80 p-5 space-y-3.5",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-start gap-3",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Smartphone, { className: "w-5 h-5" })
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-						className: "text-base font-bold text-slate-900",
-						children: "Встановити додаток на телефон"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "text-xs text-slate-600 mt-1 leading-relaxed",
-						children: "«Таблетки» працює як окремий мобільний додаток на головному екрані iPhone та Android без інтернету."
-					})] })]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PWAInstallButton, {
-					variant: "primary",
-					showFallbackGuide: true
-				})]
 			})
 		]
 	});
 };
+// src/components/WidgetSettingsView.tsx
+var FONT_SCALE_PRESETS = [
+	{
+		scale: .85,
+		label: "Дрібний",
+		percent: "85%"
+	},
+	{
+		scale: 1,
+		label: "Стандарт",
+		percent: "100%"
+	},
+	{
+		scale: 1.15,
+		label: "Великий",
+		percent: "115%"
+	},
+	{
+		scale: 1.25,
+		label: "Максимум",
+		percent: "125%"
+	}
+];
+var PREVIEW_SIZE_CLASSES = {
+	"0.85": {
+		title: "text-[13px]",
+		badge: "text-[9px]",
+		date: "text-[9px]",
+		sectionLabel: "text-[11px]",
+		heroTime: "text-[18px]",
+		heroName: "text-[12px]",
+		heroDetails: "text-[10px]",
+		btnPrimary: "text-[10.5px]",
+		snoozeLabel: "text-[8px]",
+		btnSnooze: "text-[9.5px]",
+		chipTime: "text-[10px]",
+		chipTitle: "text-[9px]",
+		chipStatus: "text-[8px]",
+		footer: "text-[9.5px]"
+	},
+	"0.9": {
+		title: "text-[14px]",
+		badge: "text-[9.5px]",
+		date: "text-[9.5px]",
+		sectionLabel: "text-[11.5px]",
+		heroTime: "text-[19px]",
+		heroName: "text-[13px]",
+		heroDetails: "text-[10.5px]",
+		btnPrimary: "text-[11px]",
+		snoozeLabel: "text-[8.5px]",
+		btnSnooze: "text-[10px]",
+		chipTime: "text-[10.5px]",
+		chipTitle: "text-[9.5px]",
+		chipStatus: "text-[8.5px]",
+		footer: "text-[10px]"
+	},
+	"0.95": {
+		title: "text-[15px]",
+		badge: "text-[10px]",
+		date: "text-[10px]",
+		sectionLabel: "text-[12px]",
+		heroTime: "text-[20px]",
+		heroName: "text-[13.5px]",
+		heroDetails: "text-[11px]",
+		btnPrimary: "text-[11.5px]",
+		snoozeLabel: "text-[9px]",
+		btnSnooze: "text-[10.5px]",
+		chipTime: "text-[11px]",
+		chipTitle: "text-[10px]",
+		chipStatus: "text-[9px]",
+		footer: "text-[10.5px]"
+	},
+	"1": {
+		title: "text-[16px]",
+		badge: "text-[11px]",
+		date: "text-[10.5px]",
+		sectionLabel: "text-[13px]",
+		heroTime: "text-[22px]",
+		heroName: "text-[14.5px]",
+		heroDetails: "text-[11.5px]",
+		btnPrimary: "text-[12.5px]",
+		snoozeLabel: "text-[9.5px]",
+		btnSnooze: "text-[11px]",
+		chipTime: "text-[11.5px]",
+		chipTitle: "text-[10.5px]",
+		chipStatus: "text-[9.5px]",
+		footer: "text-[11px]"
+	},
+	"1.05": {
+		title: "text-[17px]",
+		badge: "text-[11.5px]",
+		date: "text-[11px]",
+		sectionLabel: "text-[13.5px]",
+		heroTime: "text-[23px]",
+		heroName: "text-[15px]",
+		heroDetails: "text-[12px]",
+		btnPrimary: "text-[13px]",
+		snoozeLabel: "text-[10px]",
+		btnSnooze: "text-[11.5px]",
+		chipTime: "text-[12px]",
+		chipTitle: "text-[11px]",
+		chipStatus: "text-[10px]",
+		footer: "text-[11.5px]"
+	},
+	"1.1": {
+		title: "text-[17.5px]",
+		badge: "text-[12px]",
+		date: "text-[11.5px]",
+		sectionLabel: "text-[14px]",
+		heroTime: "text-[24px]",
+		heroName: "text-[16px]",
+		heroDetails: "text-[12.5px]",
+		btnPrimary: "text-[13.5px]",
+		snoozeLabel: "text-[10.5px]",
+		btnSnooze: "text-[12px]",
+		chipTime: "text-[12.5px]",
+		chipTitle: "text-[11.5px]",
+		chipStatus: "text-[10.5px]",
+		footer: "text-[12px]"
+	},
+	"1.15": {
+		title: "text-[18.5px]",
+		badge: "text-[12.5px]",
+		date: "text-[12px]",
+		sectionLabel: "text-[15px]",
+		heroTime: "text-[25px]",
+		heroName: "text-[16.5px]",
+		heroDetails: "text-[13px]",
+		btnPrimary: "text-[14px]",
+		snoozeLabel: "text-[11px]",
+		btnSnooze: "text-[12.5px]",
+		chipTime: "text-[13px]",
+		chipTitle: "text-[12px]",
+		chipStatus: "text-[11px]",
+		footer: "text-[12.5px]"
+	},
+	"1.2": {
+		title: "text-[19px]",
+		badge: "text-[13px]",
+		date: "text-[12.5px]",
+		sectionLabel: "text-[15.5px]",
+		heroTime: "text-[26px]",
+		heroName: "text-[17.5px]",
+		heroDetails: "text-[13.5px]",
+		btnPrimary: "text-[15px]",
+		snoozeLabel: "text-[11.5px]",
+		btnSnooze: "text-[13px]",
+		chipTime: "text-[13.5px]",
+		chipTitle: "text-[12.5px]",
+		chipStatus: "text-[11.5px]",
+		footer: "text-[13px]"
+	},
+	"1.25": {
+		title: "text-[20px]",
+		badge: "text-[13.5px]",
+		date: "text-[13px]",
+		sectionLabel: "text-[16px]",
+		heroTime: "text-[27px]",
+		heroName: "text-[18px]",
+		heroDetails: "text-[14px]",
+		btnPrimary: "text-[15.5px]",
+		snoozeLabel: "text-[12px]",
+		btnSnooze: "text-[13.5px]",
+		chipTime: "text-[14px]",
+		chipTitle: "text-[13px]",
+		chipStatus: "text-[12px]",
+		footer: "text-[13.5px]"
+	}
+};
+function normalizeScaleKey(raw) {
+	const snapped = Math.round(Math.max(.85, Math.min(1.25, typeof raw === "number" && Number.isFinite(raw) ? raw : 1)) * 20) / 20;
+	return String(Number(snapped.toFixed(2)));
+}
+var WidgetSettingsView = ({ settings, onUpdateSettings }) => {
+	const currentScale = typeof settings.widgetFontScale === "number" && Number.isFinite(settings.widgetFontScale) ? Math.round(Math.max(.85, Math.min(1.25, settings.widgetFontScale)) * 100) / 100 : 1;
+	const sz = PREVIEW_SIZE_CLASSES[normalizeScaleKey(currentScale)] || PREVIEW_SIZE_CLASSES["1"];
+	const currentPercent = Math.round(currentScale * 100);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "space-y-5",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rounded-2xl bg-white border border-slate-200/80 p-5 space-y-5",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-start justify-between gap-3",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-start gap-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LayoutGrid, { className: "w-5 h-5" })
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							className: "text-base font-bold text-slate-900",
+							children: "Шрифт віджету"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-xs text-slate-500 mt-0.5 leading-relaxed",
+							children: "Підберіть зручний розмір тексту для віджету на головному екрані телефону."
+						})] })]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "px-2.5 py-1 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-xs font-bold tabular-nums shrink-0",
+						children: [currentPercent, "%"]
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "space-y-3",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between text-xs font-semibold text-slate-600",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "inline-flex items-center gap-1.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Type, { className: "w-3.5 h-3.5 text-[#0D7A72]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Розмір шрифту віджету" })]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "font-mono text-slate-800 tabular-nums",
+								children: [currentPercent, "%"]
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "range",
+							min: .85,
+							max: 1.25,
+							step: .05,
+							value: currentScale,
+							onChange: (e) => {
+								onUpdateSettings({ widgetFontScale: Math.round(parseFloat(e.target.value) * 100) / 100 });
+							},
+							"aria-label": "Розмір шрифту віджету",
+							className: "w-full h-2.5 rounded-full accent-[#0D7A72] bg-slate-200 cursor-pointer"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "grid grid-cols-4 gap-1.5",
+							children: FONT_SCALE_PRESETS.map((preset) => {
+								const active = Math.abs(currentScale - preset.scale) < .01;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => onUpdateSettings({ widgetFontScale: preset.scale }),
+									className: `min-h-[42px] px-2 py-1.5 rounded-xl text-xs font-semibold transition flex flex-col items-center justify-center leading-tight ${active ? "bg-[#0D7A72] text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`,
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: preset.label }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: `text-[10px] tabular-nums ${active ? "text-emerald-100" : "text-slate-500"}`,
+										children: preset.percent
+									})]
+								}, preset.scale);
+							})
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "space-y-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-xs font-semibold text-slate-500",
+						children: "Передогляд на головному екрані телефону:"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-3xl bg-gradient-to-br from-[#0B3B3A] via-[#0F4D49] to-[#133A53] p-3.5 sm:p-4 shadow-inner space-y-2.5",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between px-1 text-[11px] font-semibold text-white/80 tabular-nums",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "18:25" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-[10px] text-white/65",
+									children: "Головний екран"
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "rounded-2xl bg-[#F6FAF9] border border-white/80 p-3 shadow-lg space-y-2.5",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-2 min-w-0",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+												src: "/pwa-192x192.png",
+												alt: "",
+												className: "w-9 h-9 rounded-xl bg-white border border-slate-200/80 shrink-0"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "min-w-0",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+													className: `${sz.title} font-bold text-slate-900 leading-tight truncate`,
+													children: "Таблетки"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: `inline-block mt-0.5 px-2 py-0.5 rounded-full bg-[#E6F4F2] text-[#0D7A72] ${sz.badge} font-bold leading-none whitespace-nowrap`,
+													children: "Сьогодні: 1 з 3"
+												})]
+											})]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-1.5 shrink-0",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "relative w-8 h-8",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+													className: "w-8 h-8 -rotate-90",
+													viewBox: "0 0 36 36",
+													"aria-hidden": "true",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+														cx: "18",
+														cy: "18",
+														r: "14",
+														fill: "#E6F4F2",
+														stroke: "#D6E7E4",
+														strokeWidth: "4"
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+														cx: "18",
+														cy: "18",
+														r: "14",
+														fill: "none",
+														stroke: "#0D7A72",
+														strokeWidth: "4",
+														strokeLinecap: "round",
+														strokeDasharray: "88",
+														strokeDashoffset: "58"
+													})]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+													className: "w-3.5 h-3.5 text-[#0D7A72] absolute inset-0 m-auto",
+													strokeWidth: 2.5
+												})]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: `${sz.title} font-bold text-slate-900 leading-none tabular-nums`,
+												children: "33%"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: `${sz.date} text-slate-500 leading-tight mt-0.5`,
+												children: "Середа, 16 груд."
+											})] })]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-px bg-[#D9E7E5]" }),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-1.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: `${sz.sectionLabel} font-bold text-slate-900 leading-tight`,
+											children: "Наступний прийом:"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "rounded-xl bg-white border border-slate-200/80 p-2.5 flex items-center justify-between gap-2.5 shadow-2xs",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "min-w-0 flex-1 space-y-0.5",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "flex items-center gap-1.5",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { className: "w-4 h-4 text-[#0D7A72] shrink-0" }),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: `${sz.heroTime} font-bold text-slate-900 leading-none tabular-nums`,
+																children: "18:30"
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: `px-1.5 py-0.5 rounded-full bg-[#E6F4F2] text-[#16A34A] ${sz.badge} font-bold leading-none`,
+																children: "Зараз"
+															})
+														]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: `${sz.heroName} font-bold text-slate-900 truncate`,
+														children: "Омепразол"
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: `${sz.heroDetails} text-slate-500 leading-snug`,
+														children: "1 капсула · До їжі"
+													})
+												]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "w-[116px] sm:w-[128px] shrink-0 space-y-1",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: `w-full py-1.5 px-2 rounded-lg bg-[#0D7A72] text-white ${sz.btnPrimary} font-bold flex items-center justify-center gap-1 leading-tight`,
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+															className: "w-3.5 h-3.5 shrink-0",
+															strokeWidth: 2.5
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Прийняти" })]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: `text-center ${sz.snoozeLabel} font-bold text-slate-500 leading-none`,
+														children: "Відкласти на:"
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "grid grid-cols-2 gap-1",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: `py-1 px-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 ${sz.btnSnooze} font-bold flex items-center justify-center gap-0.5 leading-tight`,
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, { className: "w-2.5 h-2.5 shrink-0 text-slate-500" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "10 хв" })]
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: `py-1 px-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 ${sz.btnSnooze} font-bold flex items-center justify-center gap-0.5 leading-tight`,
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, { className: "w-2.5 h-2.5 shrink-0 text-slate-500" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "1 год" })]
+														})]
+													})
+												]
+											})]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: `${sz.sectionLabel} font-bold text-slate-900 leading-tight`,
+											children: "Розклад на сьогодні"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "grid grid-cols-3 gap-1.5",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "rounded-lg bg-emerald-50/70 border border-emerald-200/80 p-1.5 space-y-0.5 min-w-0",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: `${sz.chipTime} font-bold text-emerald-700 leading-none`,
+															children: "08:30"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: `${sz.chipTitle} font-bold text-slate-800 leading-tight line-clamp-2 min-h-[2em]`,
+															children: "Вітамін D3"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: `${sz.chipStatus} font-bold text-emerald-700 leading-none`,
+															children: "✓ Прийнято"
+														})
+													]
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "rounded-lg bg-[#E6F4F2]/75 border border-[#0D7A72]/40 p-1.5 space-y-0.5 min-w-0",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: `${sz.chipTime} font-bold text-[#0D7A72] leading-none`,
+															children: "18:30"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: `${sz.chipTitle} font-bold text-slate-800 leading-tight line-clamp-2 min-h-[2em]`,
+															children: "Омепразол"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: `${sz.chipStatus} font-bold text-[#0D7A72] leading-none`,
+															children: "Зараз"
+														})
+													]
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "rounded-lg bg-white border border-slate-200 p-1.5 space-y-0.5 min-w-0",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: `${sz.chipTime} font-bold text-slate-900 leading-none`,
+															children: "21:30"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: `${sz.chipTitle} font-bold text-slate-800 leading-tight line-clamp-2 min-h-[2em]`,
+															children: "Магній B6"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: `${sz.chipStatus} font-bold text-slate-500 leading-none`,
+															children: "Заплановано"
+														})
+													]
+												})
+											]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-px bg-[#D9E7E5]" }),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: `${sz.footer} text-slate-600 truncate`,
+											children: "Залишилось: 2 прийоми"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: `${sz.footer} font-bold text-[#0D7A72] whitespace-nowrap`,
+											children: "Нагадування зараз"
+										})]
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-center gap-4 pt-0.5 opacity-60",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-7 h-7 rounded-xl bg-white/15" }),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-7 h-7 rounded-xl bg-white/15" }),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-7 h-7 rounded-xl bg-white/15" }),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-7 h-7 rounded-xl bg-white/15" })
+								]
+							})
+						]
+					})]
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "p-4 sm:p-5 flex items-center justify-between gap-4",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-3",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "w-5 h-5" })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-sm font-semibold text-slate-900",
+						children: "Великий шрифт у додатку"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-xs text-slate-500",
+						children: "Збільшити розмір тексту та кнопок усередині програми «Таблетки»"
+					})] })]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					role: "switch",
+					"aria-checked": Boolean(settings.largeFont),
+					onClick: () => onUpdateSettings({ largeFont: !Boolean(settings.largeFont) }),
+					className: `relative w-12 h-7 rounded-full transition-colors shrink-0 ${settings.largeFont ? "bg-[#0D7A72]" : "bg-slate-200"}`,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${settings.largeFont ? "translate-x-6" : "translate-x-1"}` })
+				})]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "p-4 sm:p-5 bg-slate-50/80 space-y-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "text-xs font-semibold text-slate-500",
+					children: "Приклад тексту в додатку:"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: `rounded-xl bg-white border border-slate-200 p-4 transition-all ${settings.largeFont ? "text-lg space-y-2 font-medium" : "text-sm space-y-1"}`,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "font-bold text-slate-900",
+						children: "Час прийому: Вітамін D3"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-slate-600",
+						children: "Мені · 1 таблетка · Після їжі"
+					})]
+				})]
+			})]
+		})]
+	});
+};
 // src/components/SettingsView.tsx
-var SettingsView = ({ profiles, medications, logs, cabinetItems, now, permission, settings, deviceSoundStatus, scheduledTestCountdown, onAddProfile, onEditProfile, onDeleteProfile, onAddMedicationForProfile, onOpenScheduleForProfile, onEnableNotifications, onUpdateSettings, onOpenDeviceSettings, onRefreshSoundStatus, onTestNow, onTestDelayed, onImportBackup }) => {
-	const [section, setSection] = (0, import_react.useState)("family");
+var SETTINGS_MENU_ITEMS = [
+	{
+		id: "notifications",
+		label: "Сповіщення",
+		icon: Bell
+	},
+	{
+		id: "family",
+		label: "Родина",
+		icon: Users
+	},
+	{
+		id: "widget",
+		label: "Віджет",
+		icon: LayoutGrid
+	},
+	{
+		id: "backup",
+		label: "Дані / Бекап",
+		icon: FileJson
+	}
+];
+var SettingsView = ({ profiles, medications, logs, cabinetItems, now, permission, settings, deviceSoundStatus, scheduledTestCountdown, onAddProfile, onEditProfile, onDeleteProfile, onAddMedicationForProfile, onOpenScheduleForProfile, onEnableNotifications, onUpdateSettings, onOpenDeviceSettings, onRefreshSoundStatus, onTestNow, onTestDelayed, onImportBackup, onImportCabinetItems }) => {
+	const [section, setSection] = (0, import_react.useState)("notifications");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "space-y-5",
 		children: [
@@ -38162,23 +38976,36 @@ var SettingsView = ({ profiles, medications, logs, cabinetItems, now, permission
 				children: "Налаштування"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "text-sm text-slate-500 mt-0.5",
-				children: "Профілі родини, сповіщення, мелодії та резервні копії."
+				children: "Сповіщення, профілі родини, вигляд віджету та перенесення даних."
 			})] }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-200/70",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					onClick: () => setSection("family"),
-					className: `min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap ${section === "family" ? "bg-[#0D7A72] text-white shadow-xs" : "text-slate-700 hover:text-slate-900"}`,
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Users, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Родина" })]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					onClick: () => setSection("notifications"),
-					className: `min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap ${section === "notifications" ? "bg-[#0D7A72] text-white shadow-xs" : "text-slate-700 hover:text-slate-900"}`,
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Сповіщення" })]
-				})]
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", {
+				"aria-label": "Розділи налаштувань",
+				className: "grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-slate-200/70",
+				children: SETTINGS_MENU_ITEMS.map((item) => {
+					const Icon = item.icon;
+					const active = section === item.id;
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => setSection(item.id),
+						"aria-current": active ? "page" : void 0,
+						className: `min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap ${active ? "bg-[#0D7A72] text-white shadow-xs" : "text-slate-700 hover:text-slate-900 hover:bg-white/50"}`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: item.label })]
+					}, item.id);
+				})
 			}),
-			section === "family" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FamilyView, {
+			section === "notifications" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationsView, {
+				permission,
+				settings,
+				deviceSoundStatus,
+				scheduledTestCountdown,
+				onEnableNotifications,
+				onUpdateSettings,
+				onOpenDeviceSettings,
+				onRefreshSoundStatus,
+				onTestNow,
+				onTestDelayed
+			}),
+			section === "family" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FamilyView, {
 				profiles,
 				medications,
 				logs,
@@ -38188,22 +39015,19 @@ var SettingsView = ({ profiles, medications, logs, cabinetItems, now, permission
 				onDeleteProfile,
 				onAddMedicationForProfile,
 				onOpenScheduleForProfile
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationsView, {
-				permission,
+			}),
+			section === "widget" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WidgetSettingsView, {
 				settings,
-				deviceSoundStatus,
-				medications,
+				onUpdateSettings
+			}),
+			section === "backup" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BackupSettingsView, {
 				profiles,
+				medications,
 				logs,
 				cabinetItems,
-				scheduledTestCountdown,
-				onEnableNotifications,
-				onUpdateSettings,
-				onOpenDeviceSettings,
-				onRefreshSoundStatus,
-				onTestNow,
-				onTestDelayed,
-				onImportBackup
+				settings,
+				onImportBackup,
+				onImportCabinetItems
 			})
 		]
 	});
@@ -38296,6 +39120,10 @@ var FullCalendarModal = ({ isOpen, selectedDate, selectedProfileId, medications,
 		selectedProfileId
 	]);
 	useBodyScrollLock(isOpen);
+	const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({
+		isOpen,
+		onClose
+	});
 	if (!isOpen) return null;
 	const goPrevMonth = () => {
 		if (viewMonth === 0) {
@@ -38323,24 +39151,35 @@ var FullCalendarModal = ({ isOpen, selectedDate, selectedProfileId, medications,
 			onClick: onClose,
 			"aria-hidden": "true"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			style: sheetDragStyle,
 			className: "relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl pb-safe",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "sm:hidden pt-3 pb-1 flex justify-center",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "w-10 h-1.5 rounded-full bg-slate-300" })
-				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center justify-between px-5 py-3.5 border-b border-slate-100",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-						id: "full-calendar-title",
-						className: "text-lg font-bold text-slate-900",
-						children: "Календар прийомів"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: onClose,
-						"aria-label": "Закрити календар",
-						className: "min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-5 h-5" })
+					className: "touch-none select-none",
+					...handleTouchBind,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "sm:hidden pt-2.5 pb-1 flex justify-center",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: onClose,
+							"aria-label": "Закрити календар",
+							className: "py-1.5 px-6 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 transition",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-10 h-1.5 rounded-full bg-slate-300 block" })
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between px-5 py-3.5 border-b border-slate-100",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							id: "full-calendar-title",
+							className: "text-lg font-bold text-slate-900",
+							children: "Календар прийомів"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							"data-no-sheet-drag": "true",
+							onClick: onClose,
+							"aria-label": "Закрити календар",
+							className: "min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-5 h-5" })
+						})]
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -38447,7 +39286,11 @@ var TodayScheduleView = ({ profiles, medications, logs, snoozed, cabinetAlerts, 
 	const [quickAddOpen, setQuickAddOpen] = (0, import_react.useState)(false);
 	const [dismissedAlertIds, setDismissedAlertIds] = (0, import_react.useState)(loadDismissedScheduleAlertIds);
 	const cardRefs = (0, import_react.useRef)(/* @__PURE__ */ new Map());
+	const swipeStartRef = (0, import_react.useRef)(null);
 	const todayKey = getTodayKey();
+	(0, import_react.useEffect)(() => {
+		setExpandedDoseKey(null);
+	}, [selectedDate]);
 	const weekDates = (0, import_react.useMemo)(() => {
 		const defaultStrip = getWeekStripDates(todayKey);
 		if (defaultStrip.includes(selectedDate)) return defaultStrip;
@@ -38522,8 +39365,35 @@ var TodayScheduleView = ({ profiles, medications, logs, snoozed, cabinetAlerts, 
 		const d = new Date(iso);
 		return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 	};
+	const handleScheduleTouchStart = (e) => {
+		if (e.touches.length !== 1) {
+			swipeStartRef.current = null;
+			return;
+		}
+		const target = e.target;
+		const insideHorizontalStrip = Boolean(target?.closest(".overflow-x-auto"));
+		swipeStartRef.current = {
+			x: e.touches[0].clientX,
+			y: e.touches[0].clientY,
+			time: Date.now(),
+			ignore: insideHorizontalStrip
+		};
+	};
+	const handleScheduleTouchEnd = (e) => {
+		const start = swipeStartRef.current;
+		swipeStartRef.current = null;
+		if (!start || start.ignore || e.changedTouches.length !== 1) return;
+		const dx = e.changedTouches[0].clientX - start.x;
+		const dy = e.changedTouches[0].clientY - start.y;
+		if (Date.now() - start.time < 650 && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) onSelectDate(addDays(selectedDate, dx < 0 ? 1 : -1));
+	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "space-y-6",
+		onTouchStart: handleScheduleTouchStart,
+		onTouchEnd: handleScheduleTouchEnd,
+		onTouchCancel: () => {
+			swipeStartRef.current = null;
+		},
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SoundCheckBanner, {
 				permission,
@@ -39053,13 +39923,16 @@ function useMedicationStore() {
 	});
 	const [notificationSettings, setNotificationSettings] = (0, import_react.useState)(() => {
 		const stored = loadJSON(STORAGE_KEYS.settings, {});
+		const rawScale = typeof stored.widgetFontScale === "number" && Number.isFinite(stored.widgetFontScale) ? stored.widgetFontScale : 1;
+		const widgetFontScale = Math.round(Math.max(.85, Math.min(1.25, rawScale)) * 100) / 100;
 		return {
 			enabled: typeof stored.enabled === "boolean" ? stored.enabled : true,
 			soundEnabled: typeof stored.soundEnabled === "boolean" ? stored.soundEnabled : true,
 			vibrationEnabled: typeof stored.vibrationEnabled === "boolean" ? stored.vibrationEnabled : true,
 			melody: isValidMelodyId(stored.melody) ? stored.melody : DEFAULT_MELODY_ID,
 			hideMedNameInTray: Boolean(stored.hideMedNameInTray),
-			largeFont: Boolean(stored.largeFont)
+			largeFont: Boolean(stored.largeFont),
+			widgetFontScale
 		};
 	});
 	const [permission, setPermission] = (0, import_react.useState)(() => getNotificationPermission());
@@ -40127,11 +41000,11 @@ function App() {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "shrink-0",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							children: (activeTab === "schedule" || activeTab === "courses") && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: handlePrimaryHeaderAdd,
 								className: "min-h-[40px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeTab === "cabinet" ? "В аптечку" : "Додати ліки" })]
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Додати ліки" })]
 							})
 						})
 					]
@@ -40151,7 +41024,7 @@ function App() {
 					})]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex items-center gap-2 shrink-0",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PWAInstallButton, { variant: "compact" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PWAInstallButton, { variant: "compact" }), (activeTab === "schedule" || activeTab === "courses") && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						onClick: handlePrimaryHeaderAdd,
 						className: "min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.97] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0",
@@ -40226,8 +41099,7 @@ function App() {
 									cabinetItemId: item.id
 								}),
 								onAddCategory: store.addCabinetCategory,
-								onDeleteCategory: store.deleteCabinetCategory,
-								onImportItems: store.importCabinetItems
+								onDeleteCategory: store.deleteCabinetCategory
 							}),
 							activeTab === "settings" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsView, {
 								profiles: store.profiles,
@@ -40256,7 +41128,8 @@ function App() {
 								onImportBackup: (backup) => {
 									store.importBackup(backup);
 									setSelectedProfileId("all");
-								}
+								},
+								onImportCabinetItems: store.importCabinetItems
 							})
 						]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {

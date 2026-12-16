@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, Users } from 'lucide-react';
+import { Bell, FileJson, LayoutGrid, Users } from 'lucide-react';
 import {
   CabinetItem,
   DoseLog,
@@ -10,8 +10,10 @@ import {
 import { AppBackupData } from '../utils/backup';
 import { NativeSoundStatus } from '../utils/nativeNotifications';
 import { NotificationPermissionState } from '../utils/notifications';
+import { BackupSettingsView } from './BackupSettingsView';
 import { FamilyView } from './FamilyView';
 import { NotificationsView } from './NotificationsView';
+import { WidgetSettingsView } from './WidgetSettingsView';
 
 interface SettingsViewProps {
   profiles: Profile[];
@@ -35,9 +37,21 @@ interface SettingsViewProps {
   onTestNow: () => void;
   onTestDelayed: () => void;
   onImportBackup: (backup: AppBackupData) => void;
+  onImportCabinetItems: (items: CabinetItem[], mode: 'merge' | 'replace') => void;
 }
 
-type SettingsSection = 'family' | 'notifications';
+type SettingsSection = 'notifications' | 'family' | 'widget' | 'backup';
+
+const SETTINGS_MENU_ITEMS: {
+  id: SettingsSection;
+  label: string;
+  icon: typeof Bell;
+}[] = [
+  { id: 'notifications', label: 'Сповіщення', icon: Bell },
+  { id: 'family', label: 'Родина', icon: Users },
+  { id: 'widget', label: 'Віджет', icon: LayoutGrid },
+  { id: 'backup', label: 'Дані / Бекап', icon: FileJson },
+];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   profiles,
@@ -61,8 +75,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onTestNow,
   onTestDelayed,
   onImportBackup,
+  onImportCabinetItems,
 }) => {
-  const [section, setSection] = useState<SettingsSection>('family');
+  const [section, setSection] = useState<SettingsSection>('notifications');
 
   return (
     <div className="space-y-5">
@@ -71,40 +86,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           Налаштування
         </h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Профілі родини, сповіщення, мелодії та резервні копії.
+          Сповіщення, профілі родини, вигляд віджету та перенесення даних.
         </p>
       </div>
 
-      {/* Combined Switcher: Родина | Сповіщення */}
-      <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-200/70">
-        <button
-          type="button"
-          onClick={() => setSection('family')}
-          className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap ${
-            section === 'family'
-              ? 'bg-[#0D7A72] text-white shadow-xs'
-              : 'text-slate-700 hover:text-slate-900'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Родина</span>
-        </button>
+      {/* Structured 4-Section Submenu */}
+      <nav
+        aria-label="Розділи налаштувань"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-slate-200/70"
+      >
+        {SETTINGS_MENU_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = section === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSection(item.id)}
+              aria-current={active ? 'page' : undefined}
+              className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap ${
+                active
+                  ? 'bg-[#0D7A72] text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-        <button
-          type="button"
-          onClick={() => setSection('notifications')}
-          className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap ${
-            section === 'notifications'
-              ? 'bg-[#0D7A72] text-white shadow-xs'
-              : 'text-slate-700 hover:text-slate-900'
-          }`}
-        >
-          <Bell className="w-4 h-4" />
-          <span>Сповіщення</span>
-        </button>
-      </div>
+      {section === 'notifications' && (
+        <NotificationsView
+          permission={permission}
+          settings={settings}
+          deviceSoundStatus={deviceSoundStatus}
+          scheduledTestCountdown={scheduledTestCountdown}
+          onEnableNotifications={onEnableNotifications}
+          onUpdateSettings={onUpdateSettings}
+          onOpenDeviceSettings={onOpenDeviceSettings}
+          onRefreshSoundStatus={onRefreshSoundStatus}
+          onTestNow={onTestNow}
+          onTestDelayed={onTestDelayed}
+        />
+      )}
 
-      {section === 'family' ? (
+      {section === 'family' && (
         <FamilyView
           profiles={profiles}
           medications={medications}
@@ -116,23 +144,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onAddMedicationForProfile={onAddMedicationForProfile}
           onOpenScheduleForProfile={onOpenScheduleForProfile}
         />
-      ) : (
-        <NotificationsView
-          permission={permission}
+      )}
+
+      {section === 'widget' && (
+        <WidgetSettingsView
           settings={settings}
-          deviceSoundStatus={deviceSoundStatus}
-          medications={medications}
+          onUpdateSettings={onUpdateSettings}
+        />
+      )}
+
+      {section === 'backup' && (
+        <BackupSettingsView
           profiles={profiles}
+          medications={medications}
           logs={logs}
           cabinetItems={cabinetItems}
-          scheduledTestCountdown={scheduledTestCountdown}
-          onEnableNotifications={onEnableNotifications}
-          onUpdateSettings={onUpdateSettings}
-          onOpenDeviceSettings={onOpenDeviceSettings}
-          onRefreshSoundStatus={onRefreshSoundStatus}
-          onTestNow={onTestNow}
-          onTestDelayed={onTestDelayed}
+          settings={settings}
           onImportBackup={onImportBackup}
+          onImportCabinetItems={onImportCabinetItems}
         />
       )}
     </div>

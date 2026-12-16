@@ -1,39 +1,20 @@
-import React, { useRef, useState } from 'react';
+import React from 'react';
 import {
   AlertCircle,
   Bell,
   BellRing,
   Check,
   CheckCircle2,
-  Download,
   EyeOff,
-  FileJson,
-  Info,
   Music,
   Play,
-  Search,
-  Share2,
-  Smartphone,
-  Upload,
   Vibrate,
   Volume2,
 } from 'lucide-react';
 import {
-  CabinetItem,
-  DoseLog,
-  Medication,
   NotificationMelodyId,
   NotificationSettings,
-  Profile,
 } from '../types/medication';
-import {
-  AppBackupData,
-  createBackupPayload,
-  downloadBackupJSON,
-  parseAndValidateBackupJSON,
-  ParsedBackupResult,
-  shareBackupFile,
-} from '../utils/backup';
 import { REMINDER_MELODIES } from '../utils/melodies';
 import { NativeSoundStatus, isNativeAndroidApp } from '../utils/nativeNotifications';
 import {
@@ -41,17 +22,12 @@ import {
   playReminderChime,
   unlockNotificationAudio,
 } from '../utils/notifications';
-import { PWAInstallButton } from './PWAInstallButton';
 import { SoundCheckBanner } from './SoundCheckBanner';
 
 interface NotificationsViewProps {
   permission: NotificationPermissionState;
   settings: NotificationSettings;
   deviceSoundStatus: NativeSoundStatus | null;
-  medications: Medication[];
-  profiles: Profile[];
-  logs: Record<string, DoseLog>;
-  cabinetItems: CabinetItem[];
   scheduledTestCountdown: number | null;
   onEnableNotifications: () => void;
   onUpdateSettings: (updates: Partial<NotificationSettings>) => void;
@@ -59,17 +35,12 @@ interface NotificationsViewProps {
   onRefreshSoundStatus: () => void;
   onTestNow: () => void;
   onTestDelayed: () => void;
-  onImportBackup: (backup: AppBackupData) => void;
 }
 
 export const NotificationsView: React.FC<NotificationsViewProps> = ({
   permission,
   settings,
   deviceSoundStatus,
-  medications,
-  profiles,
-  logs,
-  cabinetItems,
   scheduledTestCountdown,
   onEnableNotifications,
   onUpdateSettings,
@@ -77,104 +48,9 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   onRefreshSoundStatus,
   onTestNow,
   onTestDelayed,
-  onImportBackup,
 }) => {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const [pendingImport, setPendingImport] = useState<ParsedBackupResult | null>(null);
-  const [backupMessage, setBackupMessage] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
-
-  const handleExportJSON = async () => {
-    setBackupMessage(null);
-    const payload = createBackupPayload({
-      profiles,
-      medications,
-      logs,
-      cabinetItems,
-      notificationSettings: settings,
-    });
-    try {
-      const saved = await downloadBackupJSON(payload);
-      setBackupMessage({
-        type: 'success',
-        text: `Файл «${saved.filename}» збережено в папку «${saved.location}».`,
-      });
-    } catch (err) {
-      setBackupMessage({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Не вдалося зберегти файл резервної копії. Спробуйте ще раз.',
-      });
-    }
-  };
-
-  const handleShareBackup = async () => {
-    setBackupMessage(null);
-    const payload = createBackupPayload({
-      profiles,
-      medications,
-      logs,
-      cabinetItems,
-      notificationSettings: settings,
-    });
-    try {
-      await shareBackupFile(payload);
-    } catch (err) {
-      setBackupMessage({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Не вдалося відкрити меню надсилання файлу.',
-      });
-    }
-  };
-
-  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    setBackupMessage(null);
-    try {
-      const text = await file.text();
-      const parsed = parseAndValidateBackupJSON(text);
-      setPendingImport(parsed);
-    } catch (err) {
-      setPendingImport(null);
-      setBackupMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Не вдалося прочитати файл JSON.',
-      });
-    }
-  };
-
-  const handleConfirmImport = () => {
-    if (!pendingImport) return;
-    onImportBackup(pendingImport.data);
-    setBackupMessage({
-      type: 'success',
-      text: `Дані успішно перенесено: профілів — ${pendingImport.stats.profilesCount}, ліків — ${pendingImport.stats.medicationsCount}, відміток історії — ${pendingImport.stats.logsCount}.`,
-    });
-    setPendingImport(null);
-  };
-
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-          Сповіщення та дані
-        </h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Налаштуйте нагадування на телефон та резервне копіювання даних.
-        </p>
-      </div>
-
+    <div className="space-y-5">
       <SoundCheckBanner
         permission={permission}
         settings={settings}
@@ -267,7 +143,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         </p>
       </div>
 
-      {/* Sound & Vibration Settings */}
+      {/* Sound, Melody, Vibration & Privacy Settings */}
       <div className="rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100">
         <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -453,179 +329,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             />
           </button>
         </div>
-
-        <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-              <Search className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
-                Великий шрифт
-              </p>
-              <p className="text-xs text-slate-500">
-                Збільшити розмір шрифтів та елементів інтерфейсу для зручності
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={Boolean(settings.largeFont)}
-            onClick={() =>
-              onUpdateSettings({ largeFont: !Boolean(settings.largeFont) })
-            }
-            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
-              settings.largeFont ? 'bg-[#0D7A72]' : 'bg-slate-200'
-            }`}
-          >
-            <span
-              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                settings.largeFont ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
-        </div>
-
-        {/* Live Preview Box */}
-        <div className="p-4 sm:p-5 bg-slate-50/80 border-t border-slate-100 space-y-2">
-          <p className="text-xs font-semibold text-slate-500">Приклад оформлення:</p>
-          <div
-            className={`rounded-xl bg-white border border-slate-200 p-4 transition-all ${
-              settings.largeFont ? 'text-lg space-y-2 font-medium' : 'text-sm space-y-1'
-            }`}
-          >
-            <p className="font-bold text-slate-900">Час прийому: Вітамін D3</p>
-            <p className="text-slate-600">Мені · 1 таблетка · Після їжі</p>
-          </div>
-        </div>
       </div>
-
-      {/* File Export / Share / Import for Device Transfer */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
-            <FileJson className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Перенесення даних на інший пристрій
-            </h2>
-            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Копія зберігається у зручному текстовому файлі <strong>.txt</strong> (також підтримуються старі файли <strong>.json</strong>). Ви можете одразу переслати файл у Viber чи Telegram, а на іншому телефоні просто натиснути на отриманий файл і обрати «Таблетки» або завантажити його кнопкою нижче.
-            </p>
-          </div>
-        </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".txt,.json,text/plain,application/json,application/octet-stream,*/*"
-          onChange={handleFileSelected}
-          className="hidden"
-          aria-label="Обрати файл резервної копії для імпорту"
-        />
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleShareBackup}
-            className="min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
-          >
-            <Share2 className="w-4 h-4" />
-            <span>Надіслати файл копії</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportJSON}
-            className="min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
-          >
-            <Download className="w-4 h-4" />
-            <span>Зберегти файл (.txt)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="min-h-[48px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Завантажити файл копії</span>
-          </button>
-        </div>
-
-        {/* Inline confirmation before overwriting local data */}
-        {pendingImport && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 space-y-3">
-            <div className="text-xs text-slate-800 space-y-1">
-              <p className="font-bold text-slate-900">Підтвердіть імпорт даних</p>
-              <p className="tabular-nums">
-                У файлі знайдено: профілів — <strong>{pendingImport.stats.profilesCount}</strong> ·
-                курсів ліків (разом з архівом) — <strong>{pendingImport.stats.medicationsCount}</strong> ·
-                аптечка — <strong>{pendingImport.stats.cabinetCount}</strong> ·
-                відміток історії — <strong>{pendingImport.stats.logsCount}</strong>.
-              </p>
-              <p className="text-amber-800">
-                Поточні дані на цьому пристрої будуть замінені даними з файлу.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleConfirmImport}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition"
-              >
-                Замінити та імпортувати
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingImport(null)}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
-              >
-                Скасувати
-              </button>
-            </div>
-          </div>
-        )}
-
-        {backupMessage && (
-          <div
-            role="status"
-            className={`rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${
-              backupMessage.type === 'success'
-                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border border-rose-200 text-rose-800'
-            }`}
-          >
-            {backupMessage.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            )}
-            <span>{backupMessage.text}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Install PWA on Phone (shown in browser, hidden when already running as native Android APK) */}
-      {!isNativeAndroidApp() && (
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-3.5">
-          <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
-              <Smartphone className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Встановити додаток на телефон</h2>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                «Таблетки» працює як окремий мобільний додаток на головному екрані iPhone та Android без інтернету.
-              </p>
-            </div>
-          </div>
-
-          <PWAInstallButton variant="primary" showFallbackGuide />
-        </div>
-      )}
     </div>
   );
 };

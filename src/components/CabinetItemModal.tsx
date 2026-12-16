@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Camera, ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useBottomSheetDrag } from '../hooks/useBottomSheetDrag';
 import {
   AfterOpeningUnit,
   CabinetItem,
@@ -132,6 +133,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
   }, [isOpen, editingItem, prefill]);
 
   useBodyScrollLock(isOpen);
+  const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({ isOpen, onClose });
 
   if (!isOpen) return null;
 
@@ -223,24 +225,37 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative z-10 w-full sm:max-w-xl max-h-[min(92dvh,calc(100dvh-var(--keyboard-inset,0px)-0.75rem))] sm:max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset,0px)-1.5rem))] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-        <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
-          <div className="w-10 h-1.5 rounded-full bg-slate-300" />
-        </div>
+      <div
+        style={sheetDragStyle}
+        className="relative z-10 w-full sm:max-w-xl max-h-[min(92dvh,calc(100dvh-var(--keyboard-inset,0px)-0.75rem))] sm:max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset,0px)-1.5rem))] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl"
+      >
+        <div className="touch-none select-none shrink-0" {...handleTouchBind}>
+          <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Закрити вікно"
+              className="py-1.5 px-6 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 transition"
+            >
+              <span className="w-10 h-1.5 rounded-full bg-slate-300 block" />
+            </button>
+          </div>
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 shrink-0">
-          <h2 id="cabinet-form-title" className="text-lg font-bold text-slate-900">
-            {editingItem ? 'Редагувати препарат в аптечці' : 'Додати ліки в аптечку'}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Закрити"
-            className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {/* Header */}
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+            <h2 id="cabinet-form-title" className="text-lg font-bold text-slate-900">
+              {editingItem ? 'Редагувати препарат в аптечці' : 'Додати ліки в аптечку'}
+            </h2>
+            <button
+              type="button"
+              data-no-sheet-drag="true"
+              onClick={onClose}
+              aria-label="Закрити"
+              className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <form

@@ -328,6 +328,11 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
   let notificationSettings: NotificationSettings | undefined;
   if (obj.notificationSettings && typeof obj.notificationSettings === 'object') {
     const ns = obj.notificationSettings as Record<string, unknown>;
+    const rawScale =
+      typeof ns.widgetFontScale === 'number' && Number.isFinite(ns.widgetFontScale)
+        ? ns.widgetFontScale
+        : 1;
+    const widgetFontScale = Math.round(Math.max(0.85, Math.min(1.25, rawScale)) * 100) / 100;
     notificationSettings = {
       enabled: typeof ns.enabled === 'boolean' ? ns.enabled : true,
       soundEnabled: typeof ns.soundEnabled === 'boolean' ? ns.soundEnabled : true,
@@ -335,6 +340,7 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
       melody: isValidMelodyId(ns.melody) ? ns.melody : DEFAULT_MELODY_ID,
       hideMedNameInTray: Boolean(ns.hideMedNameInTray),
       largeFont: Boolean(ns.largeFont),
+      widgetFontScale,
     };
   }
 

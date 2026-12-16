@@ -263,6 +263,7 @@
                     android:src="@drawable/ic_widget_check_white" />
 
                 <TextView
+                    android:id="@+id/widget_btn_take_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:includeFontPadding="false"
@@ -274,6 +275,7 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/widget_snooze_label"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
@@ -316,6 +318,7 @@
                         android:src="@drawable/ic_widget_clock" />
 
                     <TextView
+                        android:id="@+id/widget_btn_snooze_10_text"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:includeFontPadding="false"
@@ -350,6 +353,7 @@
                         android:src="@drawable/ic_widget_clock" />
 
                     <TextView
+                        android:id="@+id/widget_btn_snooze_60_text"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:includeFontPadding="false"
@@ -372,6 +376,7 @@
         android:orientation="vertical">
 
         <TextView
+            android:id="@+id/widget_schedule_heading"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="5dp"

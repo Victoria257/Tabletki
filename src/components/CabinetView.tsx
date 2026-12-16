@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -8,17 +8,13 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Download,
-  Info,
   Minus,
   PackageOpen,
   Pencil,
   Pill,
   Plus,
   Search,
-  Share2,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -36,11 +32,9 @@ import {
   getCabinetItemCategory,
   getCabinetStockInfo,
   getEffectiveExpiryInfo,
-  parseAndValidateCabinetJSON,
-  shareCabinetBackupFile,
-  shareCabinetExcelFile,
 } from '../utils/cabinet';
 import { formatDaysUk, getTodayKey } from '../utils/schedule';
+import { SelectDropdown } from './SelectDropdown';
 
 interface CabinetViewProps {
   items: CabinetItem[];
@@ -56,7 +50,6 @@ interface CabinetViewProps {
   onStartCourseFromCabinet: (item: CabinetItem) => void;
   onAddCategory: (name: string) => string | null;
   onDeleteCategory: (name: string) => void;
-  onImportItems: (items: CabinetItem[], mode: 'merge' | 'replace') => void;
 }
 
 type CabinetSortBy = 'urgency' | 'name' | 'category';
@@ -75,9 +68,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   onStartCourseFromCabinet,
   onAddCategory,
   onDeleteCategory,
-  onImportItems,
 }) => {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<CabinetSortBy>('urgency');
   const [showAddCategory, setShowAddCategory] = useState(false);
@@ -97,15 +88,10 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
 
   useBodyScrollLock(Boolean(unpackingItem || lightboxPhoto));
 
-  // Share / Export / Import status
-  const [showImportInfo, setShowImportInfo] = useState(false);
+  // Disposal feedback message
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
-  } | null>(null);
-  const [pendingImport, setPendingImport] = useState<{
-    items: CabinetItem[];
-    count: number;
   } | null>(null);
 
   const todayKey = getTodayKey();
@@ -199,13 +185,6 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       });
   }, [disposedCabinetItems, categoryFilter, searchQuery]);
 
-  const activeFilterLabel =
-    categoryFilter === 'all'
-      ? 'Усі категорії'
-      : categoryFilter === 'uncategorized'
-      ? 'Без категорії'
-      : categoryFilter;
-
   const handleAddCustomCategory = () => {
     const created = onAddCategory(newCategoryInput);
     if (created) {
@@ -251,75 +230,28 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
     });
   };
 
-  const handleShareList = async () => {
-    setStatusMessage(null);
-    const listToShare = filteredItems.length > 0 ? filteredItems : activeCabinetItems;
-    if (listToShare.length === 0) {
-      setStatusMessage({ type: 'error', text: 'Аптечка порожня — немає що поширювати.' });
-      return;
-    }
-    try {
-      const res = await shareCabinetExcelFile(listToShare, activeFilterLabel);
-      if (!res.shared) {
-        setStatusMessage({
-          type: 'success',
-          text: `Таблицю Excel «${res.filename}» збережено в «${res.location || 'Завантаження'}».`,
-        });
-      }
-    } catch (err) {
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Не вдалося сформувати таблицю Excel.',
-      });
-    }
-  };
+  const categoryDropdownOptions = useMemo(
+    () => [
+      { value: 'all', label: `Усі категорії (${activeCabinetItems.length})` },
+      ...categoryOptions.map((opt) => ({
+        value: opt.value,
+        label: `${opt.label} (${opt.count})`,
+      })),
+      ...(uncategorizedCount > 0
+        ? [{ value: 'uncategorized', label: `Без категорії (${uncategorizedCount})` }]
+        : []),
+    ],
+    [activeCabinetItems.length, categoryOptions, uncategorizedCount]
+  );
 
-  const handleShareCabinetBackup = async () => {
-    setStatusMessage(null);
-    if (items.length === 0) {
-      setStatusMessage({ type: 'error', text: 'Аптечка порожня — немає що експортувати.' });
-      return;
-    }
-    try {
-      await shareCabinetBackupFile(items);
-    } catch (err) {
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Не вдалося експортувати файл аптечки.',
-      });
-    }
-  };
-
-  const handleCabinetFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setStatusMessage(null);
-    try {
-      const text = await file.text();
-      const parsed = parseAndValidateCabinetJSON(text);
-      setPendingImport(parsed);
-    } catch (err) {
-      setPendingImport(null);
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Не вдалося прочитати файл аптечки.',
-      });
-    }
-  };
-
-  const handleConfirmImport = (mode: 'merge' | 'replace') => {
-    if (!pendingImport) return;
-    onImportItems(pendingImport.items, mode);
-    setStatusMessage({
-      type: 'success',
-      text:
-        mode === 'merge'
-          ? `До аптечки додано ${pendingImport.count} поз.`
-          : `Аптечку оновлено з файлу (${pendingImport.count} поз.).`,
-    });
-    setPendingImport(null);
-  };
+  const sortDropdownOptions = useMemo(
+    () => [
+      { value: 'urgency', label: 'Сортування: за терміном дії' },
+      { value: 'name', label: 'Сортування: за назвою (А–Я)' },
+      { value: 'category', label: 'Сортування: за категорією' },
+    ],
+    []
+  );
 
   return (
     <div className="space-y-5">
@@ -340,7 +272,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
           className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
-          <span>Додати</span>
+          <span>В аптечку</span>
         </button>
       </div>
 
@@ -388,7 +320,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         </div>
       )}
 
-      {/* Search + Share / Export / Import toolbar */}
+      {/* Search */}
       <div className="space-y-2.5">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -410,121 +342,6 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             </button>
           )}
         </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".txt,.json,text/plain,application/json,application/octet-stream,*/*"
-          onChange={handleCabinetFileSelected}
-          className="hidden"
-          aria-label="Імпортувати файл аптечки"
-        />
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleShareList}
-            disabled={items.length === 0}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>Поділитись списком (Excel)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleShareCabinetBackup}
-            disabled={items.length === 0}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Експорт аптечки</span>
-          </button>
-
-          <div className="inline-flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] transition inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Імпорт аптечки</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowImportInfo((prev) => !prev)}
-              aria-label="Інструкція з імпорту аптечки"
-              aria-expanded={showImportInfo}
-              className={`w-10 h-10 rounded-xl border text-xs font-bold transition flex items-center justify-center shrink-0 ${
-                showImportInfo
-                  ? 'bg-[#0D7A72] border-[#0D7A72] text-white'
-                  : 'bg-white border-slate-200/80 text-[#0D7A72] hover:border-[#0D7A72]'
-              }`}
-            >
-              <Info className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {showImportInfo && (
-          <div className="rounded-xl bg-[#E6F4F2]/75 border border-[#0D7A72]/25 p-3.5 text-xs text-slate-800 space-y-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <p className="font-bold text-[#0D7A72] flex items-center gap-1.5">
-                <Info className="w-4 h-4 shrink-0" />
-                <span>Як імпортувати отриманий файл аптечки</span>
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowImportInfo(false)}
-                aria-label="Закрити підказку"
-                className="text-slate-500 hover:text-slate-800 p-0.5"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <p className="leading-relaxed">
-              1. Коли вам надіслали файл аптечки у месенджері (Viber, Telegram тощо), просто натисніть на цей файл і оберіть <strong>«Відкрити за допомогою» → додаток «Таблетки»</strong> (або збережіть файл у телефон і оберіть його кнопкою «Імпорт аптечки»).
-            </p>
-            <p className="leading-relaxed">
-              2. У вікні, що з&apos;явиться в додатку, оберіть потрібну дію: <strong>об&apos;єднати обидві аптечки</strong> («Додати до поточної») або <strong>перезаписати всю аптечку</strong> («Замінити аптечку»).
-            </p>
-          </div>
-        )}
-
-        {pendingImport && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 space-y-2.5 text-xs">
-            <p className="font-bold text-slate-900">
-              Знайдено препаратів у файлі: {pendingImport.count}
-            </p>
-            <p className="text-slate-700">
-              Оберіть, як імпортувати список у вашу аптечку:
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleConfirmImport('merge')}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white font-semibold hover:bg-[#0A645D] transition"
-              >
-                Додати до поточної
-              </button>
-              <button
-                type="button"
-                onClick={() => handleConfirmImport('replace')}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-600 text-white font-semibold hover:bg-amber-700 transition"
-              >
-                Замінити аптечку
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingImport(null)}
-                className="min-h-[40px] px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold"
-              >
-                Скасувати
-              </button>
-            </div>
-          </div>
-        )}
 
         {statusMessage && (
           <div
@@ -557,25 +374,14 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       <div className="space-y-2">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-6 flex items-center gap-1.5">
-            <div className="relative flex-1">
-              <select
-                aria-label="Фільтр за категорією"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="w-full min-h-[44px] pl-3.5 pr-9 rounded-xl bg-white border border-slate-200/80 text-sm font-semibold text-slate-800 appearance-none focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/15 transition"
-              >
-                <option value="all">Усі категорії ({activeCabinetItems.length})</option>
-                {categoryOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label} ({opt.count})
-                  </option>
-                ))}
-                {uncategorizedCount > 0 && (
-                  <option value="uncategorized">Без категорії ({uncategorizedCount})</option>
-                )}
-              </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
-            </div>
+            <SelectDropdown
+              ariaLabel="Фільтр за категорією"
+              value={categoryFilter}
+              options={categoryDropdownOptions}
+              onChange={(val) => setCategoryFilter(val)}
+              className="flex-1 min-w-0"
+              buttonClassName="font-semibold border-slate-200/80"
+            />
 
             <button
               type="button"
@@ -593,18 +399,14 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             </button>
           </div>
 
-          <div className="sm:col-span-6 relative">
-            <select
-              aria-label="Сортування списку"
+          <div className="sm:col-span-6">
+            <SelectDropdown
+              ariaLabel="Сортування списку"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as CabinetSortBy)}
-              className="w-full min-h-[44px] pl-3.5 pr-9 rounded-xl bg-white border border-slate-200/80 text-sm font-semibold text-slate-800 appearance-none focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/15 transition"
-            >
-              <option value="urgency">Сортування: за терміном дії</option>
-              <option value="name">Сортування: за назвою (А–Я)</option>
-              <option value="category">Сортування: за категорією</option>
-            </select>
-            <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+              options={sortDropdownOptions}
+              onChange={(val) => setSortBy(val as CabinetSortBy)}
+              buttonClassName="font-semibold border-slate-200/80"
+            />
           </div>
         </div>
 

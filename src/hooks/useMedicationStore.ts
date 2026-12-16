@@ -148,6 +148,10 @@ export function useMedicationStore() {
 
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() => {
     const stored = loadJSON<Partial<NotificationSettings>>(STORAGE_KEYS.settings, {});
+    const rawScale = typeof stored.widgetFontScale === 'number' && Number.isFinite(stored.widgetFontScale)
+      ? stored.widgetFontScale
+      : 1;
+    const widgetFontScale = Math.round(Math.max(0.85, Math.min(1.25, rawScale)) * 100) / 100;
     return {
       enabled: typeof stored.enabled === 'boolean' ? stored.enabled : true,
       soundEnabled: typeof stored.soundEnabled === 'boolean' ? stored.soundEnabled : true,
@@ -156,6 +160,7 @@ export function useMedicationStore() {
       melody: isValidMelodyId(stored.melody) ? stored.melody : DEFAULT_MELODY_ID,
       hideMedNameInTray: Boolean(stored.hideMedNameInTray),
       largeFont: Boolean(stored.largeFont),
+      widgetFontScale,
     };
   });
 

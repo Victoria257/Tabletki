@@ -244,16 +244,18 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Single primary CTA */}
+          {/* Zone 3: Single primary CTA (hidden on Cabinet & Settings to avoid duplicate/conflicting Add button) */}
           <div className="shrink-0">
-            <button
-              type="button"
-              onClick={handlePrimaryHeaderAdd}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{activeTab === 'cabinet' ? 'В аптечку' : 'Додати ліки'}</span>
-            </button>
+            {(activeTab === 'schedule' || activeTab === 'courses') && (
+              <button
+                type="button"
+                onClick={handlePrimaryHeaderAdd}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Додати ліки</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -273,14 +275,16 @@ export default function App() {
 
         <div className="flex items-center gap-2 shrink-0">
           <PWAInstallButton variant="compact" />
-          <button
-            type="button"
-            onClick={handlePrimaryHeaderAdd}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.97] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Додати</span>
-          </button>
+          {(activeTab === 'schedule' || activeTab === 'courses') && (
+            <button
+              type="button"
+              onClick={handlePrimaryHeaderAdd}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.97] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Додати</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -361,7 +365,6 @@ export default function App() {
                 }
                 onAddCategory={store.addCabinetCategory}
                 onDeleteCategory={store.deleteCabinetCategory}
-                onImportItems={store.importCabinetItems}
               />
             )}
 
@@ -394,6 +397,7 @@ export default function App() {
                   store.importBackup(backup);
                   setSelectedProfileId('all');
                 }}
+                onImportCabinetItems={store.importCabinetItems}
               />
             )}
           </div>

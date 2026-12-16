@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BriefcaseMedical, Clock, Link2, Minus, Plus, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
 import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useBottomSheetDrag } from '../hooks/useBottomSheetDrag';
 import {
   CabinetItem,
   MEDICATION_FORM_LIST,
@@ -27,6 +28,7 @@ import {
 } from '../utils/schedule';
 import { MedicationFormIcon } from './MedicationFormIcon';
 import { ProfileAvatar } from './ProfileAvatar';
+import { SelectDropdown } from './SelectDropdown';
 
 interface MedicationFormModalProps {
   isOpen: boolean;
@@ -294,6 +296,32 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   })();
 
   useBodyScrollLock(isOpen);
+  const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({ isOpen, onClose });
+
+  const cabinetOptions = useMemo(
+    () => [
+      { value: '', label: "— Ввести вручну (не прив'язувати) —" },
+      ...cabinetItems.map((item) => ({
+        value: item.id,
+        label: item.name,
+      })),
+    ],
+    [cabinetItems]
+  );
+
+  const parentMedOptions = useMemo(
+    () => [
+      { value: '', label: '— Оберіть ліки —' },
+      ...eligibleParentMedications.map((m) => {
+        const pName = profileMap.get(m.profileId)?.name;
+        return {
+          value: m.id,
+          label: `${m.name}${pName ? ` (${pName})` : ''} · ${m.scheduleTimes.join(', ')}`,
+        };
+      }),
+    ],
+    [eligibleParentMedications, profileMap]
+  );
 
   if (!isOpen) return null;
 
@@ -427,28 +455,41 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative z-10 w-full sm:max-w-xl max-h-[min(92dvh,calc(100dvh-var(--keyboard-inset,0px)-0.75rem))] sm:max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset,0px)-1.5rem))] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-        <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
-          <div className="w-10 h-1.5 rounded-full bg-slate-300" />
-        </div>
+      <div
+        style={sheetDragStyle}
+        className="relative z-10 w-full sm:max-w-xl max-h-[min(92dvh,calc(100dvh-var(--keyboard-inset,0px)-0.75rem))] sm:max-h-[min(90dvh,calc(100dvh-var(--keyboard-inset,0px)-1.5rem))] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl"
+      >
+        <div className="touch-none select-none shrink-0" {...handleTouchBind}>
+          <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Закрити вікно"
+              className="py-1.5 px-6 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 transition"
+            >
+              <span className="w-10 h-1.5 rounded-full bg-slate-300 block" />
+            </button>
+          </div>
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 shrink-0">
-          <h2 id="med-form-title" className="text-lg font-bold text-slate-900">
-            {editingMedication
-              ? 'Редагувати ліки'
-              : initialSingleDose
-              ? 'Разова доза'
-              : 'Нове нагадування'}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Закрити"
-            className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {/* Header */}
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+            <h2 id="med-form-title" className="text-lg font-bold text-slate-900">
+              {editingMedication
+                ? 'Редагувати ліки'
+                : initialSingleDose
+                ? 'Разова доза'
+                : 'Нове нагадування'}
+            </h2>
+            <button
+              type="button"
+              data-no-sheet-drag="true"
+              onClick={onClose}
+              aria-label="Закрити"
+              className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Form Body */}
@@ -486,20 +527,13 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                 )}
               </div>
 
-              <select
+              <SelectDropdown
                 id="med-cabinet-select"
+                ariaLabel="Обрати препарат з аптечки"
                 value={cabinetItemId || ''}
-                onChange={(e) => applyCabinetItemSelection(e.target.value || undefined)}
-                className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-900 focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/20 transition"
-              >
-                <option value="">— Ввести вручну (не прив&apos;язувати) —</option>
-                {cabinetItems.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} ({formatQuantityWithUnit(item.quantity, item.unit)})
-                    {item.purpose ? ` · ${item.purpose}` : ''}
-                  </option>
-                ))}
-              </select>
+                options={cabinetOptions}
+                onChange={(val) => applyCabinetItemSelection(val || undefined)}
+              />
 
               {selectedCabinetItem && (
                 <p className="text-[11px] text-slate-600 flex items-center gap-1.5">
@@ -913,26 +947,16 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                       <label htmlFor="med-after-parent" className="text-xs font-medium text-slate-600">
                         Після якого препарату приймати
                       </label>
-                      <select
+                      <SelectDropdown
                         id="med-after-parent"
+                        ariaLabel="Після якого препарату приймати"
                         value={afterMedicationId}
-                        onChange={(e) => {
-                          setAfterMedicationId(e.target.value);
+                        options={parentMedOptions}
+                        onChange={(val) => {
+                          setAfterMedicationId(val);
                           if (error) setError(null);
                         }}
-                        className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-900 focus:border-[#0D7A72] focus:outline-none"
-                      >
-                        <option value="">— Оберіть ліки —</option>
-                        {eligibleParentMedications.map((m) => {
-                          const pName = profileMap.get(m.profileId)?.name;
-                          return (
-                            <option key={m.id} value={m.id}>
-                              {m.name}
-                              {pName ? ` (${pName})` : ''} · {m.scheduleTimes.join(', ')}
-                            </option>
-                          );
-                        })}
-                      </select>
+                      />
                     </div>
 
                     <div className="space-y-1.5">

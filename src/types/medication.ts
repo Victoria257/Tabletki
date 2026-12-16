@@ -83,6 +83,7 @@ export interface NotificationSettings {
   melody: NotificationMelodyId;
   hideMedNameInTray?: boolean;
   largeFont?: boolean;
+  widgetFontScale?: number;
 }
 
 export interface ActiveAlert {

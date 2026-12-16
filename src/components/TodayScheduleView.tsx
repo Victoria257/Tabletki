@@ -25,6 +25,7 @@ import {
   SnoozedDose,
 } from '../types/medication';
 import {
+  addDays,
   buildDailyDoses,
   formatDayNumber,
   formatDosageUk,
@@ -120,7 +121,12 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [dismissedAlertIds, setDismissedAlertIds] = useState<string[]>(loadDismissedScheduleAlertIds);
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const swipeStartRef = useRef<{ x: number; y: number; time: number; ignore: boolean } | null>(null);
   const todayKey = getTodayKey();
+
+  useEffect(() => {
+    setExpandedDoseKey(null);
+  }, [selectedDate]);
 
   const weekDates = useMemo(() => {
     const defaultStrip = getWeekStripDates(todayKey);
@@ -229,8 +235,44 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   };
 
+  const handleScheduleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    const insideHorizontalStrip = Boolean(target?.closest('.overflow-x-auto'));
+    swipeStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      time: Date.now(),
+      ignore: insideHorizontalStrip,
+    };
+  };
+
+  const handleScheduleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || start.ignore || e.changedTouches.length !== 1) return;
+
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    const elapsed = Date.now() - start.time;
+
+    if (elapsed < 650 && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      onSelectDate(addDays(selectedDate, dx < 0 ? 1 : -1));
+    }
+  };
+
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6"
+      onTouchStart={handleScheduleTouchStart}
+      onTouchEnd={handleScheduleTouchEnd}
+      onTouchCancel={() => {
+        swipeStartRef.current = null;
+      }}
+    >
       {/* Sound & vibration readiness warning (phone mute, volume 0, DND, or app sound off) */}
       <SoundCheckBanner
         permission={permission}

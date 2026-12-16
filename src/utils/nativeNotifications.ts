@@ -87,6 +87,7 @@ export interface NativeWidgetSnapshot {
   generatedAt: number;
   multipleProfiles: boolean;
   hideMedName: boolean;
+  widgetFontScale: number;
   melody: NotificationMelodyId;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
@@ -427,11 +428,18 @@ export async function syncNativeWidgetSnapshot(
       days[dateKey] = dayItems;
     }
 
+    const rawScale =
+      typeof settings.widgetFontScale === 'number' && Number.isFinite(settings.widgetFontScale)
+        ? settings.widgetFontScale
+        : 1;
+    const widgetFontScale = Math.round(Math.max(0.85, Math.min(1.25, rawScale)) * 100) / 100;
+
     await TabletkyAlarm.updateWidgetData({
       snapshot: {
         generatedAt: Date.now(),
         multipleProfiles: profiles.length > 1,
         hideMedName: Boolean(settings.hideMedNameInTray),
+        widgetFontScale,
         melody: settings.melody || DEFAULT_MELODY_ID,
         soundEnabled: settings.soundEnabled,
         vibrationEnabled: settings.vibrationEnabled,

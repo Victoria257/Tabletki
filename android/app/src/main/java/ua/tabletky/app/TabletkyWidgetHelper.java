@@ -16,6 +16,7 @@ import android.graphics.RectF;
 import android.graphics.SweepGradient;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.text.SimpleDateFormat;
@@ -278,6 +279,7 @@ public final class TabletkyWidgetHelper {
         JSONObject snapshot = loadSnapshot(context);
         boolean multipleProfiles = snapshot != null && snapshot.optBoolean("multipleProfiles", false);
         boolean hideMedName = snapshot != null && snapshot.optBoolean("hideMedName", false);
+        float fontScale = clampFontScale(snapshot != null ? snapshot.optDouble("widgetFontScale", 1.0) : 1.0);
         String melody = snapshot != null ? snapshot.optString("melody", "bell") : "bell";
         boolean soundEnabled = snapshot == null || snapshot.optBoolean("soundEnabled", true);
         boolean vibrationEnabled = snapshot == null || snapshot.optBoolean("vibrationEnabled", true);
@@ -520,6 +522,9 @@ public final class TabletkyWidgetHelper {
             }
         }
 
+        // Apply user font size preference across all widget text views
+        applyWidgetFontScale(views, fontScale);
+
         // Open app when tapping anywhere outside interactive action buttons
         Intent launchIntent = new Intent(context, MainActivity.class);
         launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -532,6 +537,37 @@ public final class TabletkyWidgetHelper {
         views.setOnClickPendingIntent(R.id.widget_root, launchPendingIntent);
 
         mgr.updateAppWidget(widgetId, views);
+    }
+
+    private static float clampFontScale(double raw) {
+        if (Double.isNaN(raw) || raw <= 0.0) return 1.0f;
+        return Math.max(0.85f, Math.min(1.25f, (float) raw));
+    }
+
+    private static void applyWidgetFontScale(RemoteViews views, float scale) {
+        views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 16f * scale);
+        views.setTextViewTextSize(R.id.widget_today_count, TypedValue.COMPLEX_UNIT_SP, 11f * scale);
+        views.setTextViewTextSize(R.id.widget_progress_percent, TypedValue.COMPLEX_UNIT_SP, 16f * scale);
+        views.setTextViewTextSize(R.id.widget_date_text, TypedValue.COMPLEX_UNIT_SP, 10.5f * scale);
+        views.setTextViewTextSize(R.id.widget_next_label, TypedValue.COMPLEX_UNIT_SP, 13f * scale);
+        views.setTextViewTextSize(R.id.widget_hero_time, TypedValue.COMPLEX_UNIT_SP, 22f * scale);
+        views.setTextViewTextSize(R.id.widget_hero_badge, TypedValue.COMPLEX_UNIT_SP, 10f * scale);
+        views.setTextViewTextSize(R.id.widget_hero_name, TypedValue.COMPLEX_UNIT_SP, 14.5f * scale);
+        views.setTextViewTextSize(R.id.widget_hero_details, TypedValue.COMPLEX_UNIT_SP, 11.5f * scale);
+        views.setTextViewTextSize(R.id.widget_btn_take_text, TypedValue.COMPLEX_UNIT_SP, 12.5f * scale);
+        views.setTextViewTextSize(R.id.widget_snooze_label, TypedValue.COMPLEX_UNIT_SP, 9.5f * scale);
+        views.setTextViewTextSize(R.id.widget_btn_snooze_10_text, TypedValue.COMPLEX_UNIT_SP, 11f * scale);
+        views.setTextViewTextSize(R.id.widget_btn_snooze_60_text, TypedValue.COMPLEX_UNIT_SP, 11f * scale);
+        views.setTextViewTextSize(R.id.widget_schedule_heading, TypedValue.COMPLEX_UNIT_SP, 12.5f * scale);
+
+        for (int i = 0; i < CHIP_IDS.length; i++) {
+            views.setTextViewTextSize(CHIP_TIME_IDS[i], TypedValue.COMPLEX_UNIT_SP, 11.5f * scale);
+            views.setTextViewTextSize(CHIP_TITLE_IDS[i], TypedValue.COMPLEX_UNIT_SP, 10.5f * scale);
+            views.setTextViewTextSize(CHIP_STATUS_IDS[i], TypedValue.COMPLEX_UNIT_SP, 9.5f * scale);
+        }
+
+        views.setTextViewTextSize(R.id.widget_footer_left, TypedValue.COMPLEX_UNIT_SP, 11f * scale);
+        views.setTextViewTextSize(R.id.widget_footer_right, TypedValue.COMPLEX_UNIT_SP, 11f * scale);
     }
 
     public static void scheduleNextWidgetRefresh(Context context) {

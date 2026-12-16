@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useBottomSheetDrag } from '../hooks/useBottomSheetDrag';
 import { DoseLog, Medication, Profile } from '../types/medication';
 import {
   buildDailyDoses,
@@ -124,6 +125,7 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
   }, [viewYear, viewMonth, medications, profiles, logs, selectedProfileId]);
 
   useBodyScrollLock(isOpen);
+  const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({ isOpen, onClose });
 
   if (!isOpen) return null;
 
@@ -159,25 +161,38 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl pb-safe">
-        {/* Grab handle */}
-        <div className="sm:hidden pt-3 pb-1 flex justify-center">
-          <div className="w-10 h-1.5 rounded-full bg-slate-300" />
-        </div>
+      <div
+        style={sheetDragStyle}
+        className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl pb-safe"
+      >
+        <div className="touch-none select-none" {...handleTouchBind}>
+          {/* Grab handle */}
+          <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Закрити календар"
+              className="py-1.5 px-6 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 transition"
+            >
+              <span className="w-10 h-1.5 rounded-full bg-slate-300 block" />
+            </button>
+          </div>
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
-          <h2 id="full-calendar-title" className="text-lg font-bold text-slate-900">
-            Календар прийомів
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Закрити календар"
-            className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {/* Header */}
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+            <h2 id="full-calendar-title" className="text-lg font-bold text-slate-900">
+              Календар прийомів
+            </h2>
+            <button
+              type="button"
+              data-no-sheet-drag="true"
+              onClick={onClose}
+              aria-label="Закрити календар"
+              className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Month switcher */}
