@@ -1,4 +1,5 @@
 import {
+  CabinetChangeEvent,
   CabinetItem,
   DoseLog,
   MEDICATION_FORMS,
@@ -13,6 +14,7 @@ import {
   ScheduleMode,
 } from '../types/medication';
 import { sanitizeCabinetItems } from './cabinet';
+import { sanitizeCabinetChangelog } from './cabinetSync';
 import { DEFAULT_MELODY_ID, isValidMelodyId } from './melodies';
 import {
   isNativeAndroidApp,
@@ -29,6 +31,7 @@ export interface AppBackupData {
   medications: Medication[];
   logs: Record<string, DoseLog>;
   cabinetItems?: CabinetItem[];
+  cabinetChangelog?: CabinetChangeEvent[];
   notificationSettings?: NotificationSettings;
 }
 
@@ -53,6 +56,7 @@ export function createBackupPayload(params: {
   medications: Medication[];
   logs: Record<string, DoseLog>;
   cabinetItems?: CabinetItem[];
+  cabinetChangelog?: CabinetChangeEvent[];
   notificationSettings: NotificationSettings;
 }): AppBackupData {
   return {
@@ -63,6 +67,7 @@ export function createBackupPayload(params: {
     medications: params.medications,
     logs: params.logs,
     cabinetItems: params.cabinetItems,
+    cabinetChangelog: params.cabinetChangelog,
     notificationSettings: params.notificationSettings,
   };
 }
@@ -324,6 +329,7 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
   }
 
   const cabinetItems = sanitizeCabinetItems(obj.cabinetItems);
+  const cabinetChangelog = sanitizeCabinetChangelog(obj.cabinetChangelog);
 
   let notificationSettings: NotificationSettings | undefined;
   if (obj.notificationSettings && typeof obj.notificationSettings === 'object') {
@@ -352,6 +358,7 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
     medications,
     logs,
     cabinetItems,
+    cabinetChangelog,
     notificationSettings,
   };
 

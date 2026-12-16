@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActiveAlert,
   CabinetAlert,
+  CabinetChangeEvent,
   CabinetItem,
   DEFAULT_CABINET_CATEGORIES,
   DoseLog,
@@ -25,6 +26,7 @@ import {
   mergeCabinetCategories,
   parseAndValidateCabinetJSON,
 } from '../utils/cabinet';
+import { sanitizeCabinetChangelog } from '../utils/cabinetSync';
 import { DEFAULT_MELODY_ID, isValidMelodyId } from '../utils/melodies';
 import {
   dispatchPhoneNotification,
@@ -73,6 +75,7 @@ const STORAGE_KEYS = {
   settings: 'vchasno_notif_settings_v1',
   notified: 'vchasno_notified_keys_v1',
   cabinet: 'vchasno_cabinet_v1',
+  cabinetChangelog: 'vchasno_cabinet_changelog_v1',
   cabinetCategories: 'vchasno_cabinet_categories_v1',
 };
 
@@ -138,6 +141,10 @@ export function useMedicationStore() {
     loadJSON<CabinetItem[]>(STORAGE_KEYS.cabinet, [])
   );
 
+  const [cabinetChangelog, setCabinetChangelog] = useState<CabinetChangeEvent[]>(() =>
+    sanitizeCabinetChangelog(loadJSON<unknown>(STORAGE_KEYS.cabinetChangelog, []))
+  );
+
   const [customCabinetCategories, setCustomCabinetCategories] = useState<string[]>(() => {
     const stored = loadJSON<unknown>(STORAGE_KEYS.cabinetCategories, []);
     if (!Array.isArray(stored)) return [];
@@ -180,7 +187,7 @@ export function useMedicationStore() {
   const [deviceSoundStatus, setDeviceSoundStatus] = useState<NativeSoundStatus | null>(null);
   const [incomingFileImport, setIncomingFileImport] = useState<
     | { kind: 'full'; parsed: ParsedBackupResult }
-    | { kind: 'cabinet'; items: CabinetItem[]; count: number }
+    | { kind: 'cabinet'; items: CabinetItem[]; changelog: CabinetChangeEvent[]; count: number }
     | null
   >(null);
 
@@ -222,6 +229,12 @@ export function useMedicationStore() {
       localStorage.setItem(STORAGE_KEYS.cabinet, JSON.stringify(cabinetItems));
     } catch {}
   }, [cabinetItems]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.cabinetChangelog, JSON.stringify(cabinetChangelog));
+    } catch {}
+  }, [cabinetChangelog]);
 
   useEffect(() => {
     try {
@@ -650,6 +663,20 @@ export function useMedicationStore() {
     markKeyNotified,
   ]);
 
+  const appendCabinetEvents = useCallback(
+    (events: Omit<CabinetChangeEvent, 'id' | 'timestamp'>[]) => {
+      if (events.length === 0) return;
+      const nowIso = new Date().toISOString();
+      const created: CabinetChangeEvent[] = events.map((ev) => ({
+        ...ev,
+        id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        timestamp: nowIso,
+      }));
+      setCabinetChangelog((prev) => [...prev, ...created].slice(-2000));
+    },
+    []
+  );
+
   // Helper: apply delta to linked cabinet item when dose log status changes
   const adjustLinkedCabinetForDoseChange = useCallback(
     (medicationId: string, prevStatus: DoseLogStatus | undefined, nextStatus: DoseLogStatus | undefined) => {
@@ -661,15 +688,34 @@ export function useMedicationStore() {
       if (wasTaken === isTaken) return;
 
       const delta = isTaken ? -med.dosageAmount : med.dosageAmount;
+      const target = cabinetRef.current.find((item) => item.id === med.cabinetItemId);
+      if (!target) return;
+
+      const nextQty = roundQty(target.quantity + delta);
+      const effectiveDelta = Math.round((nextQty - target.quantity) * 100) / 100;
+      const nowIso = new Date().toISOString();
+
       setCabinetItems((prev) =>
         prev.map((item) =>
           item.id === med.cabinetItemId
-            ? { ...item, quantity: roundQty(item.quantity + delta) }
+            ? { ...item, quantity: roundQty(item.quantity + delta), updatedAt: nowIso }
             : item
         )
       );
+
+      if (effectiveDelta !== 0) {
+        appendCabinetEvents([
+          {
+            itemId: target.id,
+            itemName: target.name,
+            unit: target.unit,
+            kind: 'delta',
+            delta: effectiveDelta,
+          },
+        ]);
+      }
     },
-    []
+    [appendCabinetEvents]
   );
 
   // CRUD: Profiles
@@ -777,20 +823,33 @@ export function useMedicationStore() {
   // CRUD: Cabinet (Аптечка)
   const addCabinetItem = useCallback(
     (itemData: Omit<CabinetItem, 'id' | 'createdAt'>): CabinetItem => {
+      const nowIso = new Date().toISOString();
       const newItem: CabinetItem = {
         ...itemData,
         quantity: roundQty(itemData.quantity),
         id: `cab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
       };
       setCabinetItems((prev) => [newItem, ...prev]);
+      appendCabinetEvents([
+        {
+          itemId: newItem.id,
+          itemName: newItem.name,
+          unit: newItem.unit,
+          kind: 'create',
+          quantity: newItem.quantity,
+        },
+      ]);
       return newItem;
     },
-    []
+    [appendCabinetEvents]
   );
 
   const updateCabinetItem = useCallback(
     (id: string, updates: Partial<Omit<CabinetItem, 'id' | 'createdAt'>>) => {
+      const existing = cabinetRef.current.find((i) => i.id === id);
+      const nowIso = new Date().toISOString();
       setCabinetItems((prev) =>
         prev.map((item) => {
           if (item.id !== id) return item;
@@ -799,6 +858,7 @@ export function useMedicationStore() {
             ...updates,
             quantity:
               updates.quantity !== undefined ? roundQty(updates.quantity) : item.quantity,
+            updatedAt: nowIso,
           };
           if (!next.afterOpeningValue || next.afterOpeningValue <= 0) {
             next.openedAt = undefined;
@@ -806,40 +866,135 @@ export function useMedicationStore() {
           return next;
         })
       );
+
+      if (existing) {
+        const eventsToAdd: Omit<CabinetChangeEvent, 'id' | 'timestamp'>[] = [];
+        const nextName = updates.name ?? existing.name;
+        const nextUnit = updates.unit ?? existing.unit;
+        if (updates.quantity !== undefined) {
+          const nextQty = roundQty(updates.quantity);
+          const diff = Math.round((nextQty - existing.quantity) * 100) / 100;
+          if (diff !== 0) {
+            eventsToAdd.push({
+              itemId: id,
+              itemName: nextName,
+              unit: nextUnit,
+              kind: 'delta',
+              delta: diff,
+            });
+          }
+        }
+        eventsToAdd.push({
+          itemId: id,
+          itemName: nextName,
+          unit: nextUnit,
+          kind: 'update',
+        });
+        appendCabinetEvents(eventsToAdd);
+      }
     },
-    []
+    [appendCabinetEvents]
   );
 
-  const adjustCabinetQuantity = useCallback((id: string, delta: number) => {
-    setCabinetItems((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, quantity: roundQty(item.quantity + delta) } : item
-      )
-    );
-  }, []);
+  const adjustCabinetQuantity = useCallback(
+    (id: string, delta: number) => {
+      const existing = cabinetRef.current.find((i) => i.id === id);
+      const nowIso = new Date().toISOString();
+      setCabinetItems((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? { ...item, quantity: roundQty(item.quantity + delta), updatedAt: nowIso }
+            : item
+        )
+      );
+      if (existing) {
+        const nextQty = roundQty(existing.quantity + delta);
+        const effectiveDelta = Math.round((nextQty - existing.quantity) * 100) / 100;
+        if (effectiveDelta !== 0) {
+          appendCabinetEvents([
+            {
+              itemId: id,
+              itemName: existing.name,
+              unit: existing.unit,
+              kind: 'delta',
+              delta: effectiveDelta,
+            },
+          ]);
+        }
+      }
+    },
+    [appendCabinetEvents]
+  );
 
-  const markCabinetItemOpened = useCallback((id: string, openedAt?: string) => {
-    setCabinetItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, openedAt } : item))
-    );
-  }, []);
+  const markCabinetItemOpened = useCallback(
+    (id: string, openedAt?: string) => {
+      const existing = cabinetRef.current.find((i) => i.id === id);
+      const nowIso = new Date().toISOString();
+      setCabinetItems((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, openedAt, updatedAt: nowIso } : item))
+      );
+      if (existing) {
+        appendCabinetEvents([
+          {
+            itemId: id,
+            itemName: existing.name,
+            unit: existing.unit,
+            kind: 'update',
+          },
+        ]);
+      }
+    },
+    [appendCabinetEvents]
+  );
 
-  const disposeCabinetItem = useCallback((id: string) => {
-    const today = getTodayKey();
-    setCabinetItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, disposedAt: today } : item))
-    );
-    setMedications((prev) =>
-      prev.map((m) => (m.cabinetItemId === id ? { ...m, cabinetItemId: undefined } : m))
-    );
-  }, []);
+  const disposeCabinetItem = useCallback(
+    (id: string) => {
+      const existing = cabinetRef.current.find((i) => i.id === id);
+      const today = getTodayKey();
+      const nowIso = new Date().toISOString();
+      setCabinetItems((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, disposedAt: today, updatedAt: nowIso } : item
+        )
+      );
+      setMedications((prev) =>
+        prev.map((m) => (m.cabinetItemId === id ? { ...m, cabinetItemId: undefined } : m))
+      );
+      if (existing) {
+        appendCabinetEvents([
+          {
+            itemId: id,
+            itemName: existing.name,
+            unit: existing.unit,
+            kind: 'dispose',
+            disposedAt: today,
+          },
+        ]);
+      }
+    },
+    [appendCabinetEvents]
+  );
 
-  const deleteCabinetItem = useCallback((id: string) => {
-    setCabinetItems((prev) => prev.filter((item) => item.id !== id));
-    setMedications((prev) =>
-      prev.map((m) => (m.cabinetItemId === id ? { ...m, cabinetItemId: undefined } : m))
-    );
-  }, []);
+  const deleteCabinetItem = useCallback(
+    (id: string) => {
+      const existing = cabinetRef.current.find((i) => i.id === id);
+      setCabinetItems((prev) => prev.filter((item) => item.id !== id));
+      setMedications((prev) =>
+        prev.map((m) => (m.cabinetItemId === id ? { ...m, cabinetItemId: undefined } : m))
+      );
+      if (existing) {
+        appendCabinetEvents([
+          {
+            itemId: id,
+            itemName: existing.name,
+            unit: existing.unit,
+            kind: 'delete',
+          },
+        ]);
+      }
+    },
+    [appendCabinetEvents]
+  );
 
   const cabinetCategories = useMemo(
     () => mergeCabinetCategories(customCabinetCategories, cabinetItems),
@@ -884,24 +1039,36 @@ export function useMedicationStore() {
     );
   }, []);
 
-  const importCabinetItems = useCallback((items: CabinetItem[], mode: 'merge' | 'replace') => {
-    if (mode === 'replace') {
-      setCabinetItems(items);
-    } else {
-      setCabinetItems((prev) => {
-        const existingIds = new Set(prev.map((i) => i.id));
-        const additions = items.map((item) =>
-          existingIds.has(item.id)
-            ? {
-                ...item,
-                id: `cab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-              }
-            : item
-        );
-        return [...additions, ...prev];
-      });
-    }
-  }, []);
+  const applyCabinetSmartMerge = useCallback(
+    (mergedItems: CabinetItem[], mergedChangelog: CabinetChangeEvent[]) => {
+      setCabinetItems(mergedItems);
+      setCabinetChangelog(sanitizeCabinetChangelog(mergedChangelog));
+    },
+    []
+  );
+
+  const importCabinetItems = useCallback(
+    (items: CabinetItem[], mode: 'merge' | 'replace', incomingChangelog?: CabinetChangeEvent[]) => {
+      if (mode === 'replace') {
+        setCabinetItems(items);
+        setCabinetChangelog(sanitizeCabinetChangelog(incomingChangelog || []));
+      } else {
+        setCabinetItems((prev) => {
+          const existingIds = new Set(prev.map((i) => i.id));
+          const additions = items.map((item) =>
+            existingIds.has(item.id)
+              ? {
+                  ...item,
+                  id: `cab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                }
+              : item
+          );
+          return [...additions, ...prev];
+        });
+      }
+    },
+    []
+  );
 
   // Dose tracking (with automatic cabinet stock deduction/restore)
   const logDose = useCallback(
@@ -1212,6 +1379,7 @@ export function useMedicationStore() {
         setIncomingFileImport({
           kind: 'cabinet',
           items: parsedCab.items,
+          changelog: parsedCab.changelog,
           count: parsedCab.count,
         });
         return;
@@ -1224,6 +1392,7 @@ export function useMedicationStore() {
         setIncomingFileImport({
           kind: 'cabinet',
           items: parsedCab.items,
+          changelog: parsedCab.changelog,
           count: parsedCab.count,
         });
       } catch {}
@@ -1297,6 +1466,11 @@ export function useMedicationStore() {
     setLogs(backup.logs);
     if (Array.isArray(backup.cabinetItems)) {
       setCabinetItems(backup.cabinetItems);
+    }
+    if (Array.isArray(backup.cabinetChangelog)) {
+      setCabinetChangelog(sanitizeCabinetChangelog(backup.cabinetChangelog));
+    } else {
+      setCabinetChangelog([]);
     }
     if (backup.notificationSettings) {
       setNotificationSettings(backup.notificationSettings);
@@ -1372,6 +1546,7 @@ export function useMedicationStore() {
     medications,
     logs,
     cabinetItems,
+    cabinetChangelog,
     cabinetCategories,
     cabinetAlerts,
     snoozed,
@@ -1398,6 +1573,7 @@ export function useMedicationStore() {
     addCabinetCategory,
     deleteCabinetCategory,
     importCabinetItems,
+    applyCabinetSmartMerge,
     logDose,
     clearDoseLog,
     snoozeDose,

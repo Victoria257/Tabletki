@@ -26,6 +26,7 @@ import {
   getTodayKey,
   inflectUkrainianUnit,
 } from '../utils/schedule';
+import { ConfirmDialog } from './ConfirmDialog';
 import { MedicationFormIcon } from './MedicationFormIcon';
 import { ProfileAvatar } from './ProfileAvatar';
 import { SelectDropdown } from './SelectDropdown';
@@ -95,6 +96,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   const [mealTiming, setMealTiming] = useState<MealTiming>('any');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [pendingRemoveSlotIdx, setPendingRemoveSlotIdx] = useState<number | null>(null);
 
   const applyCabinetItemSelection = (selectedId: string | undefined) => {
     setCabinetItemId(selectedId);
@@ -125,6 +127,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
+    setPendingRemoveSlotIdx(null);
     if (editingMedication) {
       setProfileId(editingMedication.profileId);
       setCabinetItemId(editingMedication.cabinetItemId);
@@ -840,7 +843,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                         {scheduleTimes.length > 1 && (
                           <button
                             type="button"
-                            onClick={() => handleRemoveTimeSlot(idx)}
+                            onClick={() => setPendingRemoveSlotIdx(idx)}
                             aria-label={`Видалити прийом ${idx + 1}`}
                             className="text-slate-400 hover:text-rose-600 transition p-0.5"
                           >
@@ -1247,6 +1250,24 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={pendingRemoveSlotIdx !== null}
+        title={
+          pendingRemoveSlotIdx !== null
+            ? `Видалити прийом о ${scheduleTimes[pendingRemoveSlotIdx] || ''}?`
+            : ''
+        }
+        message="Цей час прийому буде прибрано з розкладу. Ви точно хочете це зробити?"
+        confirmLabel="Так, видалити"
+        onConfirm={() => {
+          if (pendingRemoveSlotIdx !== null) {
+            handleRemoveTimeSlot(pendingRemoveSlotIdx);
+          }
+          setPendingRemoveSlotIdx(null);
+        }}
+        onCancel={() => setPendingRemoveSlotIdx(null)}
+      />
     </div>
   );
 };

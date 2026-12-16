@@ -34,6 +34,7 @@ import {
   getEffectiveExpiryInfo,
 } from '../utils/cabinet';
 import { formatDaysUk, getTodayKey } from '../utils/schedule';
+import { ConfirmDialog } from './ConfirmDialog';
 import { SelectDropdown } from './SelectDropdown';
 
 interface CabinetViewProps {
@@ -75,7 +76,13 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   const [newCategoryInput, setNewCategoryInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<
+    | { kind: 'dispose'; item: CabinetItem }
+    | { kind: 'delete-active'; item: CabinetItem }
+    | { kind: 'delete-disposed'; item: CabinetItem }
+    | { kind: 'delete-category'; category: string }
+    | null
+  >(null);
   const [alertsCollapsed, setAlertsCollapsed] = useState<boolean>(false);
   const [disposedCollapsed, setDisposedCollapsed] = useState<boolean>(false);
 
@@ -219,15 +226,39 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
     setUnpackingItem(null);
   };
 
-  const handleDisposeItem = (item: CabinetItem, e?: React.MouseEvent) => {
+  const requestDisposeItem = (item: CabinetItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    setPendingConfirm({ kind: 'dispose', item });
+  };
+
+  const executeDisposeItem = (item: CabinetItem) => {
     onDisposeItem(item.id);
     if (expandedId === item.id) setExpandedId(null);
-    if (confirmDeleteId === item.id) setConfirmDeleteId(null);
     setStatusMessage({
       type: 'success',
       text: `Препарат «${item.name}» позначено як утилізований.`,
     });
+  };
+
+  const handleConfirmAction = () => {
+    if (!pendingConfirm) return;
+    if (pendingConfirm.kind === 'dispose') {
+      executeDisposeItem(pendingConfirm.item);
+    } else if (pendingConfirm.kind === 'delete-active') {
+      onDeleteItem(pendingConfirm.item.id);
+      if (expandedId === pendingConfirm.item.id) setExpandedId(null);
+    } else if (pendingConfirm.kind === 'delete-disposed') {
+      onDeleteItem(pendingConfirm.item.id);
+    } else if (pendingConfirm.kind === 'delete-category') {
+      if (
+        categoryFilter.toLocaleLowerCase('uk') ===
+        pendingConfirm.category.toLocaleLowerCase('uk')
+      ) {
+        setCategoryFilter('all');
+      }
+      onDeleteCategory(pendingConfirm.category);
+    }
+    setPendingConfirm(null);
   };
 
   const categoryDropdownOptions = useMemo(
@@ -448,12 +479,9 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                     <span>{cat}</span>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (categoryFilter.toLocaleLowerCase('uk') === cat.toLocaleLowerCase('uk')) {
-                          setCategoryFilter('all');
-                        }
-                        onDeleteCategory(cat);
-                      }}
+                      onClick={() =>
+                        setPendingConfirm({ kind: 'delete-category', category: cat })
+                      }
                       aria-label={`Видалити категорію ${cat}`}
                       className="w-5 h-5 rounded hover:bg-rose-100 hover:text-rose-700 flex items-center justify-center transition"
                     >
@@ -502,7 +530,6 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             const hasAfterOpeningRule = Boolean(item.afterOpeningValue && item.afterOpeningValue > 0);
             const stockInfo = getCabinetStockInfo(item, medications, todayKey);
             const categoryLabel = getCabinetItemCategory(item);
-            const isConfirmingDelete = confirmDeleteId === item.id;
 
             return (
               <div
@@ -616,7 +643,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                         {expiry.isExpired && (
                           <button
                             type="button"
-                            onClick={(e) => handleDisposeItem(item, e)}
+                            onClick={(e) => requestDisposeItem(item, e)}
                             className="min-h-[34px] px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 active:scale-[0.97] transition inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -817,7 +844,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => handleDisposeItem(item)}
+                        onClick={() => requestDisposeItem(item)}
                         className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1.5 ${
                           expiry.isExpired
                             ? 'bg-rose-600 text-white hover:bg-rose-700'
@@ -828,37 +855,14 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                         <span>Утилізовано</span>
                       </button>
 
-                      {!isConfirmingDelete ? (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(item.id)}
-                          className="min-h-[40px] px-3 py-2 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Видалити</span>
-                        </button>
-                      ) : (
-                        <div className="flex items-center gap-1.5 ml-auto">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDeleteItem(item.id);
-                              setConfirmDeleteId(null);
-                              setExpandedId(null);
-                            }}
-                            className="min-h-[40px] px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition"
-                          >
-                            Точно видалити
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="min-h-[40px] px-2.5 py-2 rounded-xl text-slate-500 text-xs font-semibold"
-                          >
-                            Ні
-                          </button>
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPendingConfirm({ kind: 'delete-active', item })}
+                        className="min-h-[40px] px-3 py-2 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Видалити</span>
+                      </button>
                     </div>
                   </div>
                 )}
@@ -927,7 +931,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => onDeleteItem(item.id)}
+                      onClick={() => setPendingConfirm({ kind: 'delete-disposed', item })}
                       className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-rose-700 text-xs font-semibold hover:bg-rose-50 hover:border-rose-200 active:scale-[0.97] transition inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1042,6 +1046,38 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
           />
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingConfirm)}
+        title={
+          pendingConfirm?.kind === 'dispose'
+            ? `Утилізувати «${pendingConfirm.item.name}»?`
+            : pendingConfirm?.kind === 'delete-active'
+            ? `Видалити «${pendingConfirm.item.name}» з аптечки?`
+            : pendingConfirm?.kind === 'delete-disposed'
+            ? `Видалити «${pendingConfirm.item.name}» назавжди?`
+            : pendingConfirm?.kind === 'delete-category'
+            ? `Видалити категорію «${pendingConfirm.category}»?`
+            : ''
+        }
+        message={
+          pendingConfirm?.kind === 'dispose'
+            ? 'Препарат буде перенесено до розділу «Утилізовані». Ви точно хочете це зробити?'
+            : pendingConfirm?.kind === 'delete-active'
+            ? 'Препарат буде видалено з аптечки без можливості відновлення. Ви точно хочете це зробити?'
+            : pendingConfirm?.kind === 'delete-disposed'
+            ? 'Запис про утилізований препарат буде видалено назавжди. Ви точно хочете це зробити?'
+            : pendingConfirm?.kind === 'delete-category'
+            ? 'Препарати з цієї категорії залишаться в аптечці без категорії. Ви точно хочете це зробити?'
+            : undefined
+        }
+        confirmLabel={
+          pendingConfirm?.kind === 'dispose' ? 'Так, утилізувати' : 'Так, видалити'
+        }
+        tone={pendingConfirm?.kind === 'dispose' ? 'warning' : 'danger'}
+        onConfirm={handleConfirmAction}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 };

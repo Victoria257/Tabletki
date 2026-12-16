@@ -7,11 +7,11 @@ import {
   FileJson,
   Info,
   Share2,
-  Smartphone,
   Upload,
   X,
 } from 'lucide-react';
 import {
+  CabinetChangeEvent,
   CabinetItem,
   DoseLog,
   Medication,
@@ -31,17 +31,32 @@ import {
   shareCabinetBackupFile,
   shareCabinetExcelFile,
 } from '../utils/cabinet';
-import { isNativeAndroidApp } from '../utils/nativeNotifications';
-import { PWAInstallButton } from './PWAInstallButton';
+import {
+  CabinetSmartMergePlan,
+  computeCabinetSmartMerge,
+} from '../utils/cabinetSync';
+import {
+  CabinetMergePreview,
+  CabinetSendBackOffer,
+} from './CabinetMergeSummary';
 
 interface BackupSettingsViewProps {
   profiles: Profile[];
   medications: Medication[];
   logs: Record<string, DoseLog>;
   cabinetItems: CabinetItem[];
+  cabinetChangelog: CabinetChangeEvent[];
   settings: NotificationSettings;
   onImportBackup: (backup: AppBackupData) => void;
-  onImportCabinetItems: (items: CabinetItem[], mode: 'merge' | 'replace') => void;
+  onImportCabinetItems: (
+    items: CabinetItem[],
+    mode: 'merge' | 'replace',
+    changelog?: CabinetChangeEvent[]
+  ) => void;
+  onApplyCabinetSmartMerge: (
+    mergedItems: CabinetItem[],
+    mergedChangelog: CabinetChangeEvent[]
+  ) => void;
 }
 
 export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
@@ -49,9 +64,11 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
   medications,
   logs,
   cabinetItems,
+  cabinetChangelog,
   settings,
   onImportBackup,
   onImportCabinetItems,
+  onApplyCabinetSmartMerge,
 }) => {
   const fullFileInputRef = useRef<HTMLInputElement | null>(null);
   const cabinetFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -67,7 +84,14 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
   const [showCabinetImportInfo, setShowCabinetImportInfo] = useState(false);
   const [pendingCabinetImport, setPendingCabinetImport] = useState<{
     items: CabinetItem[];
+    changelog: CabinetChangeEvent[];
     count: number;
+    plan: CabinetSmartMergePlan;
+  } | null>(null);
+  const [sendBackOffer, setSendBackOffer] = useState<{
+    mergedItems: CabinetItem[];
+    mergedChangelog: CabinetChangeEvent[];
+    localOnlyChanges: CabinetSmartMergePlan['localOnlyChanges'];
   } | null>(null);
   const [cabinetMessage, setCabinetMessage] = useState<{
     type: 'success' | 'error';
@@ -87,6 +111,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
       medications,
       logs,
       cabinetItems,
+      cabinetChangelog,
       notificationSettings: settings,
     });
     try {
@@ -113,6 +138,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
       medications,
       logs,
       cabinetItems,
+      cabinetChangelog,
       notificationSettings: settings,
     });
     try {
@@ -157,7 +183,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     setPendingImport(null);
   };
 
-  // Cabinet Excel / Export / Import handlers (moved from Аптечка)
+  // Cabinet Excel / Export / Smart Merge Import handlers
   const handleShareCabinetExcel = async () => {
     setCabinetMessage(null);
     const listToShare = activeCabinetItems;
@@ -188,7 +214,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
       return;
     }
     try {
-      await shareCabinetBackupFile(cabinetItems);
+      await shareCabinetBackupFile(cabinetItems, cabinetChangelog);
     } catch (err) {
       setCabinetMessage({
         type: 'error',
@@ -202,10 +228,22 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     e.target.value = '';
     if (!file) return;
     setCabinetMessage(null);
+    setSendBackOffer(null);
     try {
       const text = await file.text();
       const parsed = parseAndValidateCabinetJSON(text);
-      setPendingCabinetImport(parsed);
+      const plan = computeCabinetSmartMerge(
+        cabinetItems,
+        cabinetChangelog,
+        parsed.items,
+        parsed.changelog
+      );
+      setPendingCabinetImport({
+        items: parsed.items,
+        changelog: parsed.changelog,
+        count: parsed.count,
+        plan,
+      });
     } catch (err) {
       setPendingCabinetImport(null);
       setCabinetMessage({
@@ -215,22 +253,214 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     }
   };
 
-  const handleConfirmCabinetImport = (mode: 'merge' | 'replace') => {
+  const handleConfirmSmartMerge = () => {
     if (!pendingCabinetImport) return;
-    onImportCabinetItems(pendingCabinetImport.items, mode);
+    const { plan } = pendingCabinetImport;
+    onApplyCabinetSmartMerge(plan.mergedItems, plan.mergedChangelog);
+    setPendingCabinetImport(null);
+
+    if (plan.hasLocalOnlyChanges) {
+      setSendBackOffer({
+        mergedItems: plan.mergedItems,
+        mergedChangelog: plan.mergedChangelog,
+        localOnlyChanges: plan.localOnlyChanges,
+      });
+      setCabinetMessage(null);
+    } else {
+      setCabinetMessage({
+        type: 'success',
+        text: plan.hasIncomingChanges
+          ? `Аптечку розумно оновлено (застосовано змін: ${plan.incomingChanges.length}).`
+          : 'Аптечка вже синхронізована — нових змін не знайдено.',
+      });
+    }
+  };
+
+  const handleConfirmCabinetReplace = () => {
+    if (!pendingCabinetImport) return;
+    onImportCabinetItems(
+      pendingCabinetImport.items,
+      'replace',
+      pendingCabinetImport.changelog
+    );
     setCabinetMessage({
       type: 'success',
-      text:
-        mode === 'merge'
-          ? `До аптечки додано ${pendingCabinetImport.count} поз.`
-          : `Аптечку оновлено з файлу (${pendingCabinetImport.count} поз.).`,
+      text: `Аптечку повністю замінено з файлу (${pendingCabinetImport.count} поз.).`,
     });
     setPendingCabinetImport(null);
+    setSendBackOffer(null);
+  };
+
+  const handleSendBackMergedCabinet = async () => {
+    if (!sendBackOffer) return;
+    try {
+      await shareCabinetBackupFile(
+        sendBackOffer.mergedItems,
+        sendBackOffer.mergedChangelog
+      );
+      setSendBackOffer(null);
+      setCabinetMessage({
+        type: 'success',
+        text: 'Оновлений файл аптечки підготовлено для надсилання на перший телефон.',
+      });
+    } catch (err) {
+      setCabinetMessage({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Не вдалося відкрити меню надсилання файлу.',
+      });
+    }
   };
 
   return (
     <div className="space-y-5">
-      {/* 1. Full App Backup / Transfer */}
+      {/* 1. Cabinet Excel / Export / Smart Merge Import */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
+            <BriefcaseMedical className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Спільна аптечка: обмін та оновлення
+            </h2>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              Надсилайте аптечку рідним через Viber чи Telegram. При імпорті додаток автоматично об&apos;єднує журнал витрат обох телефонів без втрати даних і без дублів.
+            </p>
+          </div>
+        </div>
+
+        <input
+          ref={cabinetFileInputRef}
+          type="file"
+          accept=".txt,.json,text/plain,application/json,application/octet-stream,*/*"
+          onChange={handleCabinetFileSelected}
+          className="hidden"
+          aria-label="Імпортувати файл аптечки"
+        />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleShareCabinetBackup}
+            disabled={cabinetItems.length === 0}
+            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Експорт аптечки</span>
+          </button>
+
+          <div className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => cabinetFileInputRef.current?.click()}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] transition inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Імпорт аптечки</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowCabinetImportInfo((prev) => !prev)}
+              aria-label="Інструкція з імпорту аптечки"
+              aria-expanded={showCabinetImportInfo}
+              className={`w-10 h-10 rounded-xl border text-xs font-bold transition flex items-center justify-center shrink-0 ${
+                showCabinetImportInfo
+                  ? 'bg-[#0D7A72] border-[#0D7A72] text-white'
+                  : 'bg-white border-slate-200/80 text-[#0D7A72] hover:border-[#0D7A72]'
+              }`}
+            >
+              <Info className="w-4 h-4" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleShareCabinetExcel}
+            disabled={activeCabinetItems.length === 0}
+            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Поділитись списком (Excel)</span>
+          </button>
+        </div>
+
+        {showCabinetImportInfo && (
+          <div className="rounded-xl bg-[#E6F4F2]/75 border border-[#0D7A72]/25 p-3.5 text-xs text-slate-800 space-y-1.5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-bold text-[#0D7A72] flex items-center gap-1.5">
+                <Info className="w-4 h-4 shrink-0" />
+                <span>Як працює розумне оновлення аптечки</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowCabinetImportInfo(false)}
+                aria-label="Закрити підказку"
+                className="text-slate-500 hover:text-slate-800 p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <p className="leading-relaxed">
+              1. Надішліть файл аптечки через Viber/Telegram і відкрийте його у додатку «Таблетки» (або через кнопку «Імпорт аптечки»).
+            </p>
+            <p className="leading-relaxed">
+              2. Додаток порівняє журнал витрат обох телефонів, покаже короткий підсумок змін і чесно підсумує всі прийняті ліки та поповнення.
+            </p>
+            <p className="leading-relaxed">
+              3. Якщо на другому телефоні теж були зміни, додаток одразу запропонує надіслати оновлений файл назад на перший телефон.
+            </p>
+          </div>
+        )}
+
+        {pendingCabinetImport && (
+          <CabinetMergePreview
+            plan={pendingCabinetImport.plan}
+            onSmartMerge={handleConfirmSmartMerge}
+            onReplaceAll={handleConfirmCabinetReplace}
+            onCancel={() => setPendingCabinetImport(null)}
+          />
+        )}
+
+        {sendBackOffer && (
+          <CabinetSendBackOffer
+            localOnlyChanges={sendBackOffer.localOnlyChanges}
+            onSendBack={handleSendBackMergedCabinet}
+            onDismiss={() => setSendBackOffer(null)}
+          />
+        )}
+
+        {cabinetMessage && (
+          <div
+            role="status"
+            className={`rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${
+              cabinetMessage.type === 'success'
+                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border border-rose-200 text-rose-800'
+            }`}
+          >
+            {cabinetMessage.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            )}
+            <span className="flex-1">{cabinetMessage.text}</span>
+            <button
+              type="button"
+              onClick={() => setCabinetMessage(null)}
+              aria-label="Закрити повідомлення"
+              className="text-current opacity-70 hover:opacity-100"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* 2. Full App Backup / Transfer */}
       <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
@@ -238,10 +468,10 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Перенесення даних та повний бекап
+              Перенесення всіх даних та повний бекап
             </h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Копія містить усі профілі, курси ліків, аптечку та історію прийомів у файлі <strong>.txt</strong> (також підтримуються старі файли <strong>.json</strong>). Перешліть файл у Viber чи Telegram, а на іншому телефоні просто відкрийте його або завантажте кнопкою нижче.
+              Копія містить усі профілі, курси ліків, аптечку та історію прийомів у файлі <strong>.txt</strong> (також підтримуються старі файли <strong>.json</strong>). Перешліть файл у Viber чи Telegram, а на іншому телефоні відкрийте його або завантажте кнопкою нижче.
             </p>
           </div>
         </div>
@@ -335,183 +565,6 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
           </div>
         )}
       </div>
-
-      {/* 2. Cabinet Excel / Export / Import (moved from Аптечка) */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
-            <BriefcaseMedical className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Експорт та імпорт аптечки
-            </h2>
-            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Сформуйте таблицю Excel для друку чи перегляду, поділіться списком препаратів аптечки або перенесіть лише аптечку між пристроями.
-            </p>
-          </div>
-        </div>
-
-        <input
-          ref={cabinetFileInputRef}
-          type="file"
-          accept=".txt,.json,text/plain,application/json,application/octet-stream,*/*"
-          onChange={handleCabinetFileSelected}
-          className="hidden"
-          aria-label="Імпортувати файл аптечки"
-        />
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleShareCabinetExcel}
-            disabled={activeCabinetItems.length === 0}
-            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>Поділитись списком (Excel)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleShareCabinetBackup}
-            disabled={cabinetItems.length === 0}
-            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Експорт аптечки</span>
-          </button>
-
-          <div className="inline-flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => cabinetFileInputRef.current?.click()}
-              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] transition inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Імпорт аптечки</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowCabinetImportInfo((prev) => !prev)}
-              aria-label="Інструкція з імпорту аптечки"
-              aria-expanded={showCabinetImportInfo}
-              className={`w-10 h-10 rounded-xl border text-xs font-bold transition flex items-center justify-center shrink-0 ${
-                showCabinetImportInfo
-                  ? 'bg-[#0D7A72] border-[#0D7A72] text-white'
-                  : 'bg-white border-slate-200/80 text-[#0D7A72] hover:border-[#0D7A72]'
-              }`}
-            >
-              <Info className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {showCabinetImportInfo && (
-          <div className="rounded-xl bg-[#E6F4F2]/75 border border-[#0D7A72]/25 p-3.5 text-xs text-slate-800 space-y-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <p className="font-bold text-[#0D7A72] flex items-center gap-1.5">
-                <Info className="w-4 h-4 shrink-0" />
-                <span>Як імпортувати отриманий файл аптечки</span>
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowCabinetImportInfo(false)}
-                aria-label="Закрити підказку"
-                className="text-slate-500 hover:text-slate-800 p-0.5"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <p className="leading-relaxed">
-              1. Коли вам надіслали файл аптечки у месенджері (Viber, Telegram тощо), просто натисніть на цей файл і оберіть <strong>«Відкрити за допомогою» → додаток «Таблетки»</strong> (або збережіть файл у телефон і оберіть його кнопкою «Імпорт аптечки»).
-            </p>
-            <p className="leading-relaxed">
-              2. У вікні, що з&apos;явиться в додатку, оберіть потрібну дію: <strong>об&apos;єднати обидві аптечки</strong> («Додати до поточної») або <strong>перезаписати всю аптечку</strong> («Замінити аптечку»).
-            </p>
-          </div>
-        )}
-
-        {pendingCabinetImport && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 space-y-2.5 text-xs">
-            <p className="font-bold text-slate-900">
-              Знайдено препаратів у файлі: {pendingCabinetImport.count}
-            </p>
-            <p className="text-slate-700">
-              Оберіть, як імпортувати список у вашу аптечку:
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleConfirmCabinetImport('merge')}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white font-semibold hover:bg-[#0A645D] transition"
-              >
-                Додати до поточної
-              </button>
-              <button
-                type="button"
-                onClick={() => handleConfirmCabinetImport('replace')}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-600 text-white font-semibold hover:bg-amber-700 transition"
-              >
-                Замінити аптечку
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingCabinetImport(null)}
-                className="min-h-[40px] px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold"
-              >
-                Скасувати
-              </button>
-            </div>
-          </div>
-        )}
-
-        {cabinetMessage && (
-          <div
-            role="status"
-            className={`rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${
-              cabinetMessage.type === 'success'
-                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border border-rose-200 text-rose-800'
-            }`}
-          >
-            {cabinetMessage.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            )}
-            <span className="flex-1">{cabinetMessage.text}</span>
-            <button
-              type="button"
-              onClick={() => setCabinetMessage(null)}
-              aria-label="Закрити повідомлення"
-              className="text-current opacity-70 hover:opacity-100"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* 3. Install PWA on Phone (shown in browser, hidden when already running as native Android APK) */}
-      {!isNativeAndroidApp() && (
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-3.5">
-          <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
-              <Smartphone className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Встановити додаток на телефон</h2>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                «Таблетки» працює як окремий мобільний додаток на головному екрані iPhone та Android без інтернету.
-              </p>
-            </div>
-          </div>
-
-          <PWAInstallButton variant="primary" showFallbackGuide />
-        </div>
-      )}
     </div>
   );
 };

@@ -2,12 +2,14 @@ import * as XLSX from 'xlsx';
 import {
   CabinetAudience,
   CabinetCategory,
+  CabinetChangeEvent,
   CabinetItem,
   DEFAULT_CABINET_CATEGORIES,
   MEDICATION_FORMS,
   Medication,
   MedicationForm,
 } from '../types/medication';
+import { sanitizeCabinetChangelog } from './cabinetSync';
 import {
   isNativeAndroidApp,
   saveNativeBackupFile,
@@ -553,10 +555,11 @@ export async function shareCabinetExcelFile(
 // --- Separate Cabinet JSON Export / Import ---
 
 export interface CabinetBackupData {
-  version: 1;
+  version: 1 | 2;
   app: 'tabletky-cabinet';
   exportedAt: string;
   items: CabinetItem[];
+  changelog?: CabinetChangeEvent[];
 }
 
 const VALID_FORMS = new Set<string>(Object.keys(MEDICATION_FORMS));
@@ -669,25 +672,34 @@ export function sanitizeCabinetItems(rawItems: unknown): CabinetItem[] {
         typeof item.createdAt === 'string' && item.createdAt
           ? item.createdAt
           : new Date().toISOString(),
+      updatedAt:
+        typeof item.updatedAt === 'string' && item.updatedAt
+          ? item.updatedAt
+          : undefined,
     });
   }
 
   return result;
 }
 
-export function createCabinetBackupPayload(items: CabinetItem[]): CabinetBackupData {
+export function createCabinetBackupPayload(
+  items: CabinetItem[],
+  changelog: CabinetChangeEvent[] = []
+): CabinetBackupData {
   return {
-    version: 1,
+    version: 2,
     app: 'tabletky-cabinet',
     exportedAt: new Date().toISOString(),
     items,
+    changelog: changelog.slice(-2000),
   };
 }
 
 export async function downloadCabinetBackupJSON(
-  items: CabinetItem[]
+  items: CabinetItem[],
+  changelog: CabinetChangeEvent[] = []
 ): Promise<{ filename: string; location: string }> {
-  const payload = createCabinetBackupPayload(items);
+  const payload = createCabinetBackupPayload(items, changelog);
   const json = JSON.stringify(payload, null, 2);
   const filename = `Таблетки-аптечка-${getTodayKey()}.txt`;
 
@@ -707,8 +719,11 @@ export async function downloadCabinetBackupJSON(
   return { filename, location: 'Завантаження (Downloads)' };
 }
 
-export async function shareCabinetBackupFile(items: CabinetItem[]): Promise<boolean> {
-  const payload = createCabinetBackupPayload(items);
+export async function shareCabinetBackupFile(
+  items: CabinetItem[],
+  changelog: CabinetChangeEvent[] = []
+): Promise<boolean> {
+  const payload = createCabinetBackupPayload(items, changelog);
   const json = JSON.stringify(payload, null, 2);
   const filename = `Таблетки-аптечка-${getTodayKey()}.txt`;
   const title = `Копія аптечки «Таблетки» (${getTodayKey()})`;
@@ -734,12 +749,13 @@ export async function shareCabinetBackupFile(items: CabinetItem[]): Promise<bool
     }
   }
 
-  await downloadCabinetBackupJSON(items);
+  await downloadCabinetBackupJSON(items, changelog);
   return true;
 }
 
 export function parseAndValidateCabinetJSON(rawText: string): {
   items: CabinetItem[];
+  changelog: CabinetChangeEvent[];
   count: number;
 } {
   let parsed: unknown;
@@ -765,12 +781,14 @@ export function parseAndValidateCabinetJSON(rawText: string): {
   }
 
   const items = sanitizeCabinetItems(rawList);
-  if (items.length === 0) {
+  const changelog = sanitizeCabinetChangelog(obj.changelog ?? obj.cabinetChangelog);
+  if (items.length === 0 && changelog.length === 0) {
     throw new Error('У файлі не знайдено жодного коректного препарату.');
   }
 
   return {
     items,
+    changelog,
     count: items.length,
   };
 }

@@ -7,6 +7,7 @@ import {
   RELATION_LABELS,
 } from '../types/medication';
 import { buildDailyDoses, getTodayKey, isMedicationArchived } from '../utils/schedule';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ProfileAvatar } from './ProfileAvatar';
 
 interface FamilyViewProps {
@@ -32,7 +33,7 @@ export const FamilyView: React.FC<FamilyViewProps> = ({
   onAddMedicationForProfile,
   onOpenScheduleForProfile,
 }) => {
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pendingDeleteProfile, setPendingDeleteProfile] = useState<Profile | null>(null);
   const todayKey = getTodayKey();
 
   return (
@@ -71,7 +72,6 @@ export const FamilyView: React.FC<FamilyViewProps> = ({
             now
           );
           const takenToday = todayDoses.filter((d) => d.state === 'taken').length;
-          const isConfirming = confirmDeleteId === profile.id;
 
           return (
             <div key={profile.id} className="p-4 sm:p-5 space-y-3.5">
@@ -141,44 +141,38 @@ export const FamilyView: React.FC<FamilyViewProps> = ({
                 </button>
 
                 {profiles.length > 1 && (
-                  <>
-                    {!isConfirming ? (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(profile.id)}
-                        className="min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Видалити</span>
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-1.5 ml-auto">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onDeleteProfile(profile.id);
-                            setConfirmDeleteId(null);
-                          }}
-                          className="min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition"
-                        >
-                          Видалити профіль і ліки
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-[40px] px-2.5 py-1.5 rounded-xl text-slate-500 text-xs font-semibold"
-                        >
-                          Ні
-                        </button>
-                      </div>
-                    )}
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => setPendingDeleteProfile(profile)}
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Видалити</span>
+                  </button>
                 )}
               </div>
             </div>
           );
         })}
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteProfile)}
+        title={
+          pendingDeleteProfile
+            ? `Видалити профіль «${pendingDeleteProfile.name}»?`
+            : ''
+        }
+        message="Усі ліки, розклад та історія прийомів цього профілю будуть видалені назавжди. Ви точно хочете це зробити?"
+        confirmLabel="Так, видалити"
+        onConfirm={() => {
+          if (pendingDeleteProfile) {
+            onDeleteProfile(pendingDeleteProfile.id);
+          }
+          setPendingDeleteProfile(null);
+        }}
+        onCancel={() => setPendingDeleteProfile(null)}
+      />
     </div>
   );
 };

@@ -285,6 +285,21 @@ export interface CabinetItem {
   photos: string[]; // up to 3 compressed data URLs
   disposedAt?: string; // YYYY-MM-DD when marked disposed (утилізовано)
   createdAt: string;
+  updatedAt?: string; // ISO string of last local edit
+}
+
+export type CabinetChangeKind = 'create' | 'delta' | 'update' | 'dispose' | 'delete';
+
+export interface CabinetChangeEvent {
+  id: string;
+  itemId: string;
+  itemName?: string;
+  unit?: string;
+  kind: CabinetChangeKind;
+  delta?: number;
+  quantity?: number;
+  disposedAt?: string;
+  timestamp: string;
 }
 
 export interface CabinetAlert {

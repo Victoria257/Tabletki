@@ -1,5 +1,5 @@
-import React from 'react';
-import { Check, Clock, LayoutGrid, Pill, Search, Type } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Clock, LayoutGrid, Pill, Type } from 'lucide-react';
 import { NotificationSettings } from '../types/medication';
 
 interface WidgetSettingsViewProps {
@@ -21,6 +21,7 @@ const PREVIEW_SIZE_CLASSES: Record<
   {
     title: string;
     badge: string;
+    heroBadge: string;
     date: string;
     sectionLabel: string;
     heroTime: string;
@@ -38,6 +39,7 @@ const PREVIEW_SIZE_CLASSES: Record<
   '0.85': {
     title: 'text-[13px]',
     badge: 'text-[9px]',
+    heroBadge: 'text-[8.5px]',
     date: 'text-[9px]',
     sectionLabel: 'text-[11px]',
     heroTime: 'text-[18px]',
@@ -54,6 +56,7 @@ const PREVIEW_SIZE_CLASSES: Record<
   '0.9': {
     title: 'text-[14px]',
     badge: 'text-[9.5px]',
+    heroBadge: 'text-[9px]',
     date: 'text-[9.5px]',
     sectionLabel: 'text-[11.5px]',
     heroTime: 'text-[19px]',
@@ -70,6 +73,7 @@ const PREVIEW_SIZE_CLASSES: Record<
   '0.95': {
     title: 'text-[15px]',
     badge: 'text-[10px]',
+    heroBadge: 'text-[9.5px]',
     date: 'text-[10px]',
     sectionLabel: 'text-[12px]',
     heroTime: 'text-[20px]',
@@ -86,6 +90,7 @@ const PREVIEW_SIZE_CLASSES: Record<
   '1': {
     title: 'text-[16px]',
     badge: 'text-[11px]',
+    heroBadge: 'text-[10px]',
     date: 'text-[10.5px]',
     sectionLabel: 'text-[13px]',
     heroTime: 'text-[22px]',
@@ -102,6 +107,7 @@ const PREVIEW_SIZE_CLASSES: Record<
   '1.05': {
     title: 'text-[17px]',
     badge: 'text-[11.5px]',
+    heroBadge: 'text-[10.5px]',
     date: 'text-[11px]',
     sectionLabel: 'text-[13.5px]',
     heroTime: 'text-[23px]',
@@ -118,6 +124,7 @@ const PREVIEW_SIZE_CLASSES: Record<
   '1.1': {
     title: 'text-[17.5px]',
     badge: 'text-[12px]',
+    heroBadge: 'text-[11px]',
     date: 'text-[11.5px]',
     sectionLabel: 'text-[14px]',
     heroTime: 'text-[24px]',
@@ -134,6 +141,7 @@ const PREVIEW_SIZE_CLASSES: Record<
   '1.15': {
     title: 'text-[18.5px]',
     badge: 'text-[12.5px]',
+    heroBadge: 'text-[11.5px]',
     date: 'text-[12px]',
     sectionLabel: 'text-[15px]',
     heroTime: 'text-[25px]',
@@ -150,6 +158,7 @@ const PREVIEW_SIZE_CLASSES: Record<
   '1.2': {
     title: 'text-[19px]',
     badge: 'text-[13px]',
+    heroBadge: 'text-[12px]',
     date: 'text-[12.5px]',
     sectionLabel: 'text-[15.5px]',
     heroTime: 'text-[26px]',
@@ -166,6 +175,7 @@ const PREVIEW_SIZE_CLASSES: Record<
   '1.25': {
     title: 'text-[20px]',
     badge: 'text-[13.5px]',
+    heroBadge: 'text-[12.5px]',
     date: 'text-[13px]',
     sectionLabel: 'text-[16px]',
     heroTime: 'text-[27px]',
@@ -192,6 +202,8 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
   settings,
   onUpdateSettings,
 }) => {
+  const [previewState, setPreviewState] = useState<'now' | 'overdue'>('now');
+
   const currentScale =
     typeof settings.widgetFontScale === 'number' && Number.isFinite(settings.widgetFontScale)
       ? Math.round(Math.max(0.85, Math.min(1.25, settings.widgetFontScale)) * 100) / 100
@@ -275,10 +287,36 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
         </div>
 
         {/* Live Phone Screen Preview */}
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-slate-500">
-            Передогляд на головному екрані телефону:
-          </p>
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-500">
+              Передогляд на головному екрані:
+            </p>
+            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setPreviewState('now')}
+                className={`px-2 py-1 rounded-md transition ${
+                  previewState === 'now'
+                    ? 'bg-white text-[#0D7A72] shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Зараз
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewState('overdue')}
+                className={`px-2 py-1 rounded-md transition ${
+                  previewState === 'overdue'
+                    ? 'bg-white text-amber-700 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Прострочено
+              </button>
+            </div>
+          </div>
 
           <div className="rounded-3xl bg-gradient-to-br from-[#0B3B3A] via-[#0F4D49] to-[#133A53] p-3.5 sm:p-4 shadow-inner space-y-2.5">
             {/* Mock Phone Status Bar */}
@@ -290,15 +328,15 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             {/* Live Widget Preview Frame */}
             <div className="rounded-2xl bg-[#F6FAF9] border border-white/80 p-3 shadow-lg space-y-2.5">
               {/* Widget Header */}
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <img
                     src="/pwa-192x192.png"
                     alt=""
-                    className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 shrink-0"
+                    className="w-8 h-8 rounded-xl bg-white border border-slate-200/80 shrink-0"
                   />
                   <div className="min-w-0">
-                    <p className={`${sz.title} font-bold text-slate-900 leading-tight truncate`}>
+                    <p className={`${sz.title} font-bold text-slate-900 leading-tight whitespace-nowrap`}>
                       Таблетки
                     </p>
                     <span
@@ -310,8 +348,8 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <div className="relative w-8 h-8">
-                    <svg className="w-8 h-8 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+                  <div className="relative w-7 h-7 shrink-0">
+                    <svg className="w-7 h-7 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
                       <circle
                         cx="18"
                         cy="18"
@@ -333,16 +371,16 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                       />
                     </svg>
                     <Check
-                      className="w-3.5 h-3.5 text-[#0D7A72] absolute inset-0 m-auto"
+                      className="w-3 h-3 text-[#0D7A72] absolute inset-0 m-auto"
                       strokeWidth={2.5}
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className={`${sz.title} font-bold text-slate-900 leading-none tabular-nums`}>
                       33%
                     </p>
-                    <p className={`${sz.date} text-slate-500 leading-tight mt-0.5`}>
-                      Середа, 16 груд.
+                    <p className={`${sz.date} text-slate-500 leading-tight mt-0.5 whitespace-nowrap`}>
+                      16 груд.
                     </p>
                   </div>
                 </div>
@@ -350,14 +388,14 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
 
               <div className="h-px bg-[#D9E7E5]" />
 
-              {/* Hero Card */}
+              {/* Hero Card (Badge placed cleanly underneath time so it never clips) */}
               <div className="space-y-1.5">
                 <p className={`${sz.sectionLabel} font-bold text-slate-900 leading-tight`}>
                   Наступний прийом:
                 </p>
 
                 <div className="rounded-xl bg-white border border-slate-200/80 p-2.5 flex items-center justify-between gap-2.5 shadow-2xs">
-                  <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5">
                       <Pill className="w-4 h-4 text-[#0D7A72] shrink-0" />
                       <span
@@ -365,13 +403,21 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                       >
                         18:30
                       </span>
+                    </div>
+
+                    <div>
                       <span
-                        className={`px-1.5 py-0.5 rounded-full bg-[#E6F4F2] text-[#16A34A] ${sz.badge} font-bold leading-none`}
+                        className={`inline-block px-2 py-0.5 rounded-full ${sz.heroBadge} font-bold leading-none whitespace-nowrap ${
+                          previewState === 'overdue'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-[#E6F4F2] text-[#16A34A]'
+                        }`}
                       >
-                        Зараз
+                        {previewState === 'overdue' ? 'Прострочено' : 'Зараз'}
                       </span>
                     </div>
-                    <p className={`${sz.heroName} font-bold text-slate-900 truncate`}>
+
+                    <p className={`${sz.heroName} font-bold text-slate-900 truncate leading-tight`}>
                       Омепразол
                     </p>
                     <p className={`${sz.heroDetails} text-slate-500 leading-snug`}>
@@ -439,8 +485,12 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                     >
                       Омепразол
                     </p>
-                    <p className={`${sz.chipStatus} font-bold text-[#0D7A72] leading-none`}>
-                      Зараз
+                    <p
+                      className={`${sz.chipStatus} font-bold leading-none ${
+                        previewState === 'overdue' ? 'text-amber-700' : 'text-[#0D7A72]'
+                      }`}
+                    >
+                      {previewState === 'overdue' ? 'Очікує' : 'Зараз'}
                     </p>
                   </div>
 
@@ -467,8 +517,12 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                 <span className={`${sz.footer} text-slate-600 truncate`}>
                   Залишилось: 2 прийоми
                 </span>
-                <span className={`${sz.footer} font-bold text-[#0D7A72] whitespace-nowrap`}>
-                  Нагадування зараз
+                <span
+                  className={`${sz.footer} font-bold whitespace-nowrap ${
+                    previewState === 'overdue' ? 'text-amber-700' : 'text-[#0D7A72]'
+                  }`}
+                >
+                  {previewState === 'overdue' ? 'Очікує відмітки' : 'Нагадування зараз'}
                 </span>
               </div>
             </div>
@@ -480,50 +534,6 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               <span className="w-7 h-7 rounded-xl bg-white/15" />
               <span className="w-7 h-7 rounded-xl bg-white/15" />
             </div>
-          </div>
-        </div>
-      </div>
-
-      {/* App-wide Large Font Toggle */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100">
-        <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-              <Search className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-900">Великий шрифт у додатку</p>
-              <p className="text-xs text-slate-500">
-                Збільшити розмір тексту та кнопок усередині програми «Таблетки»
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={Boolean(settings.largeFont)}
-            onClick={() => onUpdateSettings({ largeFont: !Boolean(settings.largeFont) })}
-            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
-              settings.largeFont ? 'bg-[#0D7A72]' : 'bg-slate-200'
-            }`}
-          >
-            <span
-              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                settings.largeFont ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
-        </div>
-
-        <div className="p-4 sm:p-5 bg-slate-50/80 space-y-2">
-          <p className="text-xs font-semibold text-slate-500">Приклад тексту в додатку:</p>
-          <div
-            className={`rounded-xl bg-white border border-slate-200 p-4 transition-all ${
-              settings.largeFont ? 'text-lg space-y-2 font-medium' : 'text-sm space-y-1'
-            }`}
-          >
-            <p className="font-bold text-slate-900">Час прийому: Вітамін D3</p>
-            <p className="text-slate-600">Мені · 1 таблетка · Після їжі</p>
           </div>
         </div>
       </div>

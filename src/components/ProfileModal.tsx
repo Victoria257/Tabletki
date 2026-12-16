@@ -10,6 +10,7 @@ import {
   RELATION_LABELS,
 } from '../types/medication';
 import { AvatarCropperModal } from './AvatarCropperModal';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ProfileAvatar } from './ProfileAvatar';
 
 interface ProfileModalProps {
@@ -35,12 +36,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [color, setColor] = useState<ProfileColor>('amber');
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(undefined);
   const [rawImageSrc, setRawImageSrc] = useState<string | null>(null);
+  const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
     setRawImageSrc(null);
+    setConfirmRemoveAvatar(false);
     if (editingProfile) {
       setName(editingProfile.name);
       setRelation(editingProfile.relation);
@@ -200,7 +203,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   {avatarUrl && (
                     <button
                       type="button"
-                      onClick={() => setAvatarUrl(undefined)}
+                      onClick={() => setConfirmRemoveAvatar(true)}
                       className="min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1 whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -311,6 +314,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           setAvatarUrl(croppedUrl);
           setRawImageSrc(null);
         }}
+      />
+      <ConfirmDialog
+        isOpen={confirmRemoveAvatar}
+        title="Видалити фото профілю?"
+        message="Замість фото відображатимуться ініціали. Ви точно хочете це зробити?"
+        confirmLabel="Так, видалити"
+        onConfirm={() => {
+          setAvatarUrl(undefined);
+          setConfirmRemoveAvatar(false);
+        }}
+        onCancel={() => setConfirmRemoveAvatar(false)}
       />
     </>
   );

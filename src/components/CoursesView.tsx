@@ -29,6 +29,7 @@ import {
   getMedicationArchiveStats,
   isMedicationArchived,
 } from '../utils/schedule';
+import { ConfirmDialog } from './ConfirmDialog';
 import { MedicationFormIcon } from './MedicationFormIcon';
 import { ProfileAvatar } from './ProfileAvatar';
 
@@ -64,7 +65,10 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   onDeleteMedication,
 }) => {
   const [sectionTab, setSectionTab] = useState<CoursesTab>('active');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    med: Medication;
+    isArchive: boolean;
+  } | null>(null);
   const [recentlyArchivedName, setRecentlyArchivedName] = useState<string | null>(null);
 
   const profileMap = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
@@ -123,7 +127,6 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     const colorStyle = profile ? PROFILE_COLOR_STYLES[profile.color] : PROFILE_COLOR_STYLES.teal;
     const progress = getCourseProgress(med);
     const formLabel = getFormDisplayLabel(med.form, med.customForm);
-    const isConfirming = confirmDeleteId === med.id;
 
     return (
       <div key={med.id} className="p-4 sm:p-5 space-y-3.5">
@@ -302,36 +305,14 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             )}
           </button>
 
-          {!isConfirming ? (
-            <button
-              type="button"
-              onClick={() => setConfirmDeleteId(med.id)}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Видалити</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-1.5 ml-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  onDeleteMedication(med.id);
-                  setConfirmDeleteId(null);
-                }}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition"
-              >
-                Точно видалити
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteId(null)}
-                className="min-h-[40px] px-2.5 py-1.5 rounded-xl text-slate-500 text-xs font-semibold hover:text-slate-800 transition"
-              >
-                Ні
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => setPendingDelete({ med, isArchive: false })}
+            className="min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Видалити</span>
+          </button>
         </div>
       </div>
     );
@@ -342,7 +323,6 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     const colorStyle = profile ? PROFILE_COLOR_STYLES[profile.color] : PROFILE_COLOR_STYLES.teal;
     const formLabel = getFormDisplayLabel(med.form, med.customForm);
     const stats = getMedicationArchiveStats(med, logs);
-    const isConfirming = confirmDeleteId === med.id;
 
     return (
       <div key={med.id} className="p-4 sm:p-5 space-y-3">
@@ -433,36 +413,14 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             <span>Повторити курс</span>
           </button>
 
-          {!isConfirming ? (
-            <button
-              type="button"
-              onClick={() => setConfirmDeleteId(med.id)}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Видалити</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-1.5 ml-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  onDeleteMedication(med.id);
-                  setConfirmDeleteId(null);
-                }}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition"
-              >
-                Точно видалити
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteId(null)}
-                className="min-h-[40px] px-2.5 py-1.5 rounded-xl text-slate-500 text-xs font-semibold hover:text-slate-800 transition"
-              >
-                Ні
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => setPendingDelete({ med, isArchive: true })}
+            className="min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Видалити</span>
+          </button>
         </div>
       </div>
     );
@@ -639,6 +597,30 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           </div>
         </section>
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDelete)}
+        title={
+          pendingDelete
+            ? pendingDelete.isArchive
+              ? `Видалити «${pendingDelete.med.name}» з архіву?`
+              : `Видалити курс «${pendingDelete.med.name}»?`
+            : ''
+        }
+        message={
+          pendingDelete?.isArchive
+            ? 'Історія цього курсу буде видалена назавжди. Ви точно хочете це зробити?'
+            : 'Нагадування та історія прийомів цього препарату будуть видалені. Ви точно хочете це зробити?'
+        }
+        confirmLabel="Так, видалити"
+        onConfirm={() => {
+          if (pendingDelete) {
+            onDeleteMedication(pendingDelete.med.id);
+          }
+          setPendingDelete(null);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 };

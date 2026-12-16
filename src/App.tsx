@@ -8,6 +8,10 @@ import {
   X,
 } from 'lucide-react';
 import { CabinetItemModal, CabinetPrefill } from './components/CabinetItemModal';
+import {
+  CabinetMergePreview,
+  CabinetSendBackOffer,
+} from './components/CabinetMergeSummary';
 import { CabinetView } from './components/CabinetView';
 import { CoursesView } from './components/CoursesView';
 import { MedicationFormModal } from './components/MedicationFormModal';
@@ -20,7 +24,12 @@ import { SettingsView } from './components/SettingsView';
 import { TodayScheduleView } from './components/TodayScheduleView';
 import { useBodyScrollLock } from './hooks/useBodyScrollLock';
 import { useMedicationStore } from './hooks/useMedicationStore';
-import { CabinetItem, Medication, Profile } from './types/medication';
+import { CabinetChangeEvent, CabinetItem, Medication, Profile } from './types/medication';
+import { shareCabinetBackupFile } from './utils/cabinet';
+import {
+  CabinetSmartMergePlan,
+  computeCabinetSmartMerge,
+} from './utils/cabinetSync';
 import { buildDailyDoses, getTodayKey } from './utils/schedule';
 
 type TabId = 'schedule' | 'courses' | 'cabinet' | 'settings';
@@ -36,8 +45,14 @@ export default function App() {
   const store = useMedicationStore();
 
   const [activeTab, setActiveTab] = useState<TabId>('schedule');
+  const [settingsResetSignal, setSettingsResetSignal] = useState(0);
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayKey());
   const [selectedProfileId, setSelectedProfileId] = useState<string | 'all'>('all');
+  const [incomingSendBackOffer, setIncomingSendBackOffer] = useState<{
+    mergedItems: CabinetItem[];
+    mergedChangelog: CabinetChangeEvent[];
+    localOnlyChanges: CabinetSmartMergePlan['localOnlyChanges'];
+  } | null>(null);
 
   // Medication Modal
   const [medModalOpen, setMedModalOpen] = useState(false);
@@ -64,7 +79,27 @@ export default function App() {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
 
-  useBodyScrollLock(Boolean(cabinetPromptMed || store.incomingFileImport));
+  useBodyScrollLock(
+    Boolean(cabinetPromptMed || store.incomingFileImport || incomingSendBackOffer)
+  );
+
+  const incomingCabinetMergePlan = useMemo(() => {
+    if (store.incomingFileImport?.kind !== 'cabinet') return null;
+    return computeCabinetSmartMerge(
+      store.cabinetItems,
+      store.cabinetChangelog,
+      store.incomingFileImport.items,
+      store.incomingFileImport.changelog
+    );
+  }, [store.incomingFileImport, store.cabinetItems, store.cabinetChangelog]);
+
+  const handleSelectNavTab = (tabId: TabId) => {
+    if (tabId === 'settings' && activeTab === 'settings') {
+      setSettingsResetSignal((prev) => prev + 1);
+    } else {
+      setActiveTab(tabId);
+    }
+  };
 
   const openAddMedication = (
     defaultProfileId?: string,
@@ -231,7 +266,7 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => handleSelectNavTab(item.id)}
                   className={`py-1 text-sm font-semibold transition whitespace-nowrap shrink-0 border-b-2 ${
                     isActive
                       ? 'text-[#0D7A72] border-[#0D7A72]'
@@ -374,11 +409,13 @@ export default function App() {
                 medications={store.medications}
                 logs={store.logs}
                 cabinetItems={store.cabinetItems}
+                cabinetChangelog={store.cabinetChangelog}
                 now={store.now}
                 permission={store.permission}
                 settings={store.notificationSettings}
                 deviceSoundStatus={store.deviceSoundStatus}
                 scheduledTestCountdown={store.scheduledTestCountdown}
+                resetSignal={settingsResetSignal}
                 onAddProfile={openAddProfile}
                 onEditProfile={openEditProfile}
                 onDeleteProfile={handleDeleteProfile}
@@ -398,6 +435,7 @@ export default function App() {
                   setSelectedProfileId('all');
                 }}
                 onImportCabinetItems={store.importCabinetItems}
+                onApplyCabinetSmartMerge={store.applyCabinetSmartMerge}
               />
             )}
           </div>
@@ -492,7 +530,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => handleSelectNavTab(item.id)}
                 className={`min-h-[48px] px-0.5 flex flex-col items-center justify-center gap-1 transition overflow-hidden ${
                   isActive ? 'text-[#0D7A72]' : 'text-slate-500 hover:text-slate-800'
                 }`}
@@ -691,30 +729,23 @@ export default function App() {
           aria-modal="true"
           aria-labelledby="incoming-backup-modal-title"
         >
-          <div className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-6 pb-safe shadow-2xl space-y-4">
+          <div className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-safe shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 id="incoming-backup-modal-title" className="text-lg font-bold text-slate-900">
                   {store.incomingFileImport.kind === 'full'
                     ? 'Відновити резервну копію?'
-                    : 'Імпортувати аптечку з файлу?'}
+                    : 'Оновити аптечку з файлу?'}
                 </h3>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  {store.incomingFileImport.kind === 'full' ? (
-                    <>
-                      У відкритому файлі знайдено: профілів —{' '}
-                      <strong>{store.incomingFileImport.parsed.stats.profilesCount}</strong> · курсів
-                      ліків — <strong>{store.incomingFileImport.parsed.stats.medicationsCount}</strong> ·
-                      аптечка — <strong>{store.incomingFileImport.parsed.stats.cabinetCount}</strong> ·
-                      відміток історії — <strong>{store.incomingFileImport.parsed.stats.logsCount}</strong>.
-                    </>
-                  ) : (
-                    <>
-                      У відкритому файлі знайдено препаратів для аптечки:{' '}
-                      <strong>{store.incomingFileImport.count}</strong>.
-                    </>
-                  )}
-                </p>
+                {store.incomingFileImport.kind === 'full' && (
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    У відкритому файлі знайдено: профілів —{' '}
+                    <strong>{store.incomingFileImport.parsed.stats.profilesCount}</strong> · курсів
+                    ліків — <strong>{store.incomingFileImport.parsed.stats.medicationsCount}</strong> ·
+                    аптечка — <strong>{store.incomingFileImport.parsed.stats.cabinetCount}</strong> ·
+                    відміток історії — <strong>{store.incomingFileImport.parsed.stats.logsCount}</strong>.
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -749,36 +780,64 @@ export default function App() {
                   Скасувати
                 </button>
               </div>
-            ) : (
-              <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (store.incomingFileImport?.kind === 'cabinet') {
-                      store.importCabinetItems(store.incomingFileImport.items, 'merge');
-                      store.clearIncomingFileImport();
-                      setActiveTab('cabinet');
-                    }
-                  }}
-                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] transition"
-                >
-                  Додати до поточної
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (store.incomingFileImport?.kind === 'cabinet') {
-                      store.importCabinetItems(store.incomingFileImport.items, 'replace');
-                      store.clearIncomingFileImport();
-                      setActiveTab('cabinet');
-                    }
-                  }}
-                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-amber-600 text-white text-sm font-semibold hover:bg-amber-700 transition"
-                >
-                  Замінити аптечку
-                </button>
-              </div>
-            )}
+            ) : incomingCabinetMergePlan ? (
+              <CabinetMergePreview
+                plan={incomingCabinetMergePlan}
+                onSmartMerge={() => {
+                  store.applyCabinetSmartMerge(
+                    incomingCabinetMergePlan.mergedItems,
+                    incomingCabinetMergePlan.mergedChangelog
+                  );
+                  store.clearIncomingFileImport();
+                  setActiveTab('cabinet');
+                  if (incomingCabinetMergePlan.hasLocalOnlyChanges) {
+                    setIncomingSendBackOffer({
+                      mergedItems: incomingCabinetMergePlan.mergedItems,
+                      mergedChangelog: incomingCabinetMergePlan.mergedChangelog,
+                      localOnlyChanges: incomingCabinetMergePlan.localOnlyChanges,
+                    });
+                  }
+                }}
+                onReplaceAll={() => {
+                  if (store.incomingFileImport?.kind === 'cabinet') {
+                    store.importCabinetItems(
+                      store.incomingFileImport.items,
+                      'replace',
+                      store.incomingFileImport.changelog
+                    );
+                    store.clearIncomingFileImport();
+                    setActiveTab('cabinet');
+                  }
+                }}
+                onCancel={store.clearIncomingFileImport}
+              />
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Automatic offer to send merged cabinet back to Phone 1 if local changes were detected */}
+      {incomingSendBackOffer && (
+        <div
+          className="fixed inset-0 z-[65] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Надіслати оновлену аптечку назад"
+        >
+          <div className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl">
+            <CabinetSendBackOffer
+              localOnlyChanges={incomingSendBackOffer.localOnlyChanges}
+              onSendBack={async () => {
+                try {
+                  await shareCabinetBackupFile(
+                    incomingSendBackOffer.mergedItems,
+                    incomingSendBackOffer.mergedChangelog
+                  );
+                } catch {}
+                setIncomingSendBackOffer(null);
+              }}
+              onDismiss={() => setIncomingSendBackOffer(null)}
+            />
           </div>
         </div>
       )}

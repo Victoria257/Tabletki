@@ -11,6 +11,7 @@ import {
   MedicationForm,
 } from '../types/medication';
 import { compressCabinetPhoto, getCabinetItemCategory } from '../utils/cabinet';
+import { ConfirmDialog } from './ConfirmDialog';
 
 export interface CabinetPrefill {
   name?: string;
@@ -66,10 +67,16 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
   const [photos, setPhotos] = useState<string[]>([]);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<
+    | { kind: 'delete-category'; category: string; wasSelected: boolean }
+    | { kind: 'delete-photo'; index: number }
+    | null
+  >(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
+    setPendingConfirm(null);
     setShowNewCategoryInput(false);
     setNewCategoryName('');
     if (editingItem) {
@@ -536,10 +543,13 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                     {isCustom && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (selected) setCategory('');
-                          onDeleteCategory(cat);
-                        }}
+                        onClick={() =>
+                          setPendingConfirm({
+                            kind: 'delete-category',
+                            category: cat,
+                            wasSelected: selected,
+                          })
+                        }
                         aria-label={`Видалити категорію ${cat}`}
                         className={`min-h-[40px] px-2 rounded-r-xl border-y border-r transition flex items-center justify-center ${
                           selected
@@ -622,7 +632,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                   />
                   <button
                     type="button"
-                    onClick={() => handleRemovePhoto(idx)}
+                    onClick={() => setPendingConfirm({ kind: 'delete-photo', index: idx })}
                     aria-label="Видалити фото"
                     className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-slate-900/70 text-white flex items-center justify-center hover:bg-rose-600 transition"
                   >
@@ -673,6 +683,36 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingConfirm)}
+        title={
+          pendingConfirm?.kind === 'delete-category'
+            ? `Видалити категорію «${pendingConfirm.category}»?`
+            : pendingConfirm?.kind === 'delete-photo'
+            ? 'Видалити це фото?'
+            : ''
+        }
+        message={
+          pendingConfirm?.kind === 'delete-category'
+            ? 'Препарати з цієї категорії залишаться в аптечці без категорії. Ви точно хочете це зробити?'
+            : pendingConfirm?.kind === 'delete-photo'
+            ? 'Фото буде прибрано з картки препарату. Ви точно хочете це зробити?'
+            : undefined
+        }
+        confirmLabel="Так, видалити"
+        onConfirm={() => {
+          if (!pendingConfirm) return;
+          if (pendingConfirm.kind === 'delete-category') {
+            if (pendingConfirm.wasSelected) setCategory('');
+            onDeleteCategory(pendingConfirm.category);
+          } else if (pendingConfirm.kind === 'delete-photo') {
+            handleRemovePhoto(pendingConfirm.index);
+          }
+          setPendingConfirm(null);
+        }}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 };
