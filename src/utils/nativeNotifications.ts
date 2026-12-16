@@ -132,7 +132,15 @@ interface TabletkyAlarmPluginInterface {
   sendLocalLanPair(options: {
     urls: string[];
     payload: string;
-  }): Promise<{ ok: boolean; url?: string; deviceName?: string; error?: string }>;
+    path?: '/api/pair' | '/api/sync';
+  }): Promise<{
+    ok: boolean;
+    status?: number;
+    url?: string;
+    deviceName?: string;
+    responseText?: string;
+    error?: string;
+  }>;
   addListener(
     eventName: 'alarmTapped' | 'alarmReceivedInForeground',
     listenerFunc: (alarm: Record<string, unknown>) => void
@@ -317,13 +325,21 @@ export async function requestNativeCameraPermission(): Promise<boolean> {
 
 export async function sendNativeLocalLanPair(
   urls: string[],
-  payload: string
-): Promise<{ ok: boolean; url?: string; deviceName?: string; error?: string }> {
+  payload: string,
+  path: '/api/pair' | '/api/sync' = '/api/pair'
+): Promise<{
+  ok: boolean;
+  status?: number;
+  url?: string;
+  deviceName?: string;
+  responseText?: string;
+  error?: string;
+}> {
   if (!isNativeAndroidApp()) {
     return { ok: false, error: 'Не нативна платформа Android.' };
   }
   try {
-    return await TabletkyAlarm.sendLocalLanPair({ urls, payload });
+    return await TabletkyAlarm.sendLocalLanPair({ urls, payload, path });
   } catch (err) {
     return {
       ok: false,

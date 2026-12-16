@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import {
   AlertCircle,
   Check,
+  CheckCircle2,
   Clock,
   Copy,
   LogOut,
@@ -36,7 +37,7 @@ import {
   pluralUk,
   ScheduledDose,
 } from '../utils/schedule';
-import { buildWindowsPairQRString } from '../utils/windowsPair';
+import { buildWindowsPairQRString, buildWindowsSyncQRString } from '../utils/windowsPair';
 
 const WIN_WIDGET_STORAGE_KEY = 'tabletky_win_widget_data_v1';
 const WIN_WIDGET_SNOOZE_KEY = 'tabletky_win_widget_snoozed_v1';
@@ -114,11 +115,15 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
   );
   const [snoozed, setSnoozed] = useState<SnoozedDose[]>(() => loadLocalWidgetSnoozes());
   const [pairingState, setPairingState] = useState<DesktopPairingState | null>(null);
+  const [syncState, setSyncState] = useState<DesktopPairingState | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [syncQrDataUrl, setSyncQrDataUrl] = useState<string>('');
   const [alwaysOnTop, setAlwaysOnTop] = useState<boolean>(true);
   const [confirmLogout, setConfirmLogout] = useState<boolean>(false);
   const [showResyncQr, setShowResyncQr] = useState<boolean>(false);
+  const [showSyncQr, setShowSyncQr] = useState<boolean>(false);
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
+  const [syncToast, setSyncToast] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -140,10 +145,8 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
         }
       } catch {}
 
-      if (desktop) {
-        if (next) {
-          await desktop.saveData(next);
-        }
+      if (desktop && next) {
+        await desktop.saveData(next);
       }
     },
     [desktop]
@@ -158,6 +161,8 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
   // Initialize from Electron (if running as Windows .exe) or create preview pairing state
   useEffect(() => {
     let cancelled = false;
+    let toastTimer: number | undefined;
+
     if (desktop) {
       desktop.loadSavedData().then((saved) => {
         if (cancelled) return;
@@ -185,8 +190,12 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
           notifiedKeysRef.current.clear();
           setConfirmLogout(false);
           setShowResyncQr(false);
+          setShowSyncQr(false);
           setErrorText(null);
           persistWidgetData(validated);
+          setSyncToast('Дані синхронізовано з телефоном');
+          if (toastTimer) window.clearTimeout(toastTimer);
+          toastTimer = window.setTimeout(() => setSyncToast(null), 4000);
         } catch {
           setErrorText('Отримано пошкоджені дані від телефону.');
         }
@@ -194,6 +203,7 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
 
       return () => {
         cancelled = true;
+        if (toastTimer) window.clearTimeout(toastTimer);
         unsubPaired();
       };
     } else {
@@ -201,10 +211,11 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
     }
     return () => {
       cancelled = true;
+      if (toastTimer) window.clearTimeout(toastTimer);
     };
   }, [desktop, persistWidgetData]);
 
-  // Generate QR image whenever pairingState changes
+  // Generate Pairing QR image whenever pairingState changes
   const pairQrText = useMemo(() => {
     if (!pairingState) return '';
     return buildWindowsPairQRString({
@@ -239,6 +250,45 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
       cancelled = true;
     };
   }, [pairQrText]);
+
+  // Generate Sync QR image when "Синхронізувати прийоми" is open
+  const syncQrText = useMemo(() => {
+    if (!showSyncQr || !syncState || !widgetData) return '';
+    return buildWindowsSyncQRString(
+      {
+        urls: syncState.urls,
+        token: syncState.token,
+        deviceName: syncState.deviceName,
+      },
+      widgetData.logs || {}
+    );
+  }, [showSyncQr, syncState, widgetData]);
+
+  useEffect(() => {
+    if (!syncQrText) {
+      setSyncQrDataUrl('');
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(syncQrText, {
+      width: 256,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#0F172A',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (!cancelled) setSyncQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setSyncQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [syncQrText]);
 
   // Clock tick
   useEffect(() => {
@@ -354,7 +404,6 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
       now
     );
 
-    // Check expired snoozes first
     const expiredSnooze = snoozed.find((s) => s.snoozeUntil <= nowMs);
     if (expiredSnooze) {
       setSnoozed((prev) => prev.filter((s) => s.doseKey !== expiredSnooze.doseKey));
@@ -434,6 +483,8 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
     setSnoozed([]);
     setConfirmLogout(false);
     setShowResyncQr(false);
+    setShowSyncQr(false);
+    setSyncToast(null);
     setErrorText(null);
     await persistWidgetData(null);
     if (desktop) {
@@ -456,10 +507,26 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
 
   const handleToggleResyncQr = async () => {
     const nextOpen = !showResyncQr;
+    setShowSyncQr(false);
     setShowResyncQr(nextOpen);
     if (desktop) {
       const st = await desktop.setAcceptingPair(nextOpen);
       setPairingState(st);
+    }
+  };
+
+  const handleOpenSyncPanel = async () => {
+    const nextOpen = !showSyncQr;
+    setShowResyncQr(false);
+    setConfirmLogout(false);
+    setShowSyncQr(nextOpen);
+    if (nextOpen) {
+      if (desktop) {
+        const st = await desktop.getSyncState();
+        setSyncState(st);
+      } else {
+        setSyncState(createDemoPairingState());
+      }
     }
   };
 
@@ -472,10 +539,10 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
     }
   };
 
-  const handleCopyPairCode = async () => {
-    if (!pairQrText) return;
+  const handleCopyCode = async (text: string) => {
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(pairQrText);
+      await navigator.clipboard.writeText(text);
       setCopiedCode(true);
       window.setTimeout(() => setCopiedCode(false), 2000);
     } catch {}
@@ -491,6 +558,7 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
       const parsed = parseAndValidateBackupJSON(text);
       notifiedKeysRef.current.clear();
       setShowResyncQr(false);
+      setShowSyncQr(false);
       await persistWidgetData(parsed.data);
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Не вдалося прочитати файл копії.');
@@ -564,8 +632,10 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
   return (
     <div
       className={`w-full ${
-        isElectron ? 'min-h-screen' : 'max-w-[420px] mx-auto'
-      } bg-[#F6FAF9] text-slate-900 rounded-2xl border border-slate-200/90 shadow-xl overflow-hidden flex flex-col ${scaleClass}`}
+        isElectron
+          ? 'h-screen overflow-hidden border border-slate-300/80'
+          : 'max-w-[440px] max-h-[85dvh] mx-auto rounded-2xl border border-slate-200/90 shadow-xl overflow-hidden'
+      } bg-[#F6FAF9] text-slate-900 flex flex-col ${scaleClass}`}
     >
       {/* Hidden file input for offline file fallback */}
       <input
@@ -579,7 +649,7 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
       {/* Top Drag / Header Strip */}
       <div
         style={dragStyle}
-        className="px-3.5 py-2.5 bg-white/95 border-b border-[#D9E7E5] flex items-center justify-between gap-2 select-none"
+        className="shrink-0 px-3.5 py-2.5 bg-white/95 border-b border-[#D9E7E5] flex items-center justify-between gap-2 select-none"
       >
         <div className="flex items-center gap-2 min-w-0">
           <img
@@ -640,7 +710,7 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
                   strokeWidth={2.5}
                 />
               </div>
-              <div className="text-right leading-none hidden sm:block">
+              <div className="text-right leading-none hidden min-[340px]:block">
                 <p className="text-xs font-extrabold text-slate-900 tabular-nums">
                   {progressPercent}%
                 </p>
@@ -706,9 +776,72 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
         </div>
       </div>
 
+      {/* SYNC PANEL: TRANSFER TAKEN DOSES FROM PC TO PHONE */}
+      {widgetData && showSyncQr && !showResyncQr && (
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2 bg-[#E6F4F2] px-3 py-2 rounded-xl text-xs text-[#0D7A72] font-semibold">
+            <span>Передати прийняті прийоми на телефон</span>
+            <button
+              type="button"
+              onClick={() => setShowSyncQr(false)}
+              className="underline hover:no-underline shrink-0"
+            >
+              Назад до віджета
+            </button>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-4 flex flex-col items-center text-center space-y-3">
+            {syncQrDataUrl ? (
+              <div className="p-2 rounded-2xl bg-white border border-slate-200 shadow-2xs">
+                <img
+                  src={syncQrDataUrl}
+                  alt="QR-код для синхронізації прийомів із телефоном"
+                  className="w-44 h-44 block"
+                />
+              </div>
+            ) : (
+              <div className="w-44 h-44 rounded-2xl bg-slate-100 flex items-center justify-center text-xs text-slate-500">
+                Підготовка QR-коду...
+              </div>
+            )}
+
+            <div className="space-y-1.5 text-left w-full">
+              <p className="text-sm font-bold text-slate-900 text-center">
+                Синхронізація прийомів із телефоном
+              </p>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                1. Якщо телефон і ПК у одному Wi-Fi, просто натисніть на телефоні кнопку <strong>«Синхронізувати прийоми»</strong>.
+              </p>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                2. Або відскануйте цей QR-код камерою в додатку на телефоні — прийоми перенесуться навіть без Wi-Fi.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1 w-full">
+              <button
+                type="button"
+                onClick={() => handleCopyCode(syncQrText)}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold hover:bg-slate-200 transition inline-flex items-center gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{copiedCode ? 'Скопійовано' : 'Копіювати код'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowSyncQr(false)}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition"
+              >
+                Повернутись
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* INACTIVE STATE OR RE-SYNC OVERLAY: QR CODE PAIRING */}
       {(!widgetData || showResyncQr) && (
-        <div className="p-4 space-y-3.5 flex-1 flex flex-col justify-between">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 flex flex-col justify-between">
           {showResyncQr && widgetData && (
             <div className="flex items-center justify-between gap-2 bg-[#E6F4F2] px-3 py-2 rounded-xl text-xs text-[#0D7A72] font-semibold">
               <span>Оновлення даних із телефону</span>
@@ -750,7 +883,7 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
                 Відскануйте QR-код у додатку на телефоні
               </p>
               <p className="text-xs text-slate-600 leading-relaxed">
-                У телефоні відкрийте <strong>Налаштування → Віджет → Підключити комп’ютер</strong>. Дані передадуться напряму через домашній Wi-Fi.
+                У телефоні відкрийте <strong>Налаштування → Віджет → Сканувати QR на ПК</strong>. Дані передадуться напряму через домашній Wi-Fi.
               </p>
             </div>
 
@@ -772,7 +905,7 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
 
               <button
                 type="button"
-                onClick={handleCopyPairCode}
+                onClick={() => handleCopyCode(pairQrText)}
                 className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold hover:bg-slate-200 transition inline-flex items-center gap-1.5"
               >
                 <Copy className="w-3.5 h-3.5" />
@@ -805,6 +938,7 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
                 onClick={() => {
                   notifiedKeysRef.current.clear();
                   setShowResyncQr(false);
+                  setShowSyncQr(false);
                   persistWidgetData(previewSourceBackup);
                 }}
                 className="px-3 py-1.5 rounded-xl bg-[#0D7A72] text-white font-semibold hover:bg-[#0A645D] transition"
@@ -816,21 +950,28 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
         </div>
       )}
 
-      {/* ACTIVE STATE: COMPACT REMINDER WIDGET */}
-      {widgetData && !showResyncQr && (
-        <div className="p-3.5 space-y-3 flex-1 flex flex-col justify-between">
-          {/* Date strip */}
-          <div className="flex items-center justify-between text-[11px] text-slate-500">
-            <span>
+      {/* ACTIVE STATE: ADAPTIVE REMINDER WIDGET */}
+      {widgetData && !showResyncQr && !showSyncQr && (
+        <div className="flex-1 min-h-0 p-3.5 flex flex-col gap-2.5">
+          {/* Date strip + optional sync toast */}
+          <div className="shrink-0 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span className="truncate">
               {weekdayLabel}, {shortDateLabel}
             </span>
-            <span className="font-mono tabular-nums font-semibold text-slate-700">
-              {progressPercent}% виконано
-            </span>
+            {syncToast ? (
+              <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold whitespace-nowrap">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{syncToast}</span>
+              </span>
+            ) : (
+              <span className="font-mono tabular-nums font-semibold text-slate-700 whitespace-nowrap">
+                {progressPercent}% виконано
+              </span>
+            )}
           </div>
 
           {/* Hero Card: Next Dose */}
-          <div className="space-y-1.5">
+          <div className="shrink-0 space-y-1.5">
             <p className="text-xs font-bold text-slate-900">Наступний прийом:</p>
 
             {heroDose ? (
@@ -873,7 +1014,7 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
                     : '';
 
                 return (
-                  <div className="rounded-xl bg-white border border-slate-200/80 p-3 flex items-center justify-between gap-3 shadow-2xs">
+                  <div className="rounded-xl bg-white border border-slate-200/80 p-3 flex items-center justify-between gap-2.5 shadow-2xs">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5">
                         <Pill className="w-4 h-4 text-[#0D7A72] shrink-0" />
@@ -900,7 +1041,7 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
                       </p>
                     </div>
 
-                    <div className="w-[126px] shrink-0 space-y-1.5">
+                    <div className="w-[116px] min-[360px]:w-[126px] shrink-0 space-y-1.5">
                       <button
                         type="button"
                         onClick={() =>
@@ -971,84 +1112,94 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
             )}
           </div>
 
-          {/* Today's Schedule */}
-          {visibleScheduleDoses.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-xs font-bold text-slate-900">Розклад на сьогодні</p>
-              <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto pr-0.5">
-                {visibleScheduleDoses.map((dose) => {
-                  const isTaken = dose.state === 'taken';
-                  const isDue = dose.state === 'due';
-                  const isOverdue = dose.state === 'overdue';
-                  const activeSnooze = snoozedMap.get(dose.doseKey);
-                  const isSnoozed = Boolean(
-                    activeSnooze && activeSnooze.snoozeUntil > now.getTime()
-                  );
+          {/* Today's Schedule — Dynamically expands to use all available vertical & horizontal window space */}
+          {visibleScheduleDoses.length > 0 ? (
+            <div className="flex-1 min-h-0 flex flex-col gap-1.5">
+              <div className="shrink-0 flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-900">Розклад на сьогодні</p>
+                <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                  {takenCount}/{totalCount}
+                </span>
+              </div>
 
-                  const cardStyle = isTaken
-                    ? 'bg-emerald-50/75 border-emerald-200/90'
-                    : isDue
-                    ? 'bg-[#E6F4F2]/80 border-[#0D7A72]/45'
-                    : isOverdue && !isSnoozed
-                    ? 'bg-amber-50/75 border-amber-200'
-                    : 'bg-white border-slate-200';
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(106px,1fr))] gap-1.5 content-start">
+                  {visibleScheduleDoses.map((dose) => {
+                    const isTaken = dose.state === 'taken';
+                    const isDue = dose.state === 'due';
+                    const isOverdue = dose.state === 'overdue';
+                    const activeSnooze = snoozedMap.get(dose.doseKey);
+                    const isSnoozed = Boolean(
+                      activeSnooze && activeSnooze.snoozeUntil > now.getTime()
+                    );
 
-                  const timeColor = isTaken
-                    ? 'text-emerald-700'
-                    : isDue
-                    ? 'text-[#0D7A72]'
-                    : isOverdue && !isSnoozed
-                    ? 'text-amber-700'
-                    : 'text-slate-900';
+                    const cardStyle = isTaken
+                      ? 'bg-emerald-50/75 border-emerald-200/90'
+                      : isDue
+                      ? 'bg-[#E6F4F2]/80 border-[#0D7A72]/45'
+                      : isOverdue && !isSnoozed
+                      ? 'bg-amber-50/75 border-amber-200'
+                      : 'bg-white border-slate-200';
 
-                  const statusLabel = isTaken
-                    ? '✓ Прийнято'
-                    : isSnoozed
-                    ? 'Відкладено'
-                    : isDue
-                    ? 'Зараз'
-                    : isOverdue
-                    ? 'Очікує'
-                    : 'Заплановано';
+                    const timeColor = isTaken
+                      ? 'text-emerald-700'
+                      : isDue
+                      ? 'text-[#0D7A72]'
+                      : isOverdue && !isSnoozed
+                      ? 'text-amber-700'
+                      : 'text-slate-900';
 
-                  return (
-                    <button
-                      key={dose.doseKey}
-                      type="button"
-                      disabled={isTaken}
-                      onClick={() => {
-                        if (!isTaken) {
-                          handleLogDose(
-                            dose.medication.id,
-                            dose.date,
-                            dose.nominalTime,
-                            'taken'
-                          );
-                        }
-                      }}
-                      title={isTaken ? 'Вже прийнято' : `Відмітити прийом: ${dose.medication.name}`}
-                      className={`rounded-lg border p-2 text-left space-y-0.5 min-w-0 transition ${cardStyle} ${
-                        !isTaken ? 'hover:border-[#0D7A72] active:scale-[0.98]' : 'opacity-90'
-                      }`}
-                    >
-                      <p className={`text-[11px] font-bold tabular-nums leading-none ${timeColor}`}>
-                        {dose.scheduledTime}
-                      </p>
-                      <p className="text-[10.5px] font-bold text-slate-800 leading-tight line-clamp-2 min-h-[2.2em]">
-                        {dose.medication.name}
-                      </p>
-                      <p className={`text-[9.5px] font-bold leading-none ${timeColor}`}>
-                        {statusLabel}
-                      </p>
-                    </button>
-                  );
-                })}
+                    const statusLabel = isTaken
+                      ? '✓ Прийнято'
+                      : isSnoozed
+                      ? 'Відкладено'
+                      : isDue
+                      ? 'Зараз'
+                      : isOverdue
+                      ? 'Очікує'
+                      : 'Заплановано';
+
+                    return (
+                      <button
+                        key={dose.doseKey}
+                        type="button"
+                        disabled={isTaken}
+                        onClick={() => {
+                          if (!isTaken) {
+                            handleLogDose(
+                              dose.medication.id,
+                              dose.date,
+                              dose.nominalTime,
+                              'taken'
+                            );
+                          }
+                        }}
+                        title={isTaken ? 'Вже прийнято' : `Відмітити прийом: ${dose.medication.name}`}
+                        className={`rounded-lg border p-2 text-left space-y-0.5 min-w-0 transition ${cardStyle} ${
+                          !isTaken ? 'hover:border-[#0D7A72] active:scale-[0.98]' : 'opacity-90'
+                        }`}
+                      >
+                        <p className={`text-[11px] font-bold tabular-nums leading-none ${timeColor}`}>
+                          {dose.scheduledTime}
+                        </p>
+                        <p className="text-[10.5px] font-bold text-slate-800 leading-tight line-clamp-2 min-h-[2.2em]">
+                          {dose.medication.name}
+                        </p>
+                        <p className={`text-[9.5px] font-bold leading-none ${timeColor}`}>
+                          {statusLabel}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
+          ) : (
+            <div className="flex-1" />
           )}
 
-          {/* Logout confirmation inline banner OR footer with "Вийти" button */}
-          <div className="pt-2 border-t border-[#D9E7E5]">
+          {/* Footer: Remaining + "Синхронізувати прийоми" + "Вийти" */}
+          <div className="shrink-0 pt-2 border-t border-[#D9E7E5] space-y-2">
             {confirmLogout ? (
               <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-rose-900 leading-tight">
@@ -1072,23 +1223,34 @@ export const WindowsWidgetView: React.FC<WindowsWidgetViewProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
+              <>
+                <div className="flex items-center justify-between gap-2">
                   <p className="text-[11px] text-slate-600 truncate tabular-nums">
                     Залишилось: {remainingCount}{' '}
                     {pluralUk(remainingCount, ['прийом', 'прийоми', 'прийомів'])}
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setConfirmLogout(true)}
-                  className="min-h-[32px] px-3 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-50 active:scale-[0.97] transition inline-flex items-center gap-1.5 shrink-0"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Вийти</span>
-                </button>
-              </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleOpenSyncPanel}
+                    className="flex-1 min-h-[34px] px-2.5 py-1.5 rounded-lg bg-[#E6F4F2] border border-[#0D7A72]/25 text-[#0D7A72] text-xs font-bold hover:bg-[#d7eeea] active:scale-[0.98] transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Синхронізувати прийоми</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLogout(true)}
+                    className="min-h-[34px] px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-50 active:scale-[0.98] transition inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Вийти</span>
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>

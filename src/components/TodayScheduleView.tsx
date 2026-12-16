@@ -6,13 +6,17 @@ import {
   BellRing,
   CalendarDays,
   Check,
+  CheckCircle2,
   ChevronRight,
   Clock,
+  Monitor,
   Pill,
   Plus,
+  RefreshCw,
   RotateCcw,
   SkipForward,
   UserPlus,
+  X,
 } from 'lucide-react';
 import {
   CabinetAlert,
@@ -39,6 +43,7 @@ import {
 } from '../utils/schedule';
 import { NativeSoundStatus } from '../utils/nativeNotifications';
 import { NotificationPermissionState } from '../utils/notifications';
+import { PairedWindowsDevice } from '../utils/windowsPair';
 import { FullCalendarModal } from './FullCalendarModal';
 import { ProfileAvatar } from './ProfileAvatar';
 import { SoundCheckBanner } from './SoundCheckBanner';
@@ -74,6 +79,11 @@ interface TodayScheduleViewProps {
   onEnableAppSoundAndVibration: () => void;
   onOpenDeviceSettings: (target: 'sound' | 'notifications' | 'channel') => void;
   onRefreshSoundStatus: () => void;
+  pairedWindowsDevice: PairedWindowsDevice | null;
+  winSyncBusy: boolean;
+  winSyncBanner: { ok: boolean; text: string } | null;
+  onSyncWindowsDoses: () => void;
+  onDismissWinSyncBanner: () => void;
 }
 
 const PERIOD_ORDER: TimePeriod[] = ['night', 'morning', 'afternoon', 'evening'];
@@ -115,6 +125,11 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   onEnableAppSoundAndVibration,
   onOpenDeviceSettings,
   onRefreshSoundStatus,
+  pairedWindowsDevice,
+  winSyncBusy,
+  winSyncBanner,
+  onSyncWindowsDoses,
+  onDismissWinSyncBanner,
 }) => {
   const [expandedDoseKey, setExpandedDoseKey] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -492,6 +507,49 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
             <Plus className="w-5 h-5" strokeWidth={2.5} />
           </button>
         </div>
+
+        {pairedWindowsDevice && (
+          <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0 text-xs text-slate-600">
+              <Monitor className="w-3.5 h-3.5 text-[#0D7A72] shrink-0" />
+              <span className="truncate">
+                Віджет ПК: <strong className="text-slate-800">{pairedWindowsDevice.deviceName}</strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={winSyncBusy}
+              onClick={onSyncWindowsDoses}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] active:scale-[0.98] disabled:opacity-60 transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${winSyncBusy ? 'animate-spin' : ''}`} />
+              <span>{winSyncBusy ? 'Синхронізація...' : 'Синхронізувати прийоми'}</span>
+            </button>
+          </div>
+        )}
+
+        {winSyncBanner && (
+          <div
+            className={`rounded-xl border px-3 py-2 text-xs flex items-center justify-between gap-2 ${
+              winSyncBanner.ok
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-rose-50 border-rose-200 text-rose-900'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span className="font-medium leading-snug">{winSyncBanner.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={onDismissWinSyncBanner}
+              aria-label="Закрити повідомлення"
+              className="text-slate-500 hover:text-slate-800 shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {quickAddOpen && (
           <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2">

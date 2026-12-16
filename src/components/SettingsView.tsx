@@ -20,6 +20,7 @@ import {
 import { AppBackupData } from '../utils/backup';
 import { NativeSoundStatus } from '../utils/nativeNotifications';
 import { NotificationPermissionState } from '../utils/notifications';
+import { PairedWindowsDevice } from '../utils/windowsPair';
 import { BackupSettingsView } from './BackupSettingsView';
 import { FamilyView } from './FamilyView';
 import { MedicationReportView } from './MedicationReportView';
@@ -60,6 +61,13 @@ interface SettingsViewProps {
     mergedItems: CabinetItem[],
     mergedChangelog: CabinetChangeEvent[]
   ) => void;
+  pairedWindowsDevice: PairedWindowsDevice | null;
+  winSyncBusy: boolean;
+  winSyncBanner: { ok: boolean; text: string } | null;
+  onOpenWinPairModal: (mode: 'pair' | 'sync', hint?: string | null) => void;
+  onSyncWindowsDoses: () => void;
+  onClearPairedWindowsDevice: () => void;
+  onDismissWinSyncBanner: () => void;
 }
 
 type SettingsSection = 'notifications' | 'family' | 'widget' | 'report' | 'backup' | 'other';
@@ -105,6 +113,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onImportBackup,
   onImportCabinetItems,
   onApplyCabinetSmartMerge,
+  pairedWindowsDevice,
+  winSyncBusy,
+  winSyncBanner,
+  onOpenWinPairModal,
+  onSyncWindowsDoses,
+  onClearPairedWindowsDevice,
+  onDismissWinSyncBanner,
 }) => {
   const [activeSection, setActiveSection] = useState<SettingsSection | null>(null);
 
@@ -277,7 +292,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           cabinetItems={cabinetItems}
           cabinetChangelog={cabinetChangelog}
           settings={settings}
+          pairedWindowsDevice={pairedWindowsDevice}
+          winSyncBusy={winSyncBusy}
+          winSyncBanner={winSyncBanner}
           onUpdateSettings={onUpdateSettings}
+          onOpenWinPairModal={onOpenWinPairModal}
+          onSyncWindowsDoses={onSyncWindowsDoses}
+          onClearPairedWindowsDevice={onClearPairedWindowsDevice}
+          onDismissWinSyncBanner={onDismissWinSyncBanner}
         />
       )}
 

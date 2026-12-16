@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BriefcaseMedical,
   ClipboardList,
@@ -22,16 +22,31 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { ReminderAlertModal } from './components/ReminderAlertModal';
 import { SettingsView } from './components/SettingsView';
 import { TodayScheduleView } from './components/TodayScheduleView';
+import { WindowsWidgetPairModal } from './components/WindowsWidgetPairModal';
 import { WindowsWidgetView } from './components/WindowsWidgetView';
 import { useBodyScrollLock } from './hooks/useBodyScrollLock';
 import { useMedicationStore } from './hooks/useMedicationStore';
-import { CabinetChangeEvent, CabinetItem, Medication, Profile } from './types/medication';
+import {
+  CabinetChangeEvent,
+  CabinetItem,
+  DoseLog,
+  Medication,
+  Profile,
+} from './types/medication';
+import { createBackupPayload } from './utils/backup';
 import { shareCabinetBackupFile } from './utils/cabinet';
 import {
   CabinetSmartMergePlan,
   computeCabinetSmartMerge,
 } from './utils/cabinetSync';
-import { buildDailyDoses, getTodayKey } from './utils/schedule';
+import { buildDailyDoses, getTodayKey, pluralUk } from './utils/schedule';
+import {
+  clearPairedWindowsDevice,
+  loadPairedWindowsDevice,
+  PAIRED_WINDOWS_EVENT,
+  PairedWindowsDevice,
+  syncWithWindowsWidget,
+} from './utils/windowsPair';
 
 type TabId = 'schedule' | 'courses' | 'cabinet' | 'settings';
 
@@ -92,6 +107,103 @@ function MainApp() {
   // Profile Modal
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
+
+  // Windows Widget Pairing & Bidirectional Sync
+  const [pairedWindowsDevice, setPairedWindowsDevice] = useState<PairedWindowsDevice | null>(() =>
+    loadPairedWindowsDevice()
+  );
+  const [winPairModalOpen, setWinPairModalOpen] = useState(false);
+  const [winPairModalMode, setWinPairModalMode] = useState<'pair' | 'sync'>('pair');
+  const [winPairModalHint, setWinPairModalHint] = useState<string | null>(null);
+  const [winSyncBusy, setWinSyncBusy] = useState(false);
+  const [winSyncBanner, setWinSyncBanner] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    const syncListener = () => setPairedWindowsDevice(loadPairedWindowsDevice());
+    window.addEventListener(PAIRED_WINDOWS_EVENT, syncListener);
+    return () => window.removeEventListener(PAIRED_WINDOWS_EVENT, syncListener);
+  }, []);
+
+  const buildBackupSnapshot = useCallback(
+    (overrides?: {
+      logs?: Record<string, DoseLog>;
+      cabinetItems?: CabinetItem[];
+      cabinetChangelog?: CabinetChangeEvent[];
+    }) =>
+      createBackupPayload({
+        profiles: store.profiles,
+        medications: store.medications,
+        logs: overrides?.logs ?? store.logs,
+        cabinetItems: overrides?.cabinetItems ?? store.cabinetItems,
+        cabinetChangelog: overrides?.cabinetChangelog ?? store.cabinetChangelog,
+        notificationSettings: store.notificationSettings,
+      }),
+    [
+      store.profiles,
+      store.medications,
+      store.logs,
+      store.cabinetItems,
+      store.cabinetChangelog,
+      store.notificationSettings,
+    ]
+  );
+
+  const openWinPairModal = useCallback((mode: 'pair' | 'sync', hint: string | null = null) => {
+    setWinPairModalMode(mode);
+    setWinPairModalHint(hint);
+    setWinPairModalOpen(true);
+  }, []);
+
+  const handleSyncWindowsDoses = useCallback(async () => {
+    const paired = loadPairedWindowsDevice();
+    if (!paired) {
+      openWinPairModal(
+        'sync',
+        'Натисніть «Синхронізувати прийоми» у віджеті на комп’ютері та відскануйте QR-код (або QR підключення).'
+      );
+      return;
+    }
+
+    setWinSyncBusy(true);
+    setWinSyncBanner(null);
+    try {
+      const res = await syncWithWindowsWidget({
+        urls: paired.urls,
+        syncToken: paired.syncToken,
+        deviceName: paired.deviceName,
+        onMergeRemoteLogs: store.syncRemoteDoseLogs,
+        buildBackupSnapshot,
+      });
+
+      if (res.ok) {
+        const msg =
+          res.addedOrUpdatedCount > 0
+            ? `Синхронізовано з ${res.deviceName}: перенесено ${res.addedOrUpdatedCount} ${pluralUk(
+                res.addedOrUpdatedCount,
+                ['прийом', 'прийоми', 'прийомів']
+              )}.`
+            : `Синхронізовано з ${res.deviceName} — усе актуально.`;
+        setWinSyncBanner({ ok: true, text: msg });
+        return;
+      }
+
+      if (res.authFailed) {
+        clearPairedWindowsDevice();
+        openWinPairModal(
+          'sync',
+          'Зв’язок із комп’ютером було скинуто. Натисніть «Синхронізувати прийоми» на ПК та відскануйте QR-код.'
+        );
+        return;
+      }
+
+      openWinPairModal(
+        'sync',
+        'Не вдалося автоматично підключитися до ПК по Wi-Fi. Натисніть «Синхронізувати прийоми» на комп’ютері та відскануйте QR-код.'
+      );
+    } finally {
+      setWinSyncBusy(false);
+    }
+  }, [buildBackupSnapshot, openWinPairModal, store.syncRemoteDoseLogs]);
 
   useBodyScrollLock(
     Boolean(cabinetPromptMed || store.incomingFileImport || incomingSendBackOffer)
@@ -374,6 +486,11 @@ function MainApp() {
                 }
                 onOpenDeviceSettings={store.openDeviceSoundSettings}
                 onRefreshSoundStatus={store.refreshSoundStatus}
+                pairedWindowsDevice={pairedWindowsDevice}
+                winSyncBusy={winSyncBusy}
+                winSyncBanner={winSyncBanner}
+                onSyncWindowsDoses={handleSyncWindowsDoses}
+                onDismissWinSyncBanner={() => setWinSyncBanner(null)}
               />
             )}
 
@@ -450,6 +567,16 @@ function MainApp() {
                 }}
                 onImportCabinetItems={store.importCabinetItems}
                 onApplyCabinetSmartMerge={store.applyCabinetSmartMerge}
+                pairedWindowsDevice={pairedWindowsDevice}
+                winSyncBusy={winSyncBusy}
+                winSyncBanner={winSyncBanner}
+                onOpenWinPairModal={openWinPairModal}
+                onSyncWindowsDoses={handleSyncWindowsDoses}
+                onClearPairedWindowsDevice={() => {
+                  clearPairedWindowsDevice();
+                  setWinSyncBanner(null);
+                }}
+                onDismissWinSyncBanner={() => setWinSyncBanner(null)}
               />
             )}
           </div>
@@ -868,6 +995,16 @@ function MainApp() {
           </div>
         </div>
       )}
+
+      <WindowsWidgetPairModal
+        isOpen={winPairModalOpen}
+        backupPayload={buildBackupSnapshot()}
+        initialMode={winPairModalMode}
+        initialHint={winPairModalHint}
+        onMergeRemoteLogs={store.syncRemoteDoseLogs}
+        buildBackupSnapshot={buildBackupSnapshot}
+        onClose={() => setWinPairModalOpen(false)}
+      />
 
       <OfflineIndicator />
     </div>

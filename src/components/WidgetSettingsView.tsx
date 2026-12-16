@@ -1,13 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Check,
+  CheckCircle2,
   Clock,
   Info,
   LayoutGrid,
   Monitor,
   Pill,
   QrCode,
+  RefreshCw,
   Type,
+  Unlink,
   X,
 } from 'lucide-react';
 import {
@@ -19,7 +22,7 @@ import {
   Profile,
 } from '../types/medication';
 import { createBackupPayload } from '../utils/backup';
-import { WindowsWidgetPairModal } from './WindowsWidgetPairModal';
+import { PairedWindowsDevice } from '../utils/windowsPair';
 import { WindowsWidgetView } from './WindowsWidgetView';
 
 interface WidgetSettingsViewProps {
@@ -29,7 +32,14 @@ interface WidgetSettingsViewProps {
   cabinetItems: CabinetItem[];
   cabinetChangelog: CabinetChangeEvent[];
   settings: NotificationSettings;
+  pairedWindowsDevice: PairedWindowsDevice | null;
+  winSyncBusy: boolean;
+  winSyncBanner: { ok: boolean; text: string } | null;
   onUpdateSettings: (updates: Partial<NotificationSettings>) => void;
+  onOpenWinPairModal: (mode: 'pair' | 'sync', hint?: string | null) => void;
+  onSyncWindowsDoses: () => void;
+  onClearPairedWindowsDevice: () => void;
+  onDismissWinSyncBanner: () => void;
 }
 
 const FONT_SCALE_PRESETS = [
@@ -230,25 +240,27 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
   cabinetItems,
   cabinetChangelog,
   settings,
+  pairedWindowsDevice,
+  winSyncBusy,
+  winSyncBanner,
   onUpdateSettings,
+  onOpenWinPairModal,
+  onSyncWindowsDoses,
+  onClearPairedWindowsDevice,
+  onDismissWinSyncBanner,
 }) => {
   const [previewState, setPreviewState] = useState<'now' | 'overdue'>('now');
-  const [pairModalOpen, setPairModalOpen] = useState(false);
   const [winPreviewOpen, setWinPreviewOpen] = useState(false);
   const [showWinGuide, setShowWinGuide] = useState(false);
 
-  const backupPayload = useMemo(
-    () =>
-      createBackupPayload({
-        profiles,
-        medications,
-        logs,
-        cabinetItems,
-        cabinetChangelog,
-        notificationSettings: settings,
-      }),
-    [profiles, medications, logs, cabinetItems, cabinetChangelog, settings]
-  );
+  const backupPayload = createBackupPayload({
+    profiles,
+    medications,
+    logs,
+    cabinetItems,
+    cabinetChangelog,
+    notificationSettings: settings,
+  });
 
   const currentScale =
     typeof settings.widgetFontScale === 'number' && Number.isFinite(settings.widgetFontScale)
@@ -584,7 +596,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
         </div>
       </div>
 
-      {/* Windows Desktop Widget Pairing & Preview */}
+      {/* Windows Desktop Widget Pairing & Sync */}
       <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
@@ -595,16 +607,78 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               Віджет для комп’ютера (Windows)
             </h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Окремий компактний віджет на робочий стіл Windows без інтернету. Відскануйте QR-код з віджета — і весь розклад через домашній Wi-Fi з’явиться на ПК. Кнопка <strong>«Вийти»</strong> на віджеті миттєво прибирає всі дані з комп’ютера.
+              Окремий адаптивний віджет на робочий стіл Windows без інтернету. Відскануйте QR-код із віджета — і весь розклад через домашній Wi-Fi з’явиться на ПК, а прийняті там ліки можна синхронізувати назад на телефон.
             </p>
           </div>
         </div>
 
+        {pairedWindowsDevice && (
+          <div className="rounded-xl bg-[#F6FAF9] border border-[#0D7A72]/20 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <div className="min-w-0">
+              <p className="font-semibold text-slate-800 truncate">
+                Підключено: {pairedWindowsDevice.deviceName}
+              </p>
+              {pairedWindowsDevice.lastSyncedAt && (
+                <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                  Остання синхронізація:{' '}
+                  {new Date(pairedWindowsDevice.lastSyncedAt).toLocaleString('uk-UA', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onClearPairedWindowsDevice}
+              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-rose-700 hover:border-rose-200 text-[11px] font-semibold transition inline-flex items-center gap-1 shrink-0"
+            >
+              <Unlink className="w-3 h-3" />
+              <span>Відв’язати</span>
+            </button>
+          </div>
+        )}
+
+        {winSyncBanner && (
+          <div
+            className={`rounded-xl border px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 ${
+              winSyncBanner.ok
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-rose-50 border-rose-200 text-rose-900'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span className="font-medium leading-snug">{winSyncBanner.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={onDismissWinSyncBanner}
+              aria-label="Закрити повідомлення"
+              className="text-slate-500 hover:text-slate-800 shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setPairModalOpen(true)}
-            className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
+            disabled={winSyncBusy}
+            onClick={onSyncWindowsDoses}
+            className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] disabled:opacity-60 transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <RefreshCw className={`w-4 h-4 ${winSyncBusy ? 'animate-spin' : ''}`} />
+            <span>{winSyncBusy ? 'Синхронізація...' : 'Синхронізувати прийоми'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenWinPairModal('pair', null)}
+            className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-sm font-semibold hover:bg-[#d7eeea] active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <QrCode className="w-4 h-4" />
             <span>Сканувати QR на ПК</span>
@@ -650,23 +724,17 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               </button>
             </div>
             <p>
-              1. У вашому репозиторії на GitHub відкрийте вкладку <strong>Actions → Build Android APK &amp; Windows Widget</strong> і завантажте архів <strong>tabletky-windows-widget</strong> (там є одразу два варіанти: <strong>Tabletky-Widget-Portable.exe</strong> або папка <strong>Tabletky-Widget-Windows.zip</strong>).
+              1. У вашому репозиторії на GitHub відкрийте вкладку <strong>Actions → Build Android APK &amp; Windows Widget</strong> і завантажте архів <strong>tabletky-windows-widget</strong> (усередині файл <strong>Tabletky-Widget-Portable.exe</strong>).
             </p>
             <p>
-              2. Запустіть <strong>Tabletky-Widget-Portable.exe</strong> (або розпакуйте <strong>.zip</strong> і запустіть <strong>TabletkyWidget.exe</strong>) — нічого встановлювати не потрібно, одразу відкриється віджет із QR-кодом.
+              2. Розпакуйте та запустіть <strong>Tabletky-Widget-Portable.exe</strong> — нічого встановлювати не потрібно, одразу відкриється віджет із QR-кодом.
             </p>
             <p>
-              3. Переконайтеся, що телефон і комп’ютер у одному Wi-Fi, натисніть вище <strong>«Сканувати QR на ПК»</strong> та наведіть камеру на екран комп’ютера.
+              3. Переконайтеся, що телефон і комп’ютер у одному Wi-Fi, натисніть <strong>«Сканувати QR на ПК»</strong> та наведіть камеру на екран комп’ютера.
             </p>
           </div>
         )}
       </div>
-
-      <WindowsWidgetPairModal
-        isOpen={pairModalOpen}
-        backupPayload={backupPayload}
-        onClose={() => setPairModalOpen(false)}
-      />
 
       {winPreviewOpen && (
         <div
@@ -680,7 +748,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             onClick={() => setWinPreviewOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full max-w-[420px]">
+          <div className="relative z-10 w-full max-w-[440px]">
             <WindowsWidgetView
               previewSourceBackup={backupPayload}
               isEmbeddedPreview

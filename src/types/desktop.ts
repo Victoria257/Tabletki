@@ -21,6 +21,7 @@ export interface TabletkyDesktopBridge {
   isElectron: true;
   platform: string;
   getPairingState: () => Promise<DesktopPairingState>;
+  getSyncState: () => Promise<DesktopPairingState>;
   regeneratePairingToken: () => Promise<DesktopPairingState>;
   setAcceptingPair: (accepting: boolean) => Promise<DesktopPairingState>;
   loadSavedData: () => Promise<AppBackupData | null>;

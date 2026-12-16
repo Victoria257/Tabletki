@@ -211,7 +211,7 @@ jobs:
           fi
 
   build-windows:
-    name: Build Windows Widget (.exe & .zip)
+    name: Build Windows Widget (.exe)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -243,11 +243,9 @@ jobs:
           npm install
           npm run pack:win
 
-      - name: Upload Windows Widget (.exe & .zip)
+      - name: Upload Windows Widget (.exe)
         uses: actions/upload-artifact@v6
         with:
           name: tabletky-windows-widget
-          path: |
-            windows-widget/dist-win/Tabletky-Widget-Portable.exe
-            windows-widget/dist-win/Tabletky-Widget-Windows.zip
+          path: windows-widget/dist-win/Tabletky-Widget-Portable.exe
           retention-days: 90

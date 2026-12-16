@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('tabletkyDesktop', {
   isElectron: true,
   platform: process.platform,
   getPairingState: () => ipcRenderer.invoke('tabletky:get-pairing-state'),
+  getSyncState: () => ipcRenderer.invoke('tabletky:get-sync-state'),
   regeneratePairingToken: () => ipcRenderer.invoke('tabletky:regenerate-pairing-token'),
   setAcceptingPair: (accepting) => ipcRenderer.invoke('tabletky:set-accepting-pair', Boolean(accepting)),
   loadSavedData: () => ipcRenderer.invoke('tabletky:load-data'),

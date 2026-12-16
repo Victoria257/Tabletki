@@ -202,6 +202,8 @@ export function useMedicationStore() {
   logsRef.current = logs;
   const cabinetRef = useRef(cabinetItems);
   cabinetRef.current = cabinetItems;
+  const cabinetChangelogRef = useRef(cabinetChangelog);
+  cabinetChangelogRef.current = cabinetChangelog;
   const settingsRef = useRef(notificationSettings);
   settingsRef.current = notificationSettings;
 
@@ -1112,6 +1114,127 @@ export function useMedicationStore() {
     [adjustLinkedCabinetForDoseChange]
   );
 
+  const syncRemoteDoseLogs = useCallback(
+    (
+      remoteLogs: Record<string, DoseLog>
+    ): {
+      addedOrUpdatedCount: number;
+      nextLogs: Record<string, DoseLog>;
+      nextCabinetItems: CabinetItem[];
+      nextCabinetChangelog: CabinetChangeEvent[];
+    } => {
+      const nextLogs: Record<string, DoseLog> = { ...logsRef.current };
+      let workingCabinet = [...cabinetRef.current];
+      const addedEvents: CabinetChangeEvent[] = [];
+      const changedKeys: string[] = [];
+      let addedOrUpdatedCount = 0;
+
+      for (const remoteEntry of Object.values(remoteLogs)) {
+        if (
+          !remoteEntry ||
+          typeof remoteEntry.medicationId !== 'string' ||
+          typeof remoteEntry.date !== 'string' ||
+          typeof remoteEntry.scheduledTime !== 'string' ||
+          (remoteEntry.status !== 'taken' && remoteEntry.status !== 'skipped')
+        ) {
+          continue;
+        }
+
+        const med = medicationsRef.current.find((m) => m.id === remoteEntry.medicationId);
+        if (!med) continue;
+
+        const doseKey = makeDoseKey(
+          remoteEntry.medicationId,
+          remoteEntry.date,
+          remoteEntry.scheduledTime
+        );
+        const existing = nextLogs[doseKey];
+
+        if (existing) {
+          const existingMs = Date.parse(existing.recordedAt || '') || 0;
+          const remoteMs = Date.parse(remoteEntry.recordedAt || '') || 0;
+          if (remoteMs <= existingMs) continue;
+          if (existing.status === remoteEntry.status && Math.abs(remoteMs - existingMs) < 1000) {
+            continue;
+          }
+        }
+
+        const prevStatus = existing?.status;
+        nextLogs[doseKey] = {
+          doseKey,
+          medicationId: remoteEntry.medicationId,
+          date: remoteEntry.date,
+          scheduledTime: remoteEntry.scheduledTime,
+          status: remoteEntry.status,
+          recordedAt: remoteEntry.recordedAt || new Date().toISOString(),
+        };
+        addedOrUpdatedCount++;
+        changedKeys.push(doseKey);
+
+        if (med.cabinetItemId && prevStatus !== remoteEntry.status) {
+          const wasTaken = prevStatus === 'taken';
+          const isTaken = remoteEntry.status === 'taken';
+          if (wasTaken !== isTaken) {
+            const delta = isTaken ? -med.dosageAmount : med.dosageAmount;
+            const target = workingCabinet.find((item) => item.id === med.cabinetItemId);
+            if (target) {
+              const nextQty = roundQty(target.quantity + delta);
+              const effectiveDelta = Math.round((nextQty - target.quantity) * 100) / 100;
+              if (effectiveDelta !== 0) {
+                const nowIso = new Date().toISOString();
+                workingCabinet = workingCabinet.map((item) =>
+                  item.id === target.id
+                    ? { ...item, quantity: nextQty, updatedAt: nowIso }
+                    : item
+                );
+                addedEvents.push({
+                  id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                  itemId: target.id,
+                  itemName: target.name,
+                  unit: target.unit,
+                  kind: 'delta',
+                  delta: effectiveDelta,
+                  timestamp: nowIso,
+                });
+              }
+            }
+          }
+        }
+      }
+
+      let nextCabinetChangelog = cabinetChangelogRef.current;
+
+      if (addedOrUpdatedCount > 0) {
+        logsRef.current = nextLogs;
+        setLogs(nextLogs);
+
+        const changedSet = new Set(changedKeys);
+        setSnoozed((prev) => prev.filter((s) => !changedSet.has(s.doseKey)));
+        setActiveAlert((curr) => (curr && changedSet.has(curr.doseKey) ? null : curr));
+        changedKeys.forEach((key) => {
+          markKeyNotified(key);
+          cancelNativeDoseNotifications(key);
+        });
+
+        if (addedEvents.length > 0) {
+          cabinetRef.current = workingCabinet;
+          setCabinetItems(workingCabinet);
+          nextCabinetChangelog = [...cabinetChangelogRef.current, ...addedEvents].slice(-2000);
+          cabinetChangelogRef.current = nextCabinetChangelog;
+          setCabinetChangelog(nextCabinetChangelog);
+        }
+      }
+
+      return {
+        addedOrUpdatedCount,
+        nextLogs,
+        nextCabinetItems: workingCabinet,
+        nextCabinetChangelog,
+      };
+    },
+    [markKeyNotified]
+  );
+
   const snoozeDose = useCallback(
     (
       medicationId: string,
@@ -1580,6 +1703,7 @@ export function useMedicationStore() {
     applyCabinetSmartMerge,
     logDose,
     clearDoseLog,
+    syncRemoteDoseLogs,
     snoozeDose,
     dismissAlert,
     enablePhoneNotifications,

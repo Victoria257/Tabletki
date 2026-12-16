@@ -14,13 +14,28 @@ import {
   X,
 } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { CabinetChangeEvent, CabinetItem, DoseLog } from '../types/medication';
 import { AppBackupData } from '../utils/backup';
 import { requestNativeCameraPermission } from '../utils/nativeNotifications';
-import { parseWindowsPairQR, sendBackupToWindowsWidget } from '../utils/windowsPair';
+import { pluralUk } from '../utils/schedule';
+import {
+  parseWindowsQR,
+  sendBackupToWindowsWidget,
+  SyncMergeInput,
+  syncWithWindowsWidget,
+} from '../utils/windowsPair';
 
 interface WindowsWidgetPairModalProps {
   isOpen: boolean;
   backupPayload: AppBackupData;
+  initialMode?: 'pair' | 'sync';
+  initialHint?: string | null;
+  onMergeRemoteLogs: (remoteLogs: Record<string, DoseLog>) => SyncMergeInput;
+  buildBackupSnapshot: (overrides: {
+    logs: Record<string, DoseLog>;
+    cabinetItems: CabinetItem[];
+    cabinetChangelog: CabinetChangeEvent[];
+  }) => AppBackupData;
   onClose: () => void;
 }
 
@@ -29,11 +44,18 @@ type ModalPhase = 'scanning' | 'sending' | 'success' | 'error' | 'no_camera';
 export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
   isOpen,
   backupPayload,
+  initialMode = 'pair',
+  initialHint = null,
+  onMergeRemoteLogs,
+  buildBackupSnapshot,
   onClose,
 }) => {
   useBodyScrollLock(isOpen);
 
   const [phase, setPhase] = useState<ModalPhase>('scanning');
+  const [resultKind, setResultKind] = useState<'pair' | 'sync'>('pair');
+  const [syncedDosesCount, setSyncedDosesCount] = useState<number>(0);
+  const [usedOfflineQrFallback, setUsedOfflineQrFallback] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [connectedDevice, setConnectedDevice] = useState<string>('');
   const [showManual, setShowManual] = useState<boolean>(false);
@@ -69,11 +91,54 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
       stopCamera();
       setErrorMsg(null);
       setPhase('sending');
+      setUsedOfflineQrFallback(false);
 
       try {
-        const pairInfo = parseWindowsPairQR(rawQr);
-        const res = await sendBackupToWindowsWidget(pairInfo, backupPayload);
-        setConnectedDevice(res.deviceName || pairInfo.deviceName || 'Комп’ютер Windows');
+        const parsed = parseWindowsQR(rawQr);
+
+        if (parsed.kind === 'sync') {
+          setResultKind('sync');
+          if (parsed.urls.length > 0 && parsed.token) {
+            const wifiRes = await syncWithWindowsWidget({
+              urls: parsed.urls,
+              syncToken: parsed.token,
+              deviceName: parsed.deviceName,
+              onMergeRemoteLogs,
+              buildBackupSnapshot,
+            });
+            if (wifiRes.ok) {
+              setConnectedDevice(wifiRes.deviceName);
+              setSyncedDosesCount(wifiRes.addedOrUpdatedCount);
+              setPhase('success');
+              return;
+            }
+            // If Wi-Fi was unreachable but QR contains compact embedded logs, import them cleanly
+            if (parsed.embeddedLogs && Object.keys(parsed.embeddedLogs).length > 0) {
+              const merged = onMergeRemoteLogs(parsed.embeddedLogs);
+              setConnectedDevice(parsed.deviceName || 'Комп’ютер Windows');
+              setSyncedDosesCount(merged.addedOrUpdatedCount);
+              setUsedOfflineQrFallback(true);
+              setPhase('success');
+              return;
+            }
+            throw new Error(wifiRes.error || 'Не вдалося синхронізувати прийоми з комп’ютером.');
+          }
+
+          if (parsed.embeddedLogs && Object.keys(parsed.embeddedLogs).length > 0) {
+            const merged = onMergeRemoteLogs(parsed.embeddedLogs);
+            setConnectedDevice(parsed.deviceName || 'Комп’ютер Windows');
+            setSyncedDosesCount(merged.addedOrUpdatedCount);
+            setUsedOfflineQrFallback(true);
+            setPhase('success');
+            return;
+          }
+
+          throw new Error('У QR-коді синхронізації немає відміток про прийоми.');
+        }
+
+        setResultKind('pair');
+        const res = await sendBackupToWindowsWidget(parsed, backupPayload);
+        setConnectedDevice(res.deviceName || parsed.deviceName || 'Комп’ютер Windows');
         setPhase('success');
       } catch (err) {
         setErrorMsg(
@@ -86,7 +151,7 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
         busyRef.current = false;
       }
     },
-    [backupPayload, stopCamera]
+    [backupPayload, buildBackupSnapshot, onMergeRemoteLogs, stopCamera]
   );
 
   // Start camera & scan loop when modal is open in 'scanning' phase
@@ -94,6 +159,9 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
     if (!isOpen) {
       stopCamera();
       setPhase('scanning');
+      setResultKind(initialMode);
+      setSyncedDosesCount(0);
+      setUsedOfflineQrFallback(false);
       setErrorMsg(null);
       setShowManual(false);
       setManualCode('');
@@ -202,7 +270,7 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
       if (rafId) window.cancelAnimationFrame(rafId);
       stopCamera();
     };
-  }, [isOpen, phase, scanTick, stopCamera, handleDecodedString]);
+  }, [isOpen, phase, initialMode, scanTick, stopCamera, handleDecodedString]);
 
   const handleImageFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -265,10 +333,14 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
             </div>
             <div>
               <h2 id="win-pair-modal-title" className="text-base font-bold text-slate-900">
-                Підключити віджет на Windows
+                {initialMode === 'sync'
+                  ? 'Синхронізувати прийоми з ПК'
+                  : 'Підключити віджет на Windows'}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5 leading-snug">
-                Наведіть камеру на QR-код у віджеті на комп’ютері
+                {initialMode === 'sync'
+                  ? 'Наведіть камеру на QR-код «Синхронізувати прийоми» на комп’ютері'
+                  : 'Наведіть камеру на QR-код у віджеті на комп’ютері'}
               </p>
             </div>
           </div>
@@ -293,6 +365,12 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
           className="hidden"
         />
 
+        {initialHint && phase === 'scanning' && (
+          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 leading-relaxed">
+            {initialHint}
+          </div>
+        )}
+
         {/* Wi-Fi notice */}
         <div className="rounded-xl bg-[#F6FAF9] border border-[#0D7A72]/20 px-3 py-2 text-xs text-slate-700 flex items-center gap-2">
           <Wifi className="w-4 h-4 text-[#0D7A72] shrink-0" />
@@ -309,7 +387,6 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
               autoPlay
               className="w-full h-full object-cover"
             />
-            {/* Corner target frame */}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div className="w-48 h-48 rounded-2xl border-2 border-white/85 shadow-[0_0_0_9999px_rgba(15,23,42,0.38)]" />
             </div>
@@ -327,10 +404,10 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
           <div className="rounded-2xl bg-slate-50 border border-slate-200 p-8 flex flex-col items-center text-center space-y-3">
             <Loader2 className="w-9 h-9 text-[#0D7A72] animate-spin" />
             <p className="text-sm font-bold text-slate-900">
-              Передаємо розклад та ліки по Wi-Fi...
+              Синхронізуємо дані по локальному Wi-Fi...
             </p>
             <p className="text-xs text-slate-500">
-              Дані надсилаються напряму на ваш комп’ютер.
+              Обмін даними триває напряму з вашим комп’ютером.
             </p>
           </div>
         )}
@@ -339,19 +416,46 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
         {phase === 'success' && (
           <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-5 space-y-3 text-center">
             <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-            <div className="space-y-1">
-              <p className="text-base font-bold text-emerald-950">
-                Віджет на комп’ютері активовано!
-              </p>
-              <p className="text-xs text-emerald-800 leading-relaxed">
-                Усі профілі ({backupPayload.profiles.length}), курси ліків (
-                {backupPayload.medications.length}) та історія прийомів уже на{' '}
-                <strong>{connectedDevice}</strong>.
-              </p>
-            </div>
-            <p className="text-[11px] text-emerald-700 leading-relaxed">
-              Далі віджет працює автономно без інтернету. Щоб прибрати дані з комп’ютера, натисніть кнопку <strong>«Вийти»</strong> на самому віджеті.
-            </p>
+            {resultKind === 'sync' ? (
+              <>
+                <div className="space-y-1">
+                  <p className="text-base font-bold text-emerald-950">
+                    Прийоми синхронізовано!
+                  </p>
+                  <p className="text-xs text-emerald-800 leading-relaxed">
+                    {syncedDosesCount > 0
+                      ? `Перенесено ${syncedDosesCount} ${pluralUk(syncedDosesCount, [
+                          'відмітку',
+                          'відмітки',
+                          'відміток',
+                        ])} з ${connectedDevice} та оновлено залишки в аптечці.`
+                      : `Усе вже актуально з ${connectedDevice} — нових прийомів на комп’ютері не знайдено.`}
+                  </p>
+                </div>
+                {usedOfflineQrFallback && (
+                  <p className="text-[11px] text-emerald-700 leading-relaxed">
+                    Синхронізовано напряму з QR-коду (без Wi-Fi).
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <p className="text-base font-bold text-emerald-950">
+                    Віджет на комп’ютері активовано!
+                  </p>
+                  <p className="text-xs text-emerald-800 leading-relaxed">
+                    Усі профілі ({backupPayload.profiles.length}), курси ліків (
+                    {backupPayload.medications.length}) та історія прийомів уже на{' '}
+                    <strong>{connectedDevice}</strong>.
+                  </p>
+                </div>
+                <p className="text-[11px] text-emerald-700 leading-relaxed">
+                  Далі ви зможете оновлювати прийоми між ПК і телефоном кнопкою{' '}
+                  <strong>«Синхронізувати прийоми»</strong>.
+                </p>
+              </>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -417,7 +521,7 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
                   htmlFor="manual-win-pair-input"
                   className="block text-xs font-semibold text-slate-700"
                 >
-                  Вставте код підключення з віджета (tabletky://pair?...)
+                  Вставте код підключення або синхронізації з віджета
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -425,7 +529,7 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
                     type="text"
                     value={manualCode}
                     onChange={(e) => setManualCode(e.target.value)}
-                    placeholder="tabletky://pair?u=http://192.168.1..."
+                    placeholder="tabletky://pair?... або tabletky://sync?..."
                     className="flex-1 min-h-[42px] px-3 rounded-xl bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:border-[#0D7A72] focus:outline-none"
                   />
                   <button
@@ -436,7 +540,7 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
                     className="min-h-[42px] px-3.5 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] disabled:opacity-50 transition inline-flex items-center gap-1.5 shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Надіслати</span>
+                    <span>Виконати</span>
                   </button>
                 </div>
               </div>

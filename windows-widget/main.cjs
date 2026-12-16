@@ -39,6 +39,7 @@ let alwaysOnTop = true;
 let isQuitting = false;
 
 let pairingToken = generateToken();
+let syncToken = generateToken();
 let acceptingPair = true;
 
 const MIME_TYPES = {
@@ -67,6 +68,40 @@ function getDataFilePath() {
 
 function getWindowBoundsPath() {
   return path.join(app.getPath('userData'), 'widget-bounds.json');
+}
+
+function getSyncTokenPath() {
+  return path.join(app.getPath('userData'), 'tabletky-widget-sync.json');
+}
+
+function loadSyncTokenFromDisk() {
+  try {
+    const file = getSyncTokenPath();
+    if (!fs.existsSync(file)) return null;
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return typeof raw?.syncToken === 'string' && raw.syncToken.length >= 16
+      ? raw.syncToken
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSyncTokenToDisk(token) {
+  try {
+    const file = getSyncTokenPath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ syncToken: token }), 'utf8');
+  } catch {}
+}
+
+function deleteSyncTokenFromDisk() {
+  try {
+    const file = getSyncTokenPath();
+    if (fs.existsSync(file)) {
+      fs.unlinkSync(file);
+    }
+  } catch {}
 }
 
 function loadSavedDataFromDisk() {
@@ -125,8 +160,8 @@ function loadWindowBounds() {
       const candidate = {
         x: raw.x,
         y: raw.y,
-        width: typeof raw.width === 'number' ? Math.max(340, Math.min(520, raw.width)) : 400,
-        height: typeof raw.height === 'number' ? Math.max(420, Math.min(820, raw.height)) : 560,
+        width: typeof raw.width === 'number' ? Math.max(300, Math.min(1000, raw.width)) : 400,
+        height: typeof raw.height === 'number' ? Math.max(360, Math.min(2400, raw.height)) : 560,
       };
       if (isRectVisibleOnAnyDisplay(candidate)) {
         return candidate;
@@ -192,6 +227,18 @@ function getPairingState() {
     primaryUrl: urls[0] || `http://127.0.0.1:${pairPort}`,
     port: pairPort,
     token: pairingToken,
+    deviceName: os.hostname() || 'Windows-PC',
+    hasLocalIp: urls.length > 0,
+  };
+}
+
+function getSyncState() {
+  const urls = getLocalLanUrls();
+  return {
+    urls: urls.length > 0 ? urls : [`http://127.0.0.1:${pairPort}`],
+    primaryUrl: urls[0] || `http://127.0.0.1:${pairPort}`,
+    port: pairPort,
+    token: syncToken,
     deviceName: os.hostname() || 'Windows-PC',
     hasLocalIp: urls.length > 0,
   };
@@ -326,12 +373,90 @@ function startLanPairingServer() {
             saveDataToDisk(data);
             acceptingPair = false;
             pairingToken = generateToken();
+            syncToken = generateToken();
+            saveSyncTokenToDisk(syncToken);
 
             if (mainWindow && !mainWindow.isDestroyed()) {
               mainWindow.webContents.send('tabletky:paired-data', data);
               if (!mainWindow.isVisible()) mainWindow.show();
               if (mainWindow.isMinimized()) mainWindow.restore();
               mainWindow.focus();
+            }
+
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(
+              JSON.stringify({
+                ok: true,
+                deviceName: os.hostname() || 'Windows-PC',
+                syncToken,
+              })
+            );
+          } catch {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Malformed JSON' }));
+          }
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && reqPath === '/api/sync') {
+        let totalBytes = 0;
+        const chunks = [];
+        let aborted = false;
+
+        req.on('data', (chunk) => {
+          totalBytes += chunk.length;
+          if (totalBytes > MAX_PAIR_BODY_BYTES) {
+            aborted = true;
+            res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Payload too large' }));
+            req.destroy();
+            return;
+          }
+          chunks.push(chunk);
+        });
+
+        req.on('end', () => {
+          if (aborted) return;
+          try {
+            const rawBody = Buffer.concat(chunks).toString('utf8');
+            const parsed = JSON.parse(rawBody);
+            if (!parsed || !safeTokenEquals(parsed.token, syncToken)) {
+              res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Invalid or expired sync token' }));
+              return;
+            }
+
+            const mode = parsed.mode === 'push' ? 'push' : 'pull';
+            if (mode === 'pull') {
+              const current = loadSavedDataFromDisk();
+              if (!current) {
+                res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ ok: false, error: 'No active widget data on PC' }));
+                return;
+              }
+              res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(
+                JSON.stringify({
+                  ok: true,
+                  deviceName: os.hostname() || 'Windows-PC',
+                  data: current,
+                })
+              );
+              return;
+            }
+
+            const data = parsed.data;
+            if (!data || !Array.isArray(data.profiles) || !Array.isArray(data.medications)) {
+              res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Invalid sync backup data' }));
+              return;
+            }
+
+            saveDataToDisk(data);
+            acceptingPair = false;
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('tabletky:paired-data', data);
             }
 
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -431,9 +556,9 @@ function createWindow() {
     height: savedBounds?.height || 560,
     x: savedBounds ? savedBounds.x : defaultX,
     y: savedBounds ? savedBounds.y : defaultY,
-    minWidth: 340,
-    minHeight: 420,
-    maxWidth: 520,
+    minWidth: 300,
+    minHeight: 360,
+    maxWidth: 1000,
     frame: false,
     show: true,
     resizable: true,
@@ -508,12 +633,23 @@ app.whenReady()
   .then(async () => {
     const existing = loadSavedDataFromDisk();
     acceptingPair = !existing;
+    if (existing) {
+      const storedSync = loadSyncTokenFromDisk();
+      if (storedSync) {
+        syncToken = storedSync;
+      } else {
+        syncToken = generateToken();
+        saveSyncTokenToDisk(syncToken);
+      }
+    }
 
     await startLocalUiServer();
     await startLanPairingServer();
     createWindow();
 
     ipcMain.handle('tabletky:get-pairing-state', () => getPairingState());
+
+    ipcMain.handle('tabletky:get-sync-state', () => getSyncState());
 
     ipcMain.handle('tabletky:regenerate-pairing-token', () => {
       pairingToken = generateToken();
@@ -540,6 +676,7 @@ app.whenReady()
 
     ipcMain.handle('tabletky:clear-data', async () => {
       deleteDataFromDisk();
+      deleteSyncTokenFromDisk();
       if (mainWindow && !mainWindow.isDestroyed()) {
         try {
           await mainWindow.webContents.session.clearStorageData({
@@ -549,6 +686,7 @@ app.whenReady()
       }
       acceptingPair = true;
       pairingToken = generateToken();
+      syncToken = generateToken();
       return getPairingState();
     });
 

@@ -505,6 +505,9 @@ public class TabletkyAlarmPlugin extends Plugin {
     public void sendLocalLanPair(PluginCall call) {
         JSArray urls = call.getArray("urls");
         String payload = call.getString("payload", "");
+        String rawPath = call.getString("path", "/api/pair");
+        final String endpointPath = "/api/sync".equals(rawPath) ? "/api/sync" : "/api/pair";
+
         if (urls == null || urls.length() == 0 || payload == null || payload.isEmpty()) {
             JSObject err = new JSObject();
             err.put("ok", false);
@@ -533,10 +536,10 @@ public class TabletkyAlarmPlugin extends Plugin {
                         continue;
                     }
 
-                    URL endpoint = new URL(baseUrl + "/api/pair");
+                    URL endpoint = new URL(baseUrl + endpointPath);
                     conn = (HttpURLConnection) endpoint.openConnection();
                     conn.setConnectTimeout(3500);
-                    conn.setReadTimeout(6000);
+                    conn.setReadTimeout(7000);
                     conn.setRequestMethod("POST");
                     conn.setDoOutput(true);
                     conn.setFixedLengthStreamingMode(bodyBytes.length);
@@ -559,15 +562,18 @@ public class TabletkyAlarmPlugin extends Plugin {
                             }
                         } catch (Exception ignored) {}
 
+                        String rawResp = sb.toString();
                         String deviceName = "";
                         try {
-                            JSONObject respJson = new JSONObject(sb.toString());
+                            JSONObject respJson = new JSONObject(rawResp);
                             deviceName = respJson.optString("deviceName", "");
                         } catch (Exception ignored) {}
 
                         JSObject okRes = new JSObject();
                         okRes.put("ok", true);
+                        okRes.put("status", status);
                         okRes.put("url", baseUrl);
+                        okRes.put("responseText", rawResp);
                         if (!deviceName.isEmpty()) {
                             okRes.put("deviceName", deviceName);
                         }
@@ -576,7 +582,13 @@ public class TabletkyAlarmPlugin extends Plugin {
                     } else if (status == 401 || status == 403) {
                         JSObject authErr = new JSObject();
                         authErr.put("ok", false);
-                        authErr.put("error", "Ключ QR-коду застарів або віджет уже активовано. Натисніть «Оновити QR» на комп’ютері.");
+                        authErr.put("status", status);
+                        authErr.put(
+                            "error",
+                            "/api/sync".equals(endpointPath)
+                                ? "Ключ синхронізації застарів або дані на ПК було очищено. Відскануйте QR-код з віджета ще раз."
+                                : "Ключ QR-коду застарів або віджет уже активовано. Натисніть «Оновити QR» на комп’ютері."
+                        );
                         call.resolve(authErr);
                         return;
                     } else {
