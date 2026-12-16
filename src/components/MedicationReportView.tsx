@@ -36,13 +36,23 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
   const todayKey = getTodayKey();
   const [fromDate, setFromDate] = useState<string>(() => addDays(todayKey, -13));
   const [toDate, setToDate] = useState<string>(() => todayKey);
-  const [profileFilterId, setProfileFilterId] = useState<string | 'all'>('all');
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(
+    () => profiles[0]?.id || 'profile-self'
+  );
   const [format, setFormat] = useState<ReportFormat>('pdf');
   const [isExporting, setIsExporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  const activeProfileId = useMemo(
+    () =>
+      profiles.some((p) => p.id === selectedProfileId)
+        ? selectedProfileId
+        : profiles[0]?.id || selectedProfileId,
+    [profiles, selectedProfileId]
+  );
 
   const applyRangePreset = (preset: '7d' | '14d' | '30d' | 'month') => {
     setStatusMessage(null);
@@ -64,10 +74,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
   };
 
   const profileOptions = useMemo(
-    () => [
-      { value: 'all', label: 'Усі профілі' },
-      ...profiles.map((p) => ({ value: p.id, label: p.name })),
-    ],
+    () => profiles.map((p) => ({ value: p.id, label: p.name })),
     [profiles]
   );
 
@@ -79,10 +86,10 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
         logs,
         fromDate,
         toDate,
-        profileFilterId,
+        profileId: activeProfileId,
         now,
       }),
-    [medications, profiles, logs, fromDate, toDate, profileFilterId, now]
+    [medications, profiles, logs, fromDate, toDate, activeProfileId, now]
   );
 
   const handleExport = async (mode: ReportDeliveryMode) => {
@@ -198,19 +205,19 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
           </div>
         </div>
 
-        {/* Profile filter */}
+        {/* Single-person selector (only per-person reports) */}
         {profiles.length > 1 && (
           <div className="space-y-1.5">
             <label htmlFor="report-profile-select" className="block text-xs font-semibold text-slate-700">
-              Кому формуємо звіт
+              Оберіть людину для звіту (формується окремо)
             </label>
             <SelectDropdown
               id="report-profile-select"
-              ariaLabel="Кому формуємо звіт"
-              value={profileFilterId}
+              ariaLabel="Оберіть людину для звіту"
+              value={activeProfileId}
               options={profileOptions}
               onChange={(val) => {
-                setProfileFilterId(val || 'all');
+                if (val) setSelectedProfileId(val);
                 setStatusMessage(null);
               }}
             />
@@ -319,9 +326,6 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
                       <div key={`${day.dateKey}-${med.medicationId}`} className="space-y-0.5 leading-snug">
                         <p className="font-bold text-slate-900">
                           {med.titleLine}
-                          {reportData.multipleProfiles && (
-                            <span className="font-medium text-slate-500"> · {med.profileName}</span>
-                          )}
                         </p>
                         <p className="pl-3 text-slate-700">
                           {med.regimenText}
