@@ -564,6 +564,19 @@ export default function App() {
         }}
         onSave={handleSaveMedication}
         onQuickAddProfile={openAddProfile}
+        onAddToCabinetFromEdit={(medId, prefill) => {
+          const medProfile = store.profiles.find((p) => p.id === prefill.profileId);
+          openAddCabinetItem(
+            {
+              name: prefill.name,
+              form: prefill.form,
+              customForm: prefill.customForm,
+              notes: prefill.notes,
+              category: medProfile?.relation === 'child' ? 'Дітям' : undefined,
+            },
+            medId
+          );
+        }}
       />
 
       {/* Prompt: Ask if newly added medication should also be added to Аптечка */}

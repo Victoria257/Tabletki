@@ -1,0 +1,366 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  CalendarRange,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Share2,
+  X,
+} from 'lucide-react';
+import { DoseLog, Medication, Profile } from '../types/medication';
+import { formatFullDateDot } from '../utils/cabinet';
+import {
+  buildMedicationReportData,
+  exportMedicationReport,
+  ReportDeliveryMode,
+  ReportFormat,
+} from '../utils/report';
+import { addDays, formatDateKey, getTodayKey } from '../utils/schedule';
+import { SelectDropdown } from './SelectDropdown';
+
+interface MedicationReportViewProps {
+  profiles: Profile[];
+  medications: Medication[];
+  logs: Record<string, DoseLog>;
+  now: Date;
+}
+
+export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
+  profiles,
+  medications,
+  logs,
+  now,
+}) => {
+  const todayKey = getTodayKey();
+  const [fromDate, setFromDate] = useState<string>(() => addDays(todayKey, -13));
+  const [toDate, setToDate] = useState<string>(() => todayKey);
+  const [profileFilterId, setProfileFilterId] = useState<string | 'all'>('all');
+  const [format, setFormat] = useState<ReportFormat>('pdf');
+  const [isExporting, setIsExporting] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const applyRangePreset = (preset: '7d' | '14d' | '30d' | 'month') => {
+    setStatusMessage(null);
+    const today = getTodayKey();
+    if (preset === '7d') {
+      setFromDate(addDays(today, -6));
+      setToDate(today);
+    } else if (preset === '14d') {
+      setFromDate(addDays(today, -13));
+      setToDate(today);
+    } else if (preset === '30d') {
+      setFromDate(addDays(today, -29));
+      setToDate(today);
+    } else {
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      setFromDate(formatDateKey(monthStart));
+      setToDate(today);
+    }
+  };
+
+  const profileOptions = useMemo(
+    () => [
+      { value: 'all', label: 'Усі профілі' },
+      ...profiles.map((p) => ({ value: p.id, label: p.name })),
+    ],
+    [profiles]
+  );
+
+  const reportData = useMemo(
+    () =>
+      buildMedicationReportData({
+        medications,
+        profiles,
+        logs,
+        fromDate,
+        toDate,
+        profileFilterId,
+        now,
+      }),
+    [medications, profiles, logs, fromDate, toDate, profileFilterId, now]
+  );
+
+  const handleExport = async (mode: ReportDeliveryMode) => {
+    setStatusMessage(null);
+    setIsExporting(true);
+    try {
+      const res = await exportMedicationReport({
+        report: reportData,
+        format,
+        mode,
+      });
+      if (!res.shared) {
+        setStatusMessage({
+          type: 'success',
+          text: `Файл «${res.filename}» збережено в «${res.location || 'Завантаження'}».`,
+        });
+      } else {
+        setStatusMessage({
+          type: 'success',
+          text: `Звіт «${res.filename}» підготовлено до надсилання.`,
+        });
+      }
+    } catch (err) {
+      setStatusMessage({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Не вдалося сформувати файл звіту. Спробуйте ще раз.',
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-5">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
+            <CalendarRange className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Звіт про прийом ліків для лікаря
+            </h2>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              Оберіть потрібний діапазон дат та зручний формат — у документ потраплять усі призначення, дозування та фактичні відмітки прийомів (навіть завершених чи поставлених на паузу курсів).
+            </p>
+          </div>
+        </div>
+
+        {/* Date presets */}
+        <div className="space-y-2">
+          <span className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+            Швидкий вибір періоду
+          </span>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { id: '7d' as const, label: 'Останні 7 днів' },
+              { id: '14d' as const, label: 'Останні 14 днів' },
+              { id: '30d' as const, label: 'Останні 30 днів' },
+              { id: 'month' as const, label: 'Поточний місяць' },
+            ].map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyRangePreset(preset.id)}
+                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/90 text-xs font-semibold text-slate-700 hover:border-[#0D7A72] hover:text-[#0D7A72] active:scale-[0.98] transition"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Custom date range */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <label htmlFor="report-from-date" className="block text-xs font-semibold text-slate-700">
+              Дата початку (Від)
+            </label>
+            <input
+              id="report-from-date"
+              type="date"
+              value={fromDate}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setFromDate(e.target.value);
+                  setStatusMessage(null);
+                }
+              }}
+              className="w-full min-h-[46px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-sm font-semibold text-slate-900 tabular-nums focus:bg-white focus:border-[#0D7A72] focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="report-to-date" className="block text-xs font-semibold text-slate-700">
+              Дата завершення (До)
+            </label>
+            <input
+              id="report-to-date"
+              type="date"
+              value={toDate}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setToDate(e.target.value);
+                  setStatusMessage(null);
+                }
+              }}
+              className="w-full min-h-[46px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-sm font-semibold text-slate-900 tabular-nums focus:bg-white focus:border-[#0D7A72] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Profile filter */}
+        {profiles.length > 1 && (
+          <div className="space-y-1.5">
+            <label htmlFor="report-profile-select" className="block text-xs font-semibold text-slate-700">
+              Кому формуємо звіт
+            </label>
+            <SelectDropdown
+              id="report-profile-select"
+              ariaLabel="Кому формуємо звіт"
+              value={profileFilterId}
+              options={profileOptions}
+              onChange={(val) => {
+                setProfileFilterId(val || 'all');
+                setStatusMessage(null);
+              }}
+            />
+          </div>
+        )}
+
+        {/* Format choice: PDF or Excel */}
+        <div className="space-y-2">
+          <span className="block text-xs font-semibold text-slate-700">
+            Формат файлу
+          </span>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setFormat('pdf')}
+              className={`min-h-[60px] px-3.5 py-2.5 rounded-2xl text-left transition flex items-center gap-3 ${
+                format === 'pdf'
+                  ? 'bg-[#E6F4F2] border-2 border-[#0D7A72] text-[#0D7A72]'
+                  : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300'
+              }`}
+            >
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  format === 'pdf' ? 'bg-[#0D7A72] text-white' : 'bg-white text-slate-500 border border-slate-200'
+                }`}
+              >
+                <FileText className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold leading-tight">PDF (.pdf)</p>
+                <p className="text-[11px] opacity-80 leading-tight mt-0.5">
+                  Для лікаря та друку
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFormat('excel')}
+              className={`min-h-[60px] px-3.5 py-2.5 rounded-2xl text-left transition flex items-center gap-3 ${
+                format === 'excel'
+                  ? 'bg-[#E6F4F2] border-2 border-[#0D7A72] text-[#0D7A72]'
+                  : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300'
+              }`}
+            >
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  format === 'excel' ? 'bg-[#0D7A72] text-white' : 'bg-white text-slate-500 border border-slate-200'
+                }`}
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold leading-tight">Excel (.xlsx)</p>
+                <p className="text-[11px] opacity-80 leading-tight mt-0.5">
+                  Таблиці по днях
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* Live summary preview */}
+        <div className="rounded-2xl bg-[#F6FAF9] border border-[#0D7A72]/20 p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#0D7A72]">
+              Попередній підсумок за {formatFullDateDot(reportData.fromDate)} — {formatFullDateDot(reportData.toDate)}
+            </span>
+            {reportData.adherencePercent !== null && (
+              <span className="text-xs font-bold text-slate-800 tabular-nums">
+                Дотримання: {reportData.adherencePercent}%
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-white border border-slate-200/80 px-2.5 py-2">
+              <p className="text-lg font-extrabold text-slate-900 tabular-nums">
+                {reportData.totalCourses}
+              </p>
+              <p className="text-[11px] font-medium text-slate-500">Препаратів</p>
+            </div>
+            <div className="rounded-xl bg-white border border-slate-200/80 px-2.5 py-2">
+              <p className="text-lg font-extrabold text-emerald-700 tabular-nums">
+                {reportData.takenCount}
+              </p>
+              <p className="text-[11px] font-medium text-slate-500">Прийнято</p>
+            </div>
+            <div className="rounded-xl bg-white border border-slate-200/80 px-2.5 py-2">
+              <p className="text-lg font-extrabold text-rose-700 tabular-nums">
+                {reportData.missedCount}
+              </p>
+              <p className="text-[11px] font-medium text-slate-500">Пропущено</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <button
+            type="button"
+            disabled={isExporting}
+            onClick={() => handleExport('share')}
+            className="flex-1 min-h-[48px] px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] disabled:opacity-50 active:scale-[0.98] transition inline-flex items-center justify-center gap-2"
+          >
+            <Share2 className="w-4 h-4" />
+            <span>
+              {isExporting
+                ? 'Формуємо звіт...'
+                : `Сформувати та надіслати (${format === 'pdf' ? 'PDF' : 'Excel'})`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isExporting}
+            onClick={() => handleExport('save')}
+            className="min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 disabled:opacity-50 active:scale-[0.98] transition inline-flex items-center justify-center gap-2"
+          >
+            <Download className="w-4 h-4" />
+            <span>Зберегти файл</span>
+          </button>
+        </div>
+
+        {statusMessage && (
+          <div
+            role="status"
+            className={`rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${
+              statusMessage.type === 'success'
+                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border border-rose-200 text-rose-800'
+            }`}
+          >
+            {statusMessage.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            )}
+            <span className="flex-1">{statusMessage.text}</span>
+            <button
+              type="button"
+              onClick={() => setStatusMessage(null)}
+              aria-label="Закрити повідомлення"
+              className="text-current opacity-70 hover:opacity-100"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

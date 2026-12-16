@@ -676,6 +676,15 @@ export function sanitizeCabinetItems(rawItems: unknown): CabinetItem[] {
         typeof item.updatedAt === 'string' && item.updatedAt
           ? item.updatedAt
           : undefined,
+      syncAliases: Array.isArray(item.syncAliases)
+        ? Array.from(
+            new Set(
+              item.syncAliases
+                .filter((a): a is string => typeof a === 'string' && a.trim().length > 0 && a.trim() !== id)
+                .map((a) => a.trim())
+            )
+          ).slice(-12)
+        : undefined,
     });
   }
 

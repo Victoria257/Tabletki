@@ -105,6 +105,46 @@ export function sanitizeCabinetChangelog(raw: unknown): CabinetChangeEvent[] {
   return result.sort((a, b) => a.timestamp.localeCompare(b.timestamp)).slice(-2000);
 }
 
+function normalizeNameKey(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk');
+}
+
+function normalizeUnitKey(unit: string): string {
+  const cleaned = unit
+    .trim()
+    .toLocaleLowerCase('uk')
+    .replace(/[.\s]+/g, '');
+
+  if (!cleaned) return 'шт';
+  if (/^(шт|штук|штука|штуки)$/.test(cleaned)) return 'шт';
+  if (/^(табл|таблет|таблетка|таблетки|таблеток)$/.test(cleaned)) return 'табл';
+  if (/^(капс|капсул|капсула|капсули)$/.test(cleaned)) return 'капс';
+  if (/^(крап|крапл|крапля|краплі|крапель)$/.test(cleaned)) return 'крап';
+  if (/^(амп|ампул|ампула|ампули)$/.test(cleaned)) return 'амп';
+  if (/^(фл|флакон|флакони|флаконів)$/.test(cleaned)) return 'фл';
+  if (/^(пакет|пакетик|пакетики|пакетиків|саше)$/.test(cleaned)) return 'саше';
+  if (/^(уп|упак|упаков|упаковка|упаковки|упаковок)$/.test(cleaned)) return 'уп';
+  if (/^(свіч|свічка|свічки|свічок|суп|супозиторій)$/.test(cleaned)) return 'свіч';
+  if (/^(пласт|пластир|пластирі|пластирів)$/.test(cleaned)) return 'пласт';
+  if (/^(вприск|вприскування|вприскувань|доз|доза|дози)$/.test(cleaned)) return 'вприск';
+  if (/^(нанес|нанесення|нанесень)$/.test(cleaned)) return 'нанес';
+  if (/^(од|одиниця|одиниці|одиниць)$/.test(cleaned)) return 'од';
+  return cleaned;
+}
+
+function mergeSyncAliases(localItem: CabinetItem, incomingItem: CabinetItem): string[] | undefined {
+  const aliases = new Set<string>([
+    ...(localItem.syncAliases || []),
+    ...(incomingItem.syncAliases || []),
+  ]);
+  if (incomingItem.id !== localItem.id) {
+    aliases.add(incomingItem.id);
+  }
+  aliases.delete(localItem.id);
+  const arr = Array.from(aliases).slice(-12);
+  return arr.length > 0 ? arr : undefined;
+}
+
 function getItemTimestamp(item: CabinetItem): string {
   return item.updatedAt || item.createdAt || '';
 }
@@ -175,6 +215,7 @@ function mergeItemMetadata(localItem: CabinetItem, incomingItem: CabinetItem): {
         ? localItem.createdAt
         : incomingItem.createdAt,
     updatedAt: localTs >= incomingTs ? localTs || undefined : incomingTs || undefined,
+    syncAliases: mergeSyncAliases(localItem, incomingItem),
   };
 
   const incomingUpdatedMeta =
@@ -233,9 +274,28 @@ export function computeCabinetSmartMerge(
     }
   }
 
-  // Fallback matching by normalized name+unit ONLY when an incoming item's ID
-  // isn't found locally AND there is no delete tombstone for it on either side
-  // (helps smoothly merge legacy cabinets exported before IDs were shared).
+  const getLatestDeleteForIds = (
+    deletesMap: Map<string, CabinetChangeEvent>,
+    primaryId: string,
+    aliases?: string[]
+  ): CabinetChangeEvent | undefined => {
+    let latest = deletesMap.get(primaryId);
+    if (aliases) {
+      for (const alias of aliases) {
+        const cand = deletesMap.get(alias);
+        if (cand && (!latest || cand.timestamp > latest.timestamp)) {
+          latest = cand;
+        }
+      }
+    }
+    return latest;
+  };
+
+  // Match items:
+  // 1) Exact ID match
+  // 2) Durable syncAliases match (handles mutual round-trips where local & sender IDs originally differed)
+  // 3) Normalized name + unit (with active/disposed parity)
+  // 4) Normalized name + matching form fallback (e.g. 'табл.' vs 'шт.')
   const idRemapIncomingToLocal = new Map<string, string>();
   const matchedLocalIds = new Set<string>();
 
@@ -245,16 +305,67 @@ export function computeCabinetSmartMerge(
     }
   }
 
+  // Pass 2: match via syncAliases
   for (const inc of incomingItems) {
-    if (localById.has(inc.id) || localDeletes.has(inc.id)) continue;
-    const incKey = `${inc.name.trim().toLocaleLowerCase('uk')}|${inc.unit.trim().toLocaleLowerCase('uk')}`;
+    if (localById.has(inc.id)) continue;
+    const incAliasSet = new Set(inc.syncAliases || []);
+    const aliasCandidate = localItems.find((loc) => {
+      if (matchedLocalIds.has(loc.id) || incomingById.has(loc.id)) return false;
+      if (loc.syncAliases?.includes(inc.id)) return true;
+      if (incAliasSet.has(loc.id)) return true;
+      return Boolean(loc.syncAliases?.some((a) => incAliasSet.has(a)));
+    });
+    if (aliasCandidate) {
+      idRemapIncomingToLocal.set(inc.id, aliasCandidate.id);
+      matchedLocalIds.add(aliasCandidate.id);
+    }
+  }
+
+  // Pass 3: normalized name + normalized unit (requiring same disposed state)
+  for (const inc of incomingItems) {
+    if (localById.has(inc.id) || idRemapIncomingToLocal.has(inc.id) || localDeletes.has(inc.id)) {
+      continue;
+    }
+    const incName = normalizeNameKey(inc.name);
+    const incUnit = normalizeUnitKey(inc.unit);
+    const incDisposed = Boolean(inc.disposedAt);
+
     const candidate = localItems.find(
       (loc) =>
         !matchedLocalIds.has(loc.id) &&
         !incomingById.has(loc.id) &&
         !incomingDeletes.has(loc.id) &&
-        `${loc.name.trim().toLocaleLowerCase('uk')}|${loc.unit.trim().toLocaleLowerCase('uk')}` ===
-          incKey
+        Boolean(loc.disposedAt) === incDisposed &&
+        normalizeNameKey(loc.name) === incName &&
+        normalizeUnitKey(loc.unit) === incUnit
+    );
+    if (candidate) {
+      idRemapIncomingToLocal.set(inc.id, candidate.id);
+      matchedLocalIds.add(candidate.id);
+    }
+  }
+
+  // Pass 4: normalized name + same medication form (e.g. 'таблеток' vs 'шт.')
+  for (const inc of incomingItems) {
+    if (
+      localById.has(inc.id) ||
+      idRemapIncomingToLocal.has(inc.id) ||
+      localDeletes.has(inc.id) ||
+      !inc.form
+    ) {
+      continue;
+    }
+    const incName = normalizeNameKey(inc.name);
+    const incDisposed = Boolean(inc.disposedAt);
+
+    const candidate = localItems.find(
+      (loc) =>
+        !matchedLocalIds.has(loc.id) &&
+        !incomingById.has(loc.id) &&
+        !incomingDeletes.has(loc.id) &&
+        Boolean(loc.disposedAt) === incDisposed &&
+        loc.form === inc.form &&
+        normalizeNameKey(loc.name) === incName
     );
     if (candidate) {
       idRemapIncomingToLocal.set(inc.id, candidate.id);
@@ -388,7 +499,7 @@ export function computeCabinetSmartMerge(
       }
     } else {
       // Incoming item is not currently in localItems: check if deleted locally AFTER incoming's last update
-      const localDel = localDeletes.get(inc.id);
+      const localDel = getLatestDeleteForIds(localDeletes, inc.id, inc.syncAliases);
       const incTs = getItemTimestamp(inc);
       if (localDel && (!incTs || localDel.timestamp >= incTs)) {
         // Local device intentionally deleted this item; keep it deleted & notify sender on sync-back
@@ -416,7 +527,7 @@ export function computeCabinetSmartMerge(
   for (const loc of localItems) {
     if (processedLocalIds.has(loc.id)) continue;
 
-    const incDel = incomingDeletes.get(loc.id);
+    const incDel = getLatestDeleteForIds(incomingDeletes, loc.id, loc.syncAliases);
     const locTs = getItemTimestamp(loc);
 
     if (incDel && !localEventIds.has(incDel.id) && (!locTs || incDel.timestamp >= locTs)) {

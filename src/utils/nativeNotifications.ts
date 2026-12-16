@@ -381,12 +381,23 @@ export async function syncNativeWidgetSnapshot(
     const todayKey = getTodayKey();
     const days: Record<string, NativeWidgetDoseItem[]> = {};
 
+    const logsByDateMed = new Map<string, DoseLog[]>();
+    for (const entry of Object.values(logs)) {
+      const key = `${entry.date}|${entry.medicationId}`;
+      const list = logsByDateMed.get(key);
+      if (list) list.push(entry);
+      else logsByDateMed.set(key, [entry]);
+    }
+
     for (let dayOffset = 0; dayOffset < SCHEDULE_HORIZON_DAYS; dayOffset++) {
       const dateKey = addDays(todayKey, dayOffset);
       const dayItems: NativeWidgetDoseItem[] = [];
 
       for (const med of medications) {
-        if (!isMedicationActiveOnDate(med, dateKey)) continue;
+        const isActiveOnDate = isMedicationActiveOnDate(med, dateKey);
+        const dayLogs = logsByDateMed.get(`${dateKey}|${med.id}`) || [];
+        if (!isActiveOnDate && dayLogs.length === 0) continue;
+
         const profile = profileMap.get(med.profileId);
         if (!profile) continue;
 
@@ -395,9 +406,14 @@ export async function syncNativeWidgetSnapshot(
           med.mealTiming !== 'any' ? MEAL_TIMING_LABELS[med.mealTiming] : '';
 
         const slots = resolveMedicationDaySlots(med, medMap, logs, dateKey);
+        const matchedKeys = new Set<string>();
+
         for (const slot of slots) {
           const doseKey = makeDoseKey(med.id, dateKey, slot.nominalTime);
           const log = logs[doseKey];
+          if (!isActiveOnDate && !log) continue;
+          if (log) matchedKeys.add(doseKey);
+
           const snooze = snoozedMap.get(doseKey);
 
           dayItems.push({
@@ -414,6 +430,23 @@ export async function syncNativeWidgetSnapshot(
             recordedAt: log?.recordedAt,
             snoozeUntil: snooze?.snoozeUntil,
             afterOneHourSnooze: snooze?.afterOneHourSnooze,
+          });
+        }
+
+        for (const orphanLog of dayLogs) {
+          if (matchedKeys.has(orphanLog.doseKey)) continue;
+          dayItems.push({
+            doseKey: orphanLog.doseKey,
+            medicationId: med.id,
+            medName: med.name,
+            profileName: profile.name,
+            dosageText,
+            mealPart,
+            form: med.form,
+            scheduledTime: orphanLog.scheduledTime,
+            nominalTime: orphanLog.scheduledTime,
+            status: orphanLog.status === 'taken' ? 'taken' : 'skipped',
+            recordedAt: orphanLog.recordedAt,
           });
         }
       }

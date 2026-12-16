@@ -39,6 +39,7 @@ import {
   CabinetMergePreview,
   CabinetSendBackOffer,
 } from './CabinetMergeSummary';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface BackupSettingsViewProps {
   profiles: Profile[];
@@ -82,11 +83,10 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
 
   // Cabinet export/import state
   const [showCabinetImportInfo, setShowCabinetImportInfo] = useState(false);
-  const [pendingCabinetImport, setPendingCabinetImport] = useState<{
+  const [pendingCabinetFile, setPendingCabinetFile] = useState<{
     items: CabinetItem[];
     changelog: CabinetChangeEvent[];
     count: number;
-    plan: CabinetSmartMergePlan;
   } | null>(null);
   const [sendBackOffer, setSendBackOffer] = useState<{
     mergedItems: CabinetItem[];
@@ -97,6 +97,18 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  useBodyScrollLock(Boolean(sendBackOffer));
+
+  const pendingCabinetPlan = useMemo(() => {
+    if (!pendingCabinetFile) return null;
+    return computeCabinetSmartMerge(
+      cabinetItems,
+      cabinetChangelog,
+      pendingCabinetFile.items,
+      pendingCabinetFile.changelog
+    );
+  }, [pendingCabinetFile, cabinetItems, cabinetChangelog]);
 
   const activeCabinetItems = useMemo(
     () => cabinetItems.filter((item) => !item.disposedAt),
@@ -232,20 +244,13 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     try {
       const text = await file.text();
       const parsed = parseAndValidateCabinetJSON(text);
-      const plan = computeCabinetSmartMerge(
-        cabinetItems,
-        cabinetChangelog,
-        parsed.items,
-        parsed.changelog
-      );
-      setPendingCabinetImport({
+      setPendingCabinetFile({
         items: parsed.items,
         changelog: parsed.changelog,
         count: parsed.count,
-        plan,
       });
     } catch (err) {
-      setPendingCabinetImport(null);
+      setPendingCabinetFile(null);
       setCabinetMessage({
         type: 'error',
         text: err instanceof Error ? err.message : 'Не вдалося прочитати файл аптечки.',
@@ -254,10 +259,10 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
   };
 
   const handleConfirmSmartMerge = () => {
-    if (!pendingCabinetImport) return;
-    const { plan } = pendingCabinetImport;
+    if (!pendingCabinetPlan) return;
+    const plan = pendingCabinetPlan;
     onApplyCabinetSmartMerge(plan.mergedItems, plan.mergedChangelog);
-    setPendingCabinetImport(null);
+    setPendingCabinetFile(null);
 
     if (plan.hasLocalOnlyChanges) {
       setSendBackOffer({
@@ -277,17 +282,17 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
   };
 
   const handleConfirmCabinetReplace = () => {
-    if (!pendingCabinetImport) return;
+    if (!pendingCabinetFile) return;
     onImportCabinetItems(
-      pendingCabinetImport.items,
+      pendingCabinetFile.items,
       'replace',
-      pendingCabinetImport.changelog
+      pendingCabinetFile.changelog
     );
     setCabinetMessage({
       type: 'success',
-      text: `Аптечку повністю замінено з файлу (${pendingCabinetImport.count} поз.).`,
+      text: `Аптечку повністю замінено з файлу (${pendingCabinetFile.count} поз.).`,
     });
-    setPendingCabinetImport(null);
+    setPendingCabinetFile(null);
     setSendBackOffer(null);
   };
 
@@ -416,21 +421,30 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
           </div>
         )}
 
-        {pendingCabinetImport && (
+        {pendingCabinetPlan && (
           <CabinetMergePreview
-            plan={pendingCabinetImport.plan}
+            plan={pendingCabinetPlan}
             onSmartMerge={handleConfirmSmartMerge}
             onReplaceAll={handleConfirmCabinetReplace}
-            onCancel={() => setPendingCabinetImport(null)}
+            onCancel={() => setPendingCabinetFile(null)}
           />
         )}
 
         {sendBackOffer && (
-          <CabinetSendBackOffer
-            localOnlyChanges={sendBackOffer.localOnlyChanges}
-            onSendBack={handleSendBackMergedCabinet}
-            onDismiss={() => setSendBackOffer(null)}
-          />
+          <div
+            className="fixed inset-0 z-[65] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Надіслати оновлену аптечку назад"
+          >
+            <div className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl">
+              <CabinetSendBackOffer
+                localOnlyChanges={sendBackOffer.localOnlyChanges}
+                onSendBack={handleSendBackMergedCabinet}
+                onDismiss={() => setSendBackOffer(null)}
+              />
+            </div>
+          </div>
         )}
 
         {cabinetMessage && (

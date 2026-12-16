@@ -691,18 +691,37 @@ export function buildDailyDoses(
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   const items: ScheduledDose[] = [];
+  const logsByMedForDate = new Map<string, DoseLog[]>();
+  for (const entry of Object.values(logs)) {
+    if (entry.date !== dateKey) continue;
+    const list = logsByMedForDate.get(entry.medicationId);
+    if (list) {
+      list.push(entry);
+    } else {
+      logsByMedForDate.set(entry.medicationId, [entry]);
+    }
+  }
 
   for (const med of medications) {
     if (profileFilterId !== 'all' && med.profileId !== profileFilterId) continue;
-    if (!isMedicationActiveOnDate(med, dateKey)) continue;
+    const isActiveOnDate = isMedicationActiveOnDate(med, dateKey);
+    const dayLogs = logsByMedForDate.get(med.id) || [];
+    if (!isActiveOnDate && dayLogs.length === 0) continue;
 
     const profile = profileMap.get(med.profileId);
     if (!profile) continue;
 
     const slots = resolveMedicationDaySlots(med, medMap, logs, dateKey);
+    const matchedDoseKeys = new Set<string>();
+
     for (const slot of slots) {
       const doseKey = makeDoseKey(med.id, dateKey, slot.nominalTime);
       const log = logs[doseKey];
+      if (!isActiveOnDate && !log) continue;
+      if (log) {
+        matchedDoseKeys.add(doseKey);
+      }
+
       const scheduledTime = slot.effectiveTime;
 
       let state: ScheduledDose['state'] = 'upcoming';
@@ -737,6 +756,22 @@ export function buildDailyDoses(
         period: getTimePeriod(scheduledTime),
         log,
         state,
+      });
+    }
+
+    for (const orphanLog of dayLogs) {
+      if (matchedDoseKeys.has(orphanLog.doseKey)) continue;
+      const scheduledTime = orphanLog.scheduledTime;
+      items.push({
+        doseKey: orphanLog.doseKey,
+        medication: med,
+        profile,
+        date: dateKey,
+        scheduledTime,
+        nominalTime: scheduledTime,
+        period: getTimePeriod(scheduledTime),
+        log: orphanLog,
+        state: orphanLog.status === 'taken' ? 'taken' : 'skipped',
       });
     }
   }

@@ -47,6 +47,16 @@ interface MedicationFormModalProps {
     editingId?: string
   ) => void;
   onQuickAddProfile: () => void;
+  onAddToCabinetFromEdit?: (
+    medicationId: string,
+    prefill: {
+      name: string;
+      form: MedicationForm;
+      customForm?: string;
+      notes?: string;
+      profileId: string;
+    }
+  ) => void;
 }
 
 const DURATION_PRESETS = [1, 3, 5, 7, 10, 14, 30];
@@ -69,6 +79,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   onClose,
   onSave,
   onQuickAddProfile,
+  onAddToCabinetFromEdit,
 }) => {
   const [profileId, setProfileId] = useState<string>(
     initialProfileId || profiles[0]?.id || 'profile-self'
@@ -382,17 +393,16 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       ? [3, 5, 10, 15]
       : [1, 2, 3];
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const buildValidatedPayload = (): Omit<Medication, 'id' | 'createdAt' | 'active'> | null => {
     const trimmedName = name.trim();
     if (!trimmedName) {
       setError('Вкажіть назву ліків, наприклад: Ібупрофен або Вітамін D3.');
-      return;
+      return null;
     }
     const trimmedCustomForm = customForm.trim();
     if (form === 'other' && !trimmedCustomForm) {
       setError('Вкажіть форму ліків у полі нижче, наприклад: пластир, льодяники або розчин.');
-      return;
+      return null;
     }
 
     let validTimes: string[] = [];
@@ -401,7 +411,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
     } else if (scheduleMode === 'after_med') {
       if (!selectedParentMedication) {
         setError('Оберіть препарат, після якого потрібно приймати ці ліки.');
-        return;
+        return null;
       }
       validTimes = afterMedPreviewTimes.length > 0 ? afterMedPreviewTimes : ['09:30'];
     } else {
@@ -413,36 +423,55 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
     if (validTimes.length === 0) {
       setError('Додайте хоча б один час прийому.');
-      return;
+      return null;
     }
 
-    onSave(
-      {
-        profileId,
-        cabinetItemId: cabinetItemId || undefined,
-        name: trimmedName,
-        form,
-        customForm: form === 'other' ? trimmedCustomForm : undefined,
-        dosageAmount: Math.max(0.25, dosageAmount),
-        strength: strength.trim() || undefined,
-        timesPerDay: validTimes.length,
-        scheduleTimes: validTimes,
-        scheduleMode,
-        intervalHours: scheduleMode === 'interval' ? parsedIntervalHours : undefined,
-        intervalStartTime: scheduleMode === 'interval' ? intervalStartTime : undefined,
-        intervalIncludeNight: scheduleMode === 'interval' ? intervalIncludeNight : undefined,
-        afterMedicationId: scheduleMode === 'after_med' ? selectedParentMedication?.id : undefined,
-        afterMinutes: scheduleMode === 'after_med' ? parsedAfterMinutes : undefined,
-        minIntervalHours: hasMinInterval ? parsedMinIntervalHours : undefined,
-        autoShiftOnDelay: hasMinInterval ? autoShiftOnDelay : undefined,
-        durationDays: isOngoing ? null : parsedDurationDays,
-        startDate,
-        mealTiming,
-        notes: notes.trim() || undefined,
-      },
-      editingMedication?.id
-    );
+    return {
+      profileId,
+      cabinetItemId: cabinetItemId || undefined,
+      name: trimmedName,
+      form,
+      customForm: form === 'other' ? trimmedCustomForm : undefined,
+      dosageAmount: Math.max(0.25, dosageAmount),
+      strength: strength.trim() || undefined,
+      timesPerDay: validTimes.length,
+      scheduleTimes: validTimes,
+      scheduleMode,
+      intervalHours: scheduleMode === 'interval' ? parsedIntervalHours : undefined,
+      intervalStartTime: scheduleMode === 'interval' ? intervalStartTime : undefined,
+      intervalIncludeNight: scheduleMode === 'interval' ? intervalIncludeNight : undefined,
+      afterMedicationId: scheduleMode === 'after_med' ? selectedParentMedication?.id : undefined,
+      afterMinutes: scheduleMode === 'after_med' ? parsedAfterMinutes : undefined,
+      minIntervalHours: hasMinInterval ? parsedMinIntervalHours : undefined,
+      autoShiftOnDelay: hasMinInterval ? autoShiftOnDelay : undefined,
+      durationDays: isOngoing ? null : parsedDurationDays,
+      startDate,
+      mealTiming,
+      notes: notes.trim() || undefined,
+    };
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = buildValidatedPayload();
+    if (!payload) return;
+    onSave(payload, editingMedication?.id);
     onClose();
+  };
+
+  const handleAddToCabinetClick = () => {
+    if (!editingMedication || !onAddToCabinetFromEdit) return;
+    const payload = buildValidatedPayload();
+    if (!payload) return;
+    onSave(payload, editingMedication.id);
+    onClose();
+    onAddToCabinetFromEdit(editingMedication.id, {
+      name: payload.name,
+      form: payload.form,
+      customForm: payload.customForm,
+      notes: payload.notes,
+      profileId: payload.profileId,
+    });
   };
 
   const calculatedEndDate = !isOngoing
@@ -1230,6 +1259,33 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
               className="w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none"
             />
           </div>
+
+          {/* 9. Додати в аптечку (якщо при редагуванні препарат ще не прив'язаний до аптечки) */}
+          {editingMedication && !selectedCabinetItem && onAddToCabinetFromEdit && (
+            <div className="rounded-2xl bg-[#E6F4F2]/65 border border-[#0D7A72]/25 p-4 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-white border border-[#0D7A72]/20 text-[#0D7A72] flex items-center justify-center shrink-0">
+                  <BriefcaseMedical className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-slate-900">
+                    Додати препарат до аптечки
+                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                    Збережемо зміни курсу та одразу створимо картку в аптечці з назвою і формою, щоб не вводити ліки заново.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddToCabinetClick}
+                className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-white border border-[#0D7A72]/40 text-[#0D7A72] text-sm font-semibold hover:bg-[#0D7A72] hover:text-white active:scale-[0.98] transition inline-flex items-center justify-center gap-2"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Додати в аптечку</span>
+              </button>
+            </div>
+          )}
         </form>
 
         {/* Sticky Footer CTA */}

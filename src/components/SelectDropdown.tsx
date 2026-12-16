@@ -28,6 +28,12 @@ interface MenuPosition {
   openUpward: boolean;
 }
 
+interface ScrollMetrics {
+  hasOverflow: boolean;
+  thumbHeightPct: number;
+  thumbTopPct: number;
+}
+
 export const SelectDropdown: React.FC<SelectDropdownProps> = ({
   id,
   ariaLabel,
@@ -41,13 +47,46 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<MenuPosition | null>(null);
+  const [scrollMetrics, setScrollMetrics] = useState<ScrollMetrics>({
+    hasOverflow: false,
+    thumbHeightPct: 100,
+    thumbTopPct: 0,
+  });
+  const [isDraggingScrollbar, setIsDraggingScrollbar] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value),
     [options, value]
   );
+
+  const updateScrollMetrics = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const { scrollHeight, clientHeight, scrollTop } = el;
+    if (scrollHeight <= clientHeight + 2) {
+      setScrollMetrics({
+        hasOverflow: false,
+        thumbHeightPct: 100,
+        thumbTopPct: 0,
+      });
+      return;
+    }
+
+    const thumbHeightPct = Math.max(18, Math.min(85, (clientHeight / scrollHeight) * 100));
+    const maxScrollTop = Math.max(1, scrollHeight - clientHeight);
+    const progress = Math.min(1, Math.max(0, scrollTop / maxScrollTop));
+    const thumbTopPct = progress * (100 - thumbHeightPct);
+
+    setScrollMetrics({
+      hasOverflow: true,
+      thumbHeightPct,
+      thumbTopPct,
+    });
+  }, []);
 
   const updateMenuPosition = useCallback(() => {
     const btn = triggerRef.current;
@@ -85,6 +124,20 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
     updateMenuPosition();
   }, [isOpen, updateMenuPosition, options.length]);
 
+  useLayoutEffect(() => {
+    if (!isOpen || !menuPos) return;
+    const scrollEl = scrollRef.current;
+    if (scrollEl) {
+      const selectedEl = scrollEl.querySelector('[aria-selected="true"]') as HTMLElement | null;
+      if (selectedEl) {
+        selectedEl.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    updateScrollMetrics();
+    const rafId = window.requestAnimationFrame(updateScrollMetrics);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isOpen, menuPos, options.length, updateScrollMetrics]);
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -107,6 +160,7 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
       const target = e.target as Node | null;
       if (target && menuRef.current?.contains(target)) return;
       updateMenuPosition();
+      updateScrollMetrics();
     };
 
     document.addEventListener('mousedown', handlePointerDown, true);
@@ -122,7 +176,46 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);
     };
-  }, [isOpen, updateMenuPosition]);
+  }, [isOpen, updateMenuPosition, updateScrollMetrics]);
+
+  const handleScrollbarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const scrollEl = scrollRef.current;
+    const trackEl = trackRef.current;
+    if (!scrollEl || !trackEl || !scrollMetrics.hasOverflow) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const scrollToClientY = (clientY: number) => {
+      const rect = trackEl.getBoundingClientRect();
+      const thumbHeightPx = (scrollMetrics.thumbHeightPct / 100) * rect.height;
+      const movableTrackPx = Math.max(1, rect.height - thumbHeightPx);
+      const offsetPx = clientY - rect.top - thumbHeightPx / 2;
+      const ratio = Math.min(1, Math.max(0, offsetPx / movableTrackPx));
+      const maxScrollTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+      scrollEl.scrollTop = ratio * maxScrollTop;
+      updateScrollMetrics();
+    };
+
+    setIsDraggingScrollbar(true);
+    scrollToClientY(e.clientY);
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      moveEvent.preventDefault();
+      scrollToClientY(moveEvent.clientY);
+    };
+
+    const handlePointerUp = () => {
+      setIsDraggingScrollbar(false);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: false });
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+  };
 
   const handleSelect = (opt: SelectDropdownOption) => {
     if (opt.disabled) return;
@@ -162,8 +255,6 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
         createPortal(
           <div
             ref={menuRef}
-            role="listbox"
-            aria-label={ariaLabel || placeholder}
             style={{
               position: 'fixed',
               left: `${menuPos.left}px`,
@@ -172,42 +263,78 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
               maxHeight: `${menuPos.maxHeight}px`,
               transform: menuPos.openUpward ? 'translateY(-100%)' : undefined,
             }}
-            className="z-[90] rounded-2xl bg-white border border-slate-200/90 shadow-xl shadow-slate-900/12 overflow-y-auto overscroll-contain touch-auto p-1.5 space-y-0.5"
+            className="z-[90] rounded-2xl bg-white border border-slate-200/90 shadow-xl shadow-slate-900/12 overflow-hidden"
           >
-            {options.length === 0 ? (
-              <div className="px-3 py-3 text-xs text-slate-500 text-center">{emptyText}</div>
-            ) : (
-              options.map((opt) => {
-                const isSelected = opt.value === value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    disabled={opt.disabled}
-                    onClick={() => handleSelect(opt)}
-                    className={`w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-sm flex items-center justify-between gap-2.5 transition ${
-                      opt.disabled
-                        ? 'opacity-45 cursor-not-allowed text-slate-400'
-                        : isSelected
-                        ? 'bg-[#E6F4F2] text-[#0D7A72] font-semibold'
-                        : 'text-slate-800 hover:bg-slate-50 active:bg-slate-100 font-medium'
-                    }`}
-                  >
-                    <span className="leading-snug break-words flex-1 min-w-0">{opt.label}</span>
-                    <span
-                      className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition ${
-                        isSelected
-                          ? 'bg-[#0D7A72] text-white'
-                          : 'border border-slate-300 bg-white text-transparent'
+            <div
+              ref={scrollRef}
+              role="listbox"
+              aria-label={ariaLabel || placeholder}
+              onScroll={updateScrollMetrics}
+              style={{ maxHeight: `${menuPos.maxHeight}px` }}
+              className={`overflow-y-auto overscroll-contain touch-auto no-scrollbar py-1.5 pl-1.5 space-y-0.5 ${
+                scrollMetrics.hasOverflow ? 'pr-4' : 'pr-1.5'
+              }`}
+            >
+              {options.length === 0 ? (
+                <div className="px-3 py-3 text-xs text-slate-500 text-center">{emptyText}</div>
+              ) : (
+                options.map((opt) => {
+                  const isSelected = opt.value === value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      disabled={opt.disabled}
+                      onClick={() => handleSelect(opt)}
+                      className={`w-full min-h-[42px] px-3 py-2 rounded-xl text-left text-sm flex items-center justify-between gap-2.5 transition ${
+                        opt.disabled
+                          ? 'opacity-45 cursor-not-allowed text-slate-400'
+                          : isSelected
+                          ? 'bg-[#E6F4F2] text-[#0D7A72] font-semibold'
+                          : 'text-slate-800 hover:bg-slate-50 active:bg-slate-100 font-medium'
                       }`}
                     >
-                      <Check className="w-3 h-3" strokeWidth={3} />
-                    </span>
-                  </button>
-                );
-              })
+                      <span className="leading-snug break-words flex-1 min-w-0">{opt.label}</span>
+                      <span
+                        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition ${
+                          isSelected
+                            ? 'bg-[#0D7A72] text-white'
+                            : 'border border-slate-300 bg-white text-transparent'
+                        }`}
+                      >
+                        <Check className="w-3 h-3" strokeWidth={3} />
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {scrollMetrics.hasOverflow && (
+              <div
+                aria-hidden="true"
+                onPointerDown={handleScrollbarPointerDown}
+                className="absolute top-2 bottom-2 right-0.5 w-4 flex justify-center cursor-pointer touch-none select-none"
+              >
+                <div
+                  ref={trackRef}
+                  className="relative w-1.5 h-full rounded-full bg-slate-200/75"
+                >
+                  <div
+                    style={{
+                      height: `${scrollMetrics.thumbHeightPct}%`,
+                      top: `${scrollMetrics.thumbTopPct}%`,
+                    }}
+                    className={`absolute left-0 right-0 rounded-full transition-colors ${
+                      isDraggingScrollbar
+                        ? 'bg-[#0D7A72]'
+                        : 'bg-[#0D7A72]/55 hover:bg-[#0D7A72]/80'
+                    }`}
+                  />
+                </div>
+              </div>
             )}
           </div>,
           document.body

@@ -693,27 +693,24 @@ export function useMedicationStore() {
 
       const nextQty = roundQty(target.quantity + delta);
       const effectiveDelta = Math.round((nextQty - target.quantity) * 100) / 100;
+      if (effectiveDelta === 0) return;
+
       const nowIso = new Date().toISOString();
-
-      setCabinetItems((prev) =>
-        prev.map((item) =>
-          item.id === med.cabinetItemId
-            ? { ...item, quantity: roundQty(item.quantity + delta), updatedAt: nowIso }
-            : item
-        )
+      const nextCabinet = cabinetRef.current.map((item) =>
+        item.id === med.cabinetItemId ? { ...item, quantity: nextQty, updatedAt: nowIso } : item
       );
+      cabinetRef.current = nextCabinet;
+      setCabinetItems(nextCabinet);
 
-      if (effectiveDelta !== 0) {
-        appendCabinetEvents([
-          {
-            itemId: target.id,
-            itemName: target.name,
-            unit: target.unit,
-            kind: 'delta',
-            delta: effectiveDelta,
-          },
-        ]);
-      }
+      appendCabinetEvents([
+        {
+          itemId: target.id,
+          itemName: target.name,
+          unit: target.unit,
+          kind: 'delta',
+          delta: effectiveDelta,
+        },
+      ]);
     },
     [appendCabinetEvents]
   );
@@ -831,7 +828,9 @@ export function useMedicationStore() {
         createdAt: nowIso,
         updatedAt: nowIso,
       };
-      setCabinetItems((prev) => [newItem, ...prev]);
+      const nextCabinet = [newItem, ...cabinetRef.current];
+      cabinetRef.current = nextCabinet;
+      setCabinetItems(nextCabinet);
       appendCabinetEvents([
         {
           itemId: newItem.id,
@@ -850,22 +849,22 @@ export function useMedicationStore() {
     (id: string, updates: Partial<Omit<CabinetItem, 'id' | 'createdAt'>>) => {
       const existing = cabinetRef.current.find((i) => i.id === id);
       const nowIso = new Date().toISOString();
-      setCabinetItems((prev) =>
-        prev.map((item) => {
-          if (item.id !== id) return item;
-          const next = {
-            ...item,
-            ...updates,
-            quantity:
-              updates.quantity !== undefined ? roundQty(updates.quantity) : item.quantity,
-            updatedAt: nowIso,
-          };
-          if (!next.afterOpeningValue || next.afterOpeningValue <= 0) {
-            next.openedAt = undefined;
-          }
-          return next;
-        })
-      );
+      const nextCabinet = cabinetRef.current.map((item) => {
+        if (item.id !== id) return item;
+        const next = {
+          ...item,
+          ...updates,
+          quantity:
+            updates.quantity !== undefined ? roundQty(updates.quantity) : item.quantity,
+          updatedAt: nowIso,
+        };
+        if (!next.afterOpeningValue || next.afterOpeningValue <= 0) {
+          next.openedAt = undefined;
+        }
+        return next;
+      });
+      cabinetRef.current = nextCabinet;
+      setCabinetItems(nextCabinet);
 
       if (existing) {
         const eventsToAdd: Omit<CabinetChangeEvent, 'id' | 'timestamp'>[] = [];
@@ -899,28 +898,26 @@ export function useMedicationStore() {
   const adjustCabinetQuantity = useCallback(
     (id: string, delta: number) => {
       const existing = cabinetRef.current.find((i) => i.id === id);
+      if (!existing) return;
+      const nextQty = roundQty(existing.quantity + delta);
+      const effectiveDelta = Math.round((nextQty - existing.quantity) * 100) / 100;
       const nowIso = new Date().toISOString();
-      setCabinetItems((prev) =>
-        prev.map((item) =>
-          item.id === id
-            ? { ...item, quantity: roundQty(item.quantity + delta), updatedAt: nowIso }
-            : item
-        )
+      const nextCabinet = cabinetRef.current.map((item) =>
+        item.id === id ? { ...item, quantity: nextQty, updatedAt: nowIso } : item
       );
-      if (existing) {
-        const nextQty = roundQty(existing.quantity + delta);
-        const effectiveDelta = Math.round((nextQty - existing.quantity) * 100) / 100;
-        if (effectiveDelta !== 0) {
-          appendCabinetEvents([
-            {
-              itemId: id,
-              itemName: existing.name,
-              unit: existing.unit,
-              kind: 'delta',
-              delta: effectiveDelta,
-            },
-          ]);
-        }
+      cabinetRef.current = nextCabinet;
+      setCabinetItems(nextCabinet);
+
+      if (effectiveDelta !== 0) {
+        appendCabinetEvents([
+          {
+            itemId: id,
+            itemName: existing.name,
+            unit: existing.unit,
+            kind: 'delta',
+            delta: effectiveDelta,
+          },
+        ]);
       }
     },
     [appendCabinetEvents]
@@ -930,9 +927,11 @@ export function useMedicationStore() {
     (id: string, openedAt?: string) => {
       const existing = cabinetRef.current.find((i) => i.id === id);
       const nowIso = new Date().toISOString();
-      setCabinetItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, openedAt, updatedAt: nowIso } : item))
+      const nextCabinet = cabinetRef.current.map((item) =>
+        item.id === id ? { ...item, openedAt, updatedAt: nowIso } : item
       );
+      cabinetRef.current = nextCabinet;
+      setCabinetItems(nextCabinet);
       if (existing) {
         appendCabinetEvents([
           {
@@ -952,11 +951,11 @@ export function useMedicationStore() {
       const existing = cabinetRef.current.find((i) => i.id === id);
       const today = getTodayKey();
       const nowIso = new Date().toISOString();
-      setCabinetItems((prev) =>
-        prev.map((item) =>
-          item.id === id ? { ...item, disposedAt: today, updatedAt: nowIso } : item
-        )
+      const nextCabinet = cabinetRef.current.map((item) =>
+        item.id === id ? { ...item, disposedAt: today, updatedAt: nowIso } : item
       );
+      cabinetRef.current = nextCabinet;
+      setCabinetItems(nextCabinet);
       setMedications((prev) =>
         prev.map((m) => (m.cabinetItemId === id ? { ...m, cabinetItemId: undefined } : m))
       );
@@ -978,7 +977,9 @@ export function useMedicationStore() {
   const deleteCabinetItem = useCallback(
     (id: string) => {
       const existing = cabinetRef.current.find((i) => i.id === id);
-      setCabinetItems((prev) => prev.filter((item) => item.id !== id));
+      const nextCabinet = cabinetRef.current.filter((item) => item.id !== id);
+      cabinetRef.current = nextCabinet;
+      setCabinetItems(nextCabinet);
       setMedications((prev) =>
         prev.map((m) => (m.cabinetItemId === id ? { ...m, cabinetItemId: undefined } : m))
       );
@@ -1030,17 +1031,18 @@ export function useMedicationStore() {
     setCustomCabinetCategories((prev) =>
       prev.filter((c) => c.toLocaleLowerCase('uk') !== lower)
     );
-    setCabinetItems((prev) =>
-      prev.map((item) =>
-        item.category && item.category.trim().toLocaleLowerCase('uk') === lower
-          ? { ...item, category: undefined }
-          : item
-      )
+    const nextCabinet = cabinetRef.current.map((item) =>
+      item.category && item.category.trim().toLocaleLowerCase('uk') === lower
+        ? { ...item, category: undefined }
+        : item
     );
+    cabinetRef.current = nextCabinet;
+    setCabinetItems(nextCabinet);
   }, []);
 
   const applyCabinetSmartMerge = useCallback(
     (mergedItems: CabinetItem[], mergedChangelog: CabinetChangeEvent[]) => {
+      cabinetRef.current = mergedItems;
       setCabinetItems(mergedItems);
       setCabinetChangelog(sanitizeCabinetChangelog(mergedChangelog));
     },
@@ -1050,21 +1052,22 @@ export function useMedicationStore() {
   const importCabinetItems = useCallback(
     (items: CabinetItem[], mode: 'merge' | 'replace', incomingChangelog?: CabinetChangeEvent[]) => {
       if (mode === 'replace') {
+        cabinetRef.current = items;
         setCabinetItems(items);
         setCabinetChangelog(sanitizeCabinetChangelog(incomingChangelog || []));
       } else {
-        setCabinetItems((prev) => {
-          const existingIds = new Set(prev.map((i) => i.id));
-          const additions = items.map((item) =>
-            existingIds.has(item.id)
-              ? {
-                  ...item,
-                  id: `cab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                }
-              : item
-          );
-          return [...additions, ...prev];
-        });
+        const existingIds = new Set(cabinetRef.current.map((i) => i.id));
+        const additions = items.map((item) =>
+          existingIds.has(item.id)
+            ? {
+                ...item,
+                id: `cab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              }
+            : item
+        );
+        const nextCabinet = [...additions, ...cabinetRef.current];
+        cabinetRef.current = nextCabinet;
+        setCabinetItems(nextCabinet);
       }
     },
     []
@@ -1075,9 +1078,8 @@ export function useMedicationStore() {
     (medicationId: string, date: string, scheduledTime: string, status: DoseLogStatus) => {
       const doseKey = makeDoseKey(medicationId, date, scheduledTime);
       const prevStatus = logsRef.current[doseKey]?.status;
-
-      setLogs((prev) => ({
-        ...prev,
+      const nextLogs: Record<string, DoseLog> = {
+        ...logsRef.current,
         [doseKey]: {
           doseKey,
           medicationId,
@@ -1086,7 +1088,9 @@ export function useMedicationStore() {
           status,
           recordedAt: new Date().toISOString(),
         },
-      }));
+      };
+      logsRef.current = nextLogs;
+      setLogs(nextLogs);
       adjustLinkedCabinetForDoseChange(medicationId, prevStatus, status);
       setSnoozed((prev) => prev.filter((s) => s.doseKey !== doseKey));
       setActiveAlert((curr) => (curr?.doseKey === doseKey ? null : curr));
@@ -1099,12 +1103,10 @@ export function useMedicationStore() {
     (medicationId: string, date: string, scheduledTime: string) => {
       const doseKey = makeDoseKey(medicationId, date, scheduledTime);
       const prevStatus = logsRef.current[doseKey]?.status;
-
-      setLogs((prev) => {
-        const next = { ...prev };
-        delete next[doseKey];
-        return next;
-      });
+      const nextLogs = { ...logsRef.current };
+      delete nextLogs[doseKey];
+      logsRef.current = nextLogs;
+      setLogs(nextLogs);
       adjustLinkedCabinetForDoseChange(medicationId, prevStatus, undefined);
     },
     [adjustLinkedCabinetForDoseChange]
@@ -1246,8 +1248,8 @@ export function useMedicationStore() {
       if (actionId === 'taken' || actionId === 'skip') {
         const status: DoseLogStatus = actionId === 'taken' ? 'taken' : 'skipped';
         const prevStatus = logsRef.current[doseKey]?.status;
-        setLogs((prev) => ({
-          ...prev,
+        const nextLogs: Record<string, DoseLog> = {
+          ...logsRef.current,
           [doseKey]: {
             doseKey,
             medicationId,
@@ -1256,7 +1258,9 @@ export function useMedicationStore() {
             status,
             recordedAt: event.recordedAt || new Date().toISOString(),
           },
-        }));
+        };
+        logsRef.current = nextLogs;
+        setLogs(nextLogs);
         adjustLinkedCabinetForDoseChange(medicationId, prevStatus, status);
         setSnoozed((prev) => prev.filter((s) => s.doseKey !== doseKey));
         setActiveAlert((curr) => (curr?.doseKey === doseKey ? null : curr));

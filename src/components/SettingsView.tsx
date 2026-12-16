@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileJson,
+  FileSpreadsheet,
   LayoutGrid,
   SlidersHorizontal,
   Users,
@@ -21,6 +22,7 @@ import { NativeSoundStatus } from '../utils/nativeNotifications';
 import { NotificationPermissionState } from '../utils/notifications';
 import { BackupSettingsView } from './BackupSettingsView';
 import { FamilyView } from './FamilyView';
+import { MedicationReportView } from './MedicationReportView';
 import { NotificationsView } from './NotificationsView';
 import { OtherSettingsView } from './OtherSettingsView';
 import { WidgetSettingsView } from './WidgetSettingsView';
@@ -60,7 +62,7 @@ interface SettingsViewProps {
   ) => void;
 }
 
-type SettingsSection = 'notifications' | 'family' | 'widget' | 'backup' | 'other';
+type SettingsSection = 'notifications' | 'family' | 'widget' | 'report' | 'backup' | 'other';
 
 const SECTION_META: Record<
   SettingsSection,
@@ -72,6 +74,7 @@ const SECTION_META: Record<
   notifications: { title: 'Сповіщення', icon: Bell },
   family: { title: 'Родина', icon: Users },
   widget: { title: 'Віджет', icon: LayoutGrid },
+  report: { title: 'Звіт про ліки', icon: FileSpreadsheet },
   backup: { title: 'Дані / Бекап', icon: FileJson },
   other: { title: 'Інші налаштування', icon: SlidersHorizontal },
 };
@@ -144,6 +147,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       title: 'Віджет',
       subtitle: `Шрифт віджету: ${widgetPercent}% та передогляд на екрані`,
       icon: LayoutGrid,
+    },
+    {
+      id: 'report',
+      title: 'Звіт про ліки',
+      subtitle: 'Вибірка за датами для лікаря у форматі PDF або Excel',
+      icon: FileSpreadsheet,
     },
     {
       id: 'backup',
@@ -264,6 +273,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <WidgetSettingsView
           settings={settings}
           onUpdateSettings={onUpdateSettings}
+        />
+      )}
+
+      {activeSection === 'report' && (
+        <MedicationReportView
+          profiles={profiles}
+          medications={medications}
+          logs={logs}
+          now={now}
         />
       )}
 

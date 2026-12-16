@@ -286,6 +286,7 @@ export interface CabinetItem {
   disposedAt?: string; // YYYY-MM-DD when marked disposed (утилізовано)
   createdAt: string;
   updatedAt?: string; // ISO string of last local edit
+  syncAliases?: string[]; // Legacy/cross-device IDs merged into this item
 }
 
 export type CabinetChangeKind = 'create' | 'delta' | 'update' | 'dispose' | 'delete';
