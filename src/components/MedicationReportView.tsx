@@ -273,11 +273,11 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
           </div>
         </div>
 
-        {/* Live summary preview */}
-        <div className="rounded-2xl bg-[#F6FAF9] border border-[#0D7A72]/20 p-4 space-y-2.5">
+        {/* Live summary & day-by-day preview */}
+        <div className="rounded-2xl bg-[#F6FAF9] border border-[#0D7A72]/20 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#0D7A72]">
-              Попередній підсумок за {formatFullDateDot(reportData.fromDate)} — {formatFullDateDot(reportData.toDate)}
+              Попередній перегляд ({formatFullDateDot(reportData.fromDate)} — {formatFullDateDot(reportData.toDate)})
             </span>
             {reportData.adherencePercent !== null && (
               <span className="text-xs font-bold text-slate-800 tabular-nums">
@@ -306,6 +306,58 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
               <p className="text-[11px] font-medium text-slate-500">Пропущено</p>
             </div>
           </div>
+
+          {reportData.days.length > 0 ? (
+            <div className="rounded-xl bg-white border border-slate-200/80 p-3 space-y-3 max-h-56 overflow-y-auto overscroll-contain text-xs">
+              {reportData.days.slice(0, 4).map((day) => (
+                <div key={day.dateKey} className="space-y-1.5">
+                  <p className="font-bold text-[#0D7A72] border-b border-slate-100 pb-1">
+                    {day.headerText}
+                  </p>
+                  <div className="space-y-2">
+                    {day.medications.map((med) => (
+                      <div key={`${day.dateKey}-${med.medicationId}`} className="space-y-0.5 leading-snug">
+                        <p className="font-bold text-slate-900">
+                          {med.titleLine}
+                          {reportData.multipleProfiles && (
+                            <span className="font-medium text-slate-500"> · {med.profileName}</span>
+                          )}
+                        </p>
+                        <p className="pl-3 text-slate-700">
+                          {med.regimenText}
+                          {med.missedLabel && (
+                            <span className="text-rose-700 font-semibold">
+                              {' '}({med.missedLabel})
+                            </span>
+                          )}
+                        </p>
+                        <p
+                          className={`font-mono font-semibold tabular-nums ${
+                            med.takenTimes.length > 0
+                              ? 'text-[#0D7A72]'
+                              : med.missedCount > 0
+                              ? 'text-rose-700'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {med.timesLine}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {reportData.days.length > 4 && (
+                <p className="text-[11px] font-medium text-slate-500 pt-1 border-t border-slate-100">
+                  ...та ще {reportData.days.length - 4} дн. у сформованому файлі
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500 bg-white rounded-xl border border-slate-200/80 px-3 py-2.5">
+              За обраний діапазон дат немає записів про прийом ліків.
+            </p>
+          )}
         </div>
 
         {/* Action Buttons */}

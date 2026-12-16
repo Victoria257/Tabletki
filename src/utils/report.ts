@@ -3,6 +3,7 @@ import {
   DoseLog,
   MEAL_TIMING_LABELS,
   Medication,
+  MedicationForm,
   Profile,
 } from '../types/medication';
 import { formatFullDateDot } from './cabinet';
@@ -15,14 +16,40 @@ import {
   addDays,
   buildDailyDoses,
   diffDays,
+  formatDateKey,
   formatDosageUk,
   getCurrentTimeHHMM,
   getTodayKey,
   isMedicationArchived,
+  parseDateKey,
+  pluralUk,
 } from './schedule';
 
 export type ReportFormat = 'pdf' | 'excel';
 export type ReportDeliveryMode = 'share' | 'save';
+
+export interface ReportDayMedicationEntry {
+  medicationId: string;
+  medName: string;
+  profileName: string;
+  courseDayLabel: string; // e.g. '1/5 день прийому'
+  titleLine: string; // e.g. 'Ібупрофен 400 мг (1/5 день прийому)'
+  regimenText: string; // e.g. '1 табл. 3р/день після їжі'
+  missedCount: number;
+  missedLabel: string; // e.g. 'пропущено 1 прийом' or ''
+  takenTimes: string[]; // actual intake HH:MM times
+  upcomingTimes: string[]; // remaining planned times if today/future
+  timesLine: string; // e.g. '08:05, 20:12' or 'Не прийнято'
+  earliestTime: string;
+}
+
+export interface ReportDaySection {
+  dateKey: string;
+  dateLabel: string; // '01.01.2000'
+  weekdayLabel: string; // 'понеділок'
+  headerText: string; // '01.01.2000 (понеділок)'
+  medications: ReportDayMedicationEntry[];
+}
 
 export interface ReportCourseSummary {
   medicationId: string;
@@ -37,19 +64,6 @@ export interface ReportCourseSummary {
   notes: string;
 }
 
-export interface ReportDoseRow {
-  dateKey: string;
-  dateLabel: string;
-  scheduledTime: string;
-  medName: string;
-  profileName: string;
-  dosage: string;
-  mealTiming: string;
-  statusKind: 'taken' | 'skipped' | 'overdue' | 'upcoming';
-  statusLabel: string;
-  actualTime: string;
-}
-
 export interface MedicationReportData {
   fromDate: string;
   toDate: string;
@@ -61,9 +75,30 @@ export interface MedicationReportData {
   missedCount: number;
   upcomingCount: number;
   adherencePercent: number | null;
+  days: ReportDaySection[];
   courseSummaries: ReportCourseSummary[];
-  doseRows: ReportDoseRow[];
 }
+
+const UK_WEEKDAYS_FULL = [
+  'неділя',
+  'понеділок',
+  'вівторок',
+  'середа',
+  'четвер',
+  "п'ятниця",
+  'субота',
+];
+
+const COMPACT_FORM_UNITS: Record<MedicationForm, string> = {
+  tablet: 'табл.',
+  capsule: 'капс.',
+  syrup: 'мл',
+  drops: 'крап.',
+  powder: 'саше',
+  spray: 'вприск.',
+  ointment: 'нанес.',
+  other: 'од.',
+};
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
   const chunkSize = 0x8000;
@@ -75,11 +110,38 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function formatActualTime(recordedAt?: string): string {
-  if (!recordedAt) return '—';
-  const d = new Date(recordedAt);
-  if (Number.isNaN(d.getTime())) return '—';
-  return getCurrentTimeHHMM(d);
+function formatCompactDose(
+  amount: number,
+  form: MedicationForm,
+  customForm?: string
+): string {
+  const numStr = Number.isInteger(amount)
+    ? String(amount)
+    : String(Math.round(amount * 100) / 100).replace('.', ',');
+  const unit =
+    form === 'other' && customForm?.trim()
+      ? customForm.trim()
+      : COMPACT_FORM_UNITS[form] || 'од.';
+  return `${numStr} ${unit}`;
+}
+
+function formatMissedLabel(missedCount: number): string {
+  if (missedCount <= 0) return '';
+  return `пропущено ${missedCount} ${pluralUk(missedCount, ['прийом', 'прийоми', 'прийомів'])}`;
+}
+
+function resolveActualTimeForDate(
+  recordedAt: string | undefined,
+  dateKey: string,
+  fallbackScheduledTime: string
+): string {
+  if (recordedAt) {
+    const recDate = new Date(recordedAt);
+    if (!Number.isNaN(recDate.getTime()) && formatDateKey(recDate) === dateKey) {
+      return getCurrentTimeHHMM(recDate);
+    }
+  }
+  return fallbackScheduledTime;
 }
 
 export function buildMedicationReportData(params: {
@@ -95,7 +157,6 @@ export function buildMedicationReportData(params: {
   const rawFrom = params.fromDate <= params.toDate ? params.fromDate : params.toDate;
   const rawTo = params.fromDate <= params.toDate ? params.toDate : params.fromDate;
 
-  // Guard against overly huge ranges (cap at 366 days)
   const spanDays = Math.max(0, Math.min(365, diffDays(rawFrom, rawTo)));
   const clampedTo = addDays(rawFrom, spanDays);
 
@@ -105,6 +166,7 @@ export function buildMedicationReportData(params: {
       : params.profiles.find((p) => p.id === params.profileFilterId) || null;
 
   const profileLabel = selectedProfile ? selectedProfile.name : 'Усі профілі';
+  const multipleProfiles = params.profiles.length > 1 && params.profileFilterId === 'all';
   const todayKey = getTodayKey();
 
   const courseStatsMap = new Map<
@@ -117,7 +179,7 @@ export function buildMedicationReportData(params: {
     }
   >();
 
-  const doseRows: ReportDoseRow[] = [];
+  const days: ReportDaySection[] = [];
   let takenCount = 0;
   let missedCount = 0;
   let upcomingCount = 0;
@@ -133,75 +195,155 @@ export function buildMedicationReportData(params: {
       now
     );
 
-    for (const item of daily) {
-      const medDisplayName = item.medication.strength
-        ? `${item.medication.name} (${item.medication.strength})`
-        : item.medication.name;
-      const dosage = formatDosageUk(
-        item.medication.dosageAmount,
-        item.medication.form,
-        undefined,
-        item.medication.customForm
-      );
+    if (daily.length === 0) continue;
 
-      let entry = courseStatsMap.get(item.medication.id);
-      if (!entry) {
-        entry = {
+    // Group daily doses by medication
+    const byMed = new Map<
+      string,
+      {
+        med: Medication;
+        profileName: string;
+        takenTimes: string[];
+        upcomingTimes: string[];
+        missedCount: number;
+        totalSlots: number;
+        earliestTime: string;
+      }
+    >();
+
+    for (const item of daily) {
+      let courseEntry = courseStatsMap.get(item.medication.id);
+      if (!courseEntry) {
+        courseEntry = {
           med: item.medication,
           profileName: item.profile.name,
           takenCount: 0,
           missedCount: 0,
         };
-        courseStatsMap.set(item.medication.id, entry);
+        courseStatsMap.set(item.medication.id, courseEntry);
       }
 
-      let statusKind: ReportDoseRow['statusKind'] = 'upcoming';
-      let statusLabel = 'Заплановано';
-      let actualTime = '—';
+      let dayMed = byMed.get(item.medication.id);
+      if (!dayMed) {
+        dayMed = {
+          med: item.medication,
+          profileName: item.profile.name,
+          takenTimes: [],
+          upcomingTimes: [],
+          missedCount: 0,
+          totalSlots: 0,
+          earliestTime: item.scheduledTime,
+        };
+        byMed.set(item.medication.id, dayMed);
+      }
+
+      dayMed.totalSlots += 1;
+      if (item.scheduledTime < dayMed.earliestTime) {
+        dayMed.earliestTime = item.scheduledTime;
+      }
 
       if (item.state === 'taken') {
-        statusKind = 'taken';
-        statusLabel = 'Прийнято';
-        actualTime = formatActualTime(item.log?.recordedAt);
+        const realTime = resolveActualTimeForDate(
+          item.log?.recordedAt,
+          dateKey,
+          item.scheduledTime
+        );
+        dayMed.takenTimes.push(realTime);
         takenCount += 1;
-        entry.takenCount += 1;
-      } else if (item.state === 'skipped') {
-        statusKind = 'skipped';
-        statusLabel = 'Пропущено';
+        courseEntry.takenCount += 1;
+      } else if (item.state === 'skipped' || item.state === 'overdue') {
+        dayMed.missedCount += 1;
         missedCount += 1;
-        entry.missedCount += 1;
-      } else if (item.state === 'overdue') {
-        statusKind = 'overdue';
-        statusLabel = 'Не відмічено';
-        missedCount += 1;
-        entry.missedCount += 1;
+        courseEntry.missedCount += 1;
       } else {
-        statusKind = 'upcoming';
-        statusLabel = 'Заплановано';
+        dayMed.upcomingTimes.push(item.scheduledTime);
         upcomingCount += 1;
       }
-
-      doseRows.push({
-        dateKey,
-        dateLabel: formatFullDateDot(dateKey),
-        scheduledTime: item.scheduledTime,
-        medName: medDisplayName,
-        profileName: item.profile.name,
-        dosage,
-        mealTiming:
-          item.medication.mealTiming !== 'any'
-            ? MEAL_TIMING_LABELS[item.medication.mealTiming]
-            : 'Незалежно від їжі',
-        statusKind,
-        statusLabel,
-        actualTime,
-      });
     }
+
+    const dayEntries: ReportDayMedicationEntry[] = Array.from(byMed.values())
+      .map((entry) => {
+        const { med } = entry;
+        const medName = med.strength ? `${med.name} ${med.strength}` : med.name;
+
+        const dayNum = diffDays(med.startDate, dateKey) + 1;
+        let courseDayLabel = '';
+        if (med.durationDays !== null && dayNum >= 1) {
+          const clampedDay = Math.min(dayNum, med.durationDays);
+          courseDayLabel = `${clampedDay}/${med.durationDays} день прийому`;
+        } else if (med.durationDays === null && dayNum >= 1) {
+          courseDayLabel = `${dayNum} день прийому`;
+        }
+
+        const titleLine = courseDayLabel ? `${medName} (${courseDayLabel})` : medName;
+
+        const doseCompact = formatCompactDose(med.dosageAmount, med.form, med.customForm);
+        const perDay = Math.max(
+          med.timesPerDay || 0,
+          med.scheduleTimes.length,
+          entry.totalSlots
+        );
+        const mealPart =
+          med.mealTiming !== 'any'
+            ? ` ${MEAL_TIMING_LABELS[med.mealTiming].toLocaleLowerCase('uk')}`
+            : '';
+        const regimenText = `${doseCompact} ${perDay}р/день${mealPart}`;
+
+        const missedLabel = formatMissedLabel(entry.missedCount);
+        const sortedTaken = [...entry.takenTimes].sort((a, b) => a.localeCompare(b));
+        const sortedUpcoming = [...entry.upcomingTimes].sort((a, b) => a.localeCompare(b));
+
+        let timesLine = '';
+        if (sortedTaken.length > 0 && sortedUpcoming.length > 0) {
+          timesLine = `${sortedTaken.join(', ')} (ще заплановано: ${sortedUpcoming.join(', ')})`;
+        } else if (sortedTaken.length > 0) {
+          timesLine = sortedTaken.join(', ');
+        } else if (entry.missedCount > 0) {
+          timesLine = 'Не прийнято';
+        } else if (sortedUpcoming.length > 0) {
+          timesLine = `Заплановано: ${sortedUpcoming.join(', ')}`;
+        } else {
+          timesLine = '—';
+        }
+
+        return {
+          medicationId: med.id,
+          medName,
+          profileName: entry.profileName,
+          courseDayLabel,
+          titleLine,
+          regimenText,
+          missedCount: entry.missedCount,
+          missedLabel,
+          takenTimes: sortedTaken,
+          upcomingTimes: sortedUpcoming,
+          timesLine,
+          earliestTime: entry.earliestTime,
+        };
+      })
+      .sort((a, b) => {
+        if (a.earliestTime !== b.earliestTime) {
+          return a.earliestTime.localeCompare(b.earliestTime);
+        }
+        return a.medName.localeCompare(b.medName, 'uk');
+      });
+
+    const dateObj = parseDateKey(dateKey);
+    const dateLabel = formatFullDateDot(dateKey);
+    const weekdayLabel = UK_WEEKDAYS_FULL[dateObj.getDay()];
+
+    days.push({
+      dateKey,
+      dateLabel,
+      weekdayLabel,
+      headerText: `${dateLabel} (${weekdayLabel})`,
+      medications: dayEntries,
+    });
   }
 
   const courseSummaries: ReportCourseSummary[] = Array.from(courseStatsMap.values())
     .map(({ med, profileName, takenCount: cTaken, missedCount: cMissed }) => {
-      const medName = med.strength ? `${med.name} (${med.strength})` : med.name;
+      const medName = med.strength ? `${med.name} ${med.strength}` : med.name;
       const dosageLabel = formatDosageUk(med.dosageAmount, med.form, undefined, med.customForm);
       const mealNote =
         med.mealTiming !== 'any' ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}` : '';
@@ -248,14 +390,14 @@ export function buildMedicationReportData(params: {
     toDate: clampedTo,
     profileLabel,
     generatedAtLabel,
-    multipleProfiles: params.profiles.length > 1 && params.profileFilterId === 'all',
+    multipleProfiles,
     totalCourses: courseSummaries.length,
     takenCount,
     missedCount,
     upcomingCount,
     adherencePercent,
+    days,
     courseSummaries,
-    doseRows,
   };
 }
 
@@ -266,16 +408,59 @@ export function buildMedicationReportXlsxWorkbook(
   const adherenceStr =
     report.adherencePercent !== null ? `${report.adherencePercent}%` : '—';
 
-  const summaryRows: (string | number)[][] = [
+  // Sheet 1: Day-by-day doctor report matching the requested structure
+  const dailyRows: (string | number)[][] = [
     ['Звіт про прийом ліків — Таблетки'],
     ['Період:', periodStr],
     ['Профіль:', report.profileLabel],
     ['Сформовано:', report.generatedAtLabel],
     [
       'Підсумок:',
-      `Курсів: ${report.totalCourses} · Прийнято: ${report.takenCount} · Пропущено/не відмічено: ${report.missedCount} · Дотримання: ${adherenceStr}`,
+      `Препаратів: ${report.totalCourses} · Прийнято: ${report.takenCount} · Пропущено: ${report.missedCount} · Дотримання: ${adherenceStr}`,
     ],
+    ['Примітка:', 'Вказано фактичний час прийому ліків'],
     [],
+  ];
+
+  const headerRow = report.multipleProfiles
+    ? ['Дата / Препарат', 'Профіль', 'Режим прийому', 'Пропуски', 'Фактичний час прийому']
+    : ['Дата / Препарат', 'Режим прийому', 'Пропуски', 'Фактичний час прийому'];
+  dailyRows.push(headerRow);
+
+  if (report.days.length === 0) {
+    dailyRows.push(['За обраний період записів про прийом ліків не знайдено.']);
+  } else {
+    report.days.forEach((day) => {
+      dailyRows.push([day.headerText]);
+      day.medications.forEach((med) => {
+        if (report.multipleProfiles) {
+          dailyRows.push([
+            `  ${med.titleLine}`,
+            med.profileName,
+            med.regimenText,
+            med.missedLabel || '—',
+            med.timesLine,
+          ]);
+        } else {
+          dailyRows.push([
+            `  ${med.titleLine}`,
+            med.regimenText,
+            med.missedLabel || '—',
+            med.timesLine,
+          ]);
+        }
+      });
+      dailyRows.push([]);
+    });
+  }
+
+  const dailySheet = XLSX.utils.aoa_to_sheet(dailyRows);
+  dailySheet['!cols'] = report.multipleProfiles
+    ? [{ wch: 40 }, { wch: 15 }, { wch: 30 }, { wch: 24 }, { wch: 28 }]
+    : [{ wch: 42 }, { wch: 30 }, { wch: 24 }, { wch: 30 }];
+
+  // Sheet 2: Compact courses reference
+  const summaryRows: (string | number)[][] = [
     [
       '№',
       'Препарат',
@@ -308,7 +493,7 @@ export function buildMedicationReportXlsxWorkbook(
   const summarySheet = XLSX.utils.aoa_to_sheet(summaryRows);
   summarySheet['!cols'] = [
     { wch: 5 },
-    { wch: 26 },
+    { wch: 28 },
     { wch: 15 },
     { wch: 16 },
     { wch: 28 },
@@ -319,47 +504,9 @@ export function buildMedicationReportXlsxWorkbook(
     { wch: 28 },
   ];
 
-  const journalRows: (string | number)[][] = [
-    [
-      'Дата',
-      'Час за планом',
-      'Препарат',
-      'Профіль',
-      'Дозування',
-      'Відносно їжі',
-      'Статус',
-      'Фактичний час',
-    ],
-  ];
-
-  report.doseRows.forEach((row) => {
-    journalRows.push([
-      row.dateLabel,
-      row.scheduledTime,
-      row.medName,
-      row.profileName,
-      row.dosage,
-      row.mealTiming,
-      row.statusLabel,
-      row.actualTime,
-    ]);
-  });
-
-  const journalSheet = XLSX.utils.aoa_to_sheet(journalRows);
-  journalSheet['!cols'] = [
-    { wch: 13 },
-    { wch: 14 },
-    { wch: 28 },
-    { wch: 15 },
-    { wch: 16 },
-    { wch: 20 },
-    { wch: 16 },
-    { wch: 15 },
-  ];
-
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, summarySheet, 'Зведення по ліках');
-  XLSX.utils.book_append_sheet(workbook, journalSheet, 'Журнал прийомів');
+  XLSX.utils.book_append_sheet(workbook, dailySheet, 'Звіт по днях');
+  XLSX.utils.book_append_sheet(workbook, summarySheet, 'Зведення по курсах');
   return workbook;
 }
 
@@ -424,7 +571,7 @@ export async function buildMedicationReportPdfBytes(
   const PAGE_H = 1754;
   const MARGIN = 68;
   const CONTENT_W = PAGE_W - MARGIN * 2;
-  const FOOTER_TOP = PAGE_H - 72;
+  const FOOTER_TOP = PAGE_H - 76;
   const FONT_FAMILY =
     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif';
 
@@ -456,254 +603,132 @@ export async function buildMedicationReportPdfBytes(
   };
 
   // --- Top Brand Header ---
-  drawRoundedRect(ctx, MARGIN, y, CONTENT_W, 138, 20, '#0D7A72');
+  drawRoundedRect(ctx, MARGIN, y, CONTENT_W, 134, 20, '#0D7A72');
   ctx.fillStyle = '#FFFFFF';
   ctx.font = `700 34px ${FONT_FAMILY}`;
-  ctx.fillText('Звіт про прийом ліків', MARGIN + 30, y + 52);
+  ctx.fillText('Звіт про прийом ліків', MARGIN + 30, y + 50);
 
   ctx.fillStyle = '#D9F2EE';
   ctx.font = `500 20px ${FONT_FAMILY}`;
   const periodStr = `Період: ${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)}   ·   Профіль: ${report.profileLabel}`;
-  ctx.fillText(periodStr, MARGIN + 30, y + 88);
+  ctx.fillText(periodStr, MARGIN + 30, y + 86);
 
-  ctx.font = `400 17px ${FONT_FAMILY}`;
+  ctx.font = `400 16px ${FONT_FAMILY}`;
   ctx.fillStyle = '#BFEBE5';
-  ctx.fillText(`Сформовано у додатку «Таблетки» · ${report.generatedAtLabel}`, MARGIN + 30, y + 118);
+  const summaryMeta = `Препаратів: ${report.totalCourses}  ·  Прийнято: ${report.takenCount}  ·  Пропущено: ${report.missedCount}${
+    report.adherencePercent !== null ? `  ·  Дотримання: ${report.adherencePercent}%` : ''
+  }  ·  Вказано фактичний час прийому`;
+  ctx.fillText(summaryMeta, MARGIN + 30, y + 115);
 
   y += 162;
 
-  // --- 4 KPI Summary Cards ---
-  const gap = 16;
-  const cardW = (CONTENT_W - gap * 3) / 4;
-  const kpis = [
-    { label: 'Препаратів у звіті', value: String(report.totalCourses), color: '#0F172A' },
-    { label: 'Прийнято доз', value: String(report.takenCount), color: '#15803D' },
-    { label: 'Пропущено / не відмічено', value: String(report.missedCount), color: '#B91C1C' },
-    {
-      label: 'Дотримання режиму',
-      value: report.adherencePercent !== null ? `${report.adherencePercent}%` : '—',
-      color: '#0D7A72',
-    },
-  ];
-
-  kpis.forEach((kpi, idx) => {
-    const cx = MARGIN + idx * (cardW + gap);
-    drawRoundedRect(ctx, cx, y, cardW, 92, 14, '#F8FAFC', '#E2E8F0');
+  if (report.days.length === 0) {
+    drawRoundedRect(ctx, MARGIN, y, CONTENT_W, 74, 14, '#F8FAFC', '#E2E8F0');
     ctx.fillStyle = '#64748B';
-    ctx.font = `600 16px ${FONT_FAMILY}`;
-    ctx.fillText(kpi.label, cx + 18, y + 32);
-    ctx.fillStyle = kpi.color;
-    ctx.font = `700 32px ${FONT_FAMILY}`;
-    ctx.fillText(kpi.value, cx + 18, y + 72);
-  });
-
-  y += 120;
-
-  // --- Section 1: Courses Summary Table ---
-  ctx.fillStyle = '#0F172A';
-  ctx.font = `700 24px ${FONT_FAMILY}`;
-  ctx.fillText('1. Зведення по призначених препаратах', MARGIN, y);
-  y += 18;
-
-  const courseCols = [
-    { title: 'Препарат', width: 280 },
-    { title: 'Профіль', width: 130 },
-    { title: 'Доза та режим', width: 295 },
-    { title: 'Період курсу', width: 230 },
-    { title: 'Прийом / Пропуск', width: 169 },
-  ];
-
-  const drawCoursesHeader = () => {
-    drawRoundedRect(ctx, MARGIN, y, CONTENT_W, 40, 8, '#E6F4F2');
-    ctx.fillStyle = '#0D7A72';
-    ctx.font = `700 16px ${FONT_FAMILY}`;
-    let cx = MARGIN + 12;
-    for (const col of courseCols) {
-      ctx.fillText(col.title, cx, y + 26);
-      cx += col.width;
-    }
-    y += 44;
-  };
-
-  drawCoursesHeader();
-
-  if (report.courseSummaries.length === 0) {
-    drawRoundedRect(ctx, MARGIN, y, CONTENT_W, 54, 10, '#F8FAFC', '#E2E8F0');
-    ctx.fillStyle = '#64748B';
-    ctx.font = `500 17px ${FONT_FAMILY}`;
-    ctx.fillText('За обраний період записів про прийом ліків не знайдено.', MARGIN + 18, y + 34);
-    y += 74;
+    ctx.font = `500 20px ${FONT_FAMILY}`;
+    ctx.fillText(
+      'За обраний період записів про прийом ліків не знайдено.',
+      MARGIN + 24,
+      y + 44
+    );
   } else {
-    report.courseSummaries.forEach((course, rowIdx) => {
-      ctx.font = `600 16px ${FONT_FAMILY}`;
-      const nameLines = wrapTextLines(ctx, course.medName, courseCols[0].width - 18);
-      ctx.font = `400 15px ${FONT_FAMILY}`;
-      const profileLines = wrapTextLines(ctx, course.profileName, courseCols[1].width - 16);
-      const schedLines = wrapTextLines(
-        ctx,
-        `${course.dosageLabel} · ${course.scheduleLabel}`,
-        courseCols[2].width - 18
+    const drawDayBanner = (headerText: string, continued = false) => {
+      drawRoundedRect(ctx, MARGIN, y, CONTENT_W, 46, 12, '#E6F4F2');
+      ctx.fillStyle = '#0D7A72';
+      ctx.font = `700 22px ${FONT_FAMILY}`;
+      ctx.fillText(
+        continued ? `${headerText} (продовження)` : headerText,
+        MARGIN + 20,
+        y + 30
       );
-      const periodLines = wrapTextLines(
-        ctx,
-        `${course.periodLabel} (${course.statusNote})`,
-        courseCols[3].width - 18
-      );
-      const maxLines = Math.max(
-        nameLines.length,
-        profileLines.length,
-        schedLines.length,
-        periodLines.length
-      );
-      const rowH = Math.max(46, maxLines * 22 + 20);
+      y += 58;
+    };
 
-      ensureSpace(rowH + 6, drawCoursesHeader);
+    for (const day of report.days) {
+      // Ensure date banner + at least the first medication fit together
+      ensureSpace(170);
+      drawDayBanner(day.headerText, false);
 
-      if (rowIdx % 2 === 1) {
-        ctx.fillStyle = '#F8FAFC';
-        ctx.fillRect(MARGIN, y, CONTENT_W, rowH);
-      }
+      day.medications.forEach((med, medIdx) => {
+        const titleWithProfile = report.multipleProfiles
+          ? `${med.titleLine} · ${med.profileName}`
+          : med.titleLine;
 
-      let cx = MARGIN + 12;
+        ctx.font = `700 20px ${FONT_FAMILY}`;
+        const titleLines = wrapTextLines(ctx, titleWithProfile, CONTENT_W - 24);
 
-      ctx.fillStyle = '#0F172A';
-      ctx.font = `600 16px ${FONT_FAMILY}`;
-      nameLines.forEach((ln, idx) => ctx.fillText(ln, cx, y + 24 + idx * 22));
-      cx += courseCols[0].width;
+        const regimenFull = med.missedLabel
+          ? `${med.regimenText}  (${med.missedLabel})`
+          : med.regimenText;
+        ctx.font = `500 18px ${FONT_FAMILY}`;
+        const regimenLines = wrapTextLines(ctx, regimenFull, CONTENT_W - 44);
 
-      ctx.fillStyle = '#334155';
-      ctx.font = `500 15px ${FONT_FAMILY}`;
-      profileLines.forEach((ln, idx) => ctx.fillText(ln, cx, y + 24 + idx * 22));
-      cx += courseCols[1].width;
+        ctx.font = `600 18px ${FONT_FAMILY}`;
+        const timesLines = wrapTextLines(ctx, med.timesLine, CONTENT_W - 24);
 
-      ctx.fillStyle = '#334155';
-      ctx.font = `400 15px ${FONT_FAMILY}`;
-      schedLines.forEach((ln, idx) => ctx.fillText(ln, cx, y + 24 + idx * 22));
-      cx += courseCols[2].width;
+        const blockHeight =
+          titleLines.length * 26 +
+          regimenLines.length * 24 +
+          timesLines.length * 24 +
+          26;
 
-      periodLines.forEach((ln, idx) => ctx.fillText(ln, cx, y + 24 + idx * 22));
-      cx += courseCols[3].width;
+        ensureSpace(blockHeight + 8, () => drawDayBanner(day.headerText, true));
 
-      ctx.font = `700 16px ${FONT_FAMILY}`;
-      ctx.fillStyle = '#15803D';
-      ctx.fillText(`+${course.takenCount}`, cx, y + 26);
-      ctx.fillStyle = '#94A3B8';
-      ctx.fillText('/', cx + 44, y + 26);
-      ctx.fillStyle = course.missedCount > 0 ? '#B91C1C' : '#64748B';
-      ctx.fillText(`−${course.missedCount}`, cx + 62, y + 26);
+        // 1. Medication name + (X/Y день прийому)
+        ctx.fillStyle = '#0F172A';
+        ctx.font = `700 20px ${FONT_FAMILY}`;
+        titleLines.forEach((ln) => {
+          ctx.fillText(ln, MARGIN + 12, y + 20);
+          y += 26;
+        });
 
-      ctx.strokeStyle = '#E2E8F0';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(MARGIN, y + rowH);
-      ctx.lineTo(MARGIN + CONTENT_W, y + rowH);
-      ctx.stroke();
+        // 2. Indented regimen line + optional red missed count
+        if (med.missedLabel && regimenLines.length === 1) {
+          ctx.font = `500 18px ${FONT_FAMILY}`;
+          ctx.fillStyle = '#334155';
+          ctx.fillText(med.regimenText, MARGIN + 34, y + 18);
+          const regW = ctx.measureText(med.regimenText).width;
+          ctx.fillStyle = '#B91C1C';
+          ctx.font = `600 18px ${FONT_FAMILY}`;
+          ctx.fillText(`  (${med.missedLabel})`, MARGIN + 34 + regW, y + 18);
+          y += 24;
+        } else {
+          ctx.font = `500 18px ${FONT_FAMILY}`;
+          ctx.fillStyle = med.missedLabel ? '#334155' : '#334155';
+          regimenLines.forEach((ln) => {
+            ctx.fillText(ln, MARGIN + 34, y + 18);
+            y += 24;
+          });
+        }
 
-      y += rowH;
-    });
-    y += 30;
-  }
+        // 3. Actual intake times line
+        ctx.font = `600 18px ${FONT_FAMILY}`;
+        ctx.fillStyle =
+          med.takenTimes.length > 0
+            ? '#0D7A72'
+            : med.missedCount > 0
+            ? '#B91C1C'
+            : '#64748B';
+        timesLines.forEach((ln) => {
+          ctx.fillText(ln, MARGIN + 12, y + 18);
+          y += 24;
+        });
 
-  // --- Section 2: Chronological Dose Log ---
-  ensureSpace(120);
-  ctx.fillStyle = '#0F172A';
-  ctx.font = `700 24px ${FONT_FAMILY}`;
-  ctx.fillText('2. Щоденний журнал прийомів', MARGIN, y);
-  y += 18;
-
-  const logCols = [
-    { title: 'Дата', width: 122 },
-    { title: 'План', width: 82 },
-    { title: 'Препарат', width: 315 },
-    { title: 'Профіль', width: 135 },
-    { title: 'Дозування', width: 185 },
-    { title: 'Статус', width: 165 },
-    { title: 'Факт', width: 100 },
-  ];
-
-  const drawJournalHeader = () => {
-    drawRoundedRect(ctx, MARGIN, y, CONTENT_W, 40, 8, '#E6F4F2');
-    ctx.fillStyle = '#0D7A72';
-    ctx.font = `700 16px ${FONT_FAMILY}`;
-    let cx = MARGIN + 12;
-    for (const col of logCols) {
-      ctx.fillText(col.title, cx, y + 26);
-      cx += col.width;
+        // Subtle divider between medications within the same day
+        if (medIdx < day.medications.length - 1) {
+          y += 8;
+          ctx.strokeStyle = '#E2E8F0';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(MARGIN + 12, y);
+          ctx.lineTo(MARGIN + CONTENT_W - 12, y);
+          ctx.stroke();
+          y += 12;
+        } else {
+          y += 22;
+        }
+      });
     }
-    y += 44;
-  };
-
-  drawJournalHeader();
-
-  if (report.doseRows.length === 0) {
-    drawRoundedRect(ctx, MARGIN, y, CONTENT_W, 54, 10, '#F8FAFC', '#E2E8F0');
-    ctx.fillStyle = '#64748B';
-    ctx.font = `500 17px ${FONT_FAMILY}`;
-    ctx.fillText('Журнал прийомів за обраний діапазон дат порожній.', MARGIN + 18, y + 34);
-    y += 64;
-  } else {
-    report.doseRows.forEach((row, rowIdx) => {
-      ctx.font = `600 15px ${FONT_FAMILY}`;
-      const medLines = wrapTextLines(ctx, row.medName, logCols[2].width - 16);
-      ctx.font = `400 15px ${FONT_FAMILY}`;
-      const profLines = wrapTextLines(ctx, row.profileName, logCols[3].width - 14);
-      const doseLines = wrapTextLines(ctx, row.dosage, logCols[4].width - 14);
-      const maxLines = Math.max(medLines.length, profLines.length, doseLines.length);
-      const rowH = Math.max(38, maxLines * 20 + 16);
-
-      ensureSpace(rowH + 4, drawJournalHeader);
-
-      if (rowIdx % 2 === 1) {
-        ctx.fillStyle = '#F8FAFC';
-        ctx.fillRect(MARGIN, y, CONTENT_W, rowH);
-      }
-
-      let cx = MARGIN + 12;
-      ctx.fillStyle = '#334155';
-      ctx.font = `500 15px ${FONT_FAMILY}`;
-      ctx.fillText(row.dateLabel, cx, y + 23);
-      cx += logCols[0].width;
-
-      ctx.fillStyle = '#0F172A';
-      ctx.font = `700 15px ${FONT_FAMILY}`;
-      ctx.fillText(row.scheduledTime, cx, y + 23);
-      cx += logCols[1].width;
-
-      ctx.font = `600 15px ${FONT_FAMILY}`;
-      medLines.forEach((ln, idx) => ctx.fillText(ln, cx, y + 23 + idx * 20));
-      cx += logCols[2].width;
-
-      ctx.fillStyle = '#475569';
-      ctx.font = `400 15px ${FONT_FAMILY}`;
-      profLines.forEach((ln, idx) => ctx.fillText(ln, cx, y + 23 + idx * 20));
-      cx += logCols[3].width;
-
-      doseLines.forEach((ln, idx) => ctx.fillText(ln, cx, y + 23 + idx * 20));
-      cx += logCols[4].width;
-
-      ctx.font = `700 15px ${FONT_FAMILY}`;
-      ctx.fillStyle =
-        row.statusKind === 'taken'
-          ? '#15803D'
-          : row.statusKind === 'skipped' || row.statusKind === 'overdue'
-          ? '#B91C1C'
-          : '#64748B';
-      ctx.fillText(row.statusLabel, cx, y + 23);
-      cx += logCols[5].width;
-
-      ctx.fillStyle = '#334155';
-      ctx.font = `500 15px ${FONT_FAMILY}`;
-      ctx.fillText(row.actualTime, cx, y + 23);
-
-      ctx.strokeStyle = '#E2E8F0';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(MARGIN, y + rowH);
-      ctx.lineTo(MARGIN + CONTENT_W, y + rowH);
-      ctx.stroke();
-
-      y += rowH;
-    });
   }
 
   // --- Stamp Page Numbers + Assemble PDF ---
@@ -724,7 +749,7 @@ export async function buildMedicationReportPdfBytes(
       pageCtx.fillStyle = '#64748B';
       pageCtx.font = `400 15px ${FONT_FAMILY}`;
       pageCtx.fillText(
-        `Звіт сформовано у додатку «Таблетки» (${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)})`,
+        `Таблетки · Звіт за ${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)} · Сформовано ${report.generatedAtLabel}`,
         MARGIN,
         PAGE_H - 28
       );
