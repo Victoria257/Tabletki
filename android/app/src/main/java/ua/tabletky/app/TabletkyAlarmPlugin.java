@@ -1,5 +1,6 @@
 package ua.tabletky.app;
 
+import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.ContentResolver;
@@ -17,19 +18,36 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-@CapacitorPlugin(name = "TabletkyAlarm")
+@CapacitorPlugin(
+    name = "TabletkyAlarm",
+    permissions = {
+        @Permission(strings = { Manifest.permission.CAMERA }, alias = "camera")
+    }
+)
 public class TabletkyAlarmPlugin extends Plugin {
+    private static final ExecutorService LAN_EXECUTOR = Executors.newSingleThreadExecutor();
     private static volatile TabletkyAlarmPlugin activeInstance;
     private static volatile boolean appInForeground = false;
     private static volatile String pendingTapPayload = null;
@@ -449,5 +467,134 @@ public class TabletkyAlarmPlugin extends Plugin {
             TabletkyWidgetHelper.saveWidgetSnapshot(getContext(), snapshot);
         }
         call.resolve();
+    }
+
+    @PluginMethod
+    public void requestCameraPermission(PluginCall call) {
+        if (getPermissionState("camera") == PermissionState.GRANTED) {
+            JSObject res = new JSObject();
+            res.put("granted", true);
+            call.resolve(res);
+            return;
+        }
+        requestPermissionForAlias("camera", call, "cameraPermsCallback");
+    }
+
+    @PermissionCallback
+    private void cameraPermsCallback(PluginCall call) {
+        JSObject res = new JSObject();
+        res.put("granted", getPermissionState("camera") == PermissionState.GRANTED);
+        call.resolve(res);
+    }
+
+    private static boolean isAllowedLocalHost(String host) {
+        if (host == null || host.isEmpty()) return false;
+        String lower = host.toLowerCase(Locale.US);
+        if ("localhost".equals(lower) || "127.0.0.1".equals(lower) || lower.endsWith(".local")) {
+            return true;
+        }
+        try {
+            InetAddress addr = InetAddress.getByName(host);
+            return addr.isSiteLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @PluginMethod
+    public void sendLocalLanPair(PluginCall call) {
+        JSArray urls = call.getArray("urls");
+        String payload = call.getString("payload", "");
+        if (urls == null || urls.length() == 0 || payload == null || payload.isEmpty()) {
+            JSObject err = new JSObject();
+            err.put("ok", false);
+            err.put("error", "Не вказано адресу комп’ютера або дані для передачі.");
+            call.resolve(err);
+            return;
+        }
+
+        LAN_EXECUTOR.execute(() -> {
+            String lastError = "Не вдалося підключитися до комп’ютера через Wi-Fi.";
+            byte[] bodyBytes = payload.getBytes(StandardCharsets.UTF_8);
+
+            for (int i = 0; i < urls.length(); i++) {
+                String baseUrl = urls.optString(i, "").trim().replaceAll("/+$", "");
+                if (baseUrl.isEmpty()) continue;
+
+                HttpURLConnection conn = null;
+                try {
+                    URL parsedBase = new URL(baseUrl);
+                    String protocol = parsedBase.getProtocol();
+                    if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) {
+                        continue;
+                    }
+                    if (!isAllowedLocalHost(parsedBase.getHost())) {
+                        lastError = "Дозволено передачу лише в межах локальної Wi-Fi мережі.";
+                        continue;
+                    }
+
+                    URL endpoint = new URL(baseUrl + "/api/pair");
+                    conn = (HttpURLConnection) endpoint.openConnection();
+                    conn.setConnectTimeout(3500);
+                    conn.setReadTimeout(6000);
+                    conn.setRequestMethod("POST");
+                    conn.setDoOutput(true);
+                    conn.setFixedLengthStreamingMode(bodyBytes.length);
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+
+                    try (OutputStream os = conn.getOutputStream()) {
+                        os.write(bodyBytes);
+                        os.flush();
+                    }
+
+                    int status = conn.getResponseCode();
+                    if (status >= 200 && status < 300) {
+                        StringBuilder sb = new StringBuilder();
+                        try (BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)
+                        )) {
+                            String line;
+                            while ((line = reader.readLine()) != null) {
+                                sb.append(line);
+                            }
+                        } catch (Exception ignored) {}
+
+                        String deviceName = "";
+                        try {
+                            JSONObject respJson = new JSONObject(sb.toString());
+                            deviceName = respJson.optString("deviceName", "");
+                        } catch (Exception ignored) {}
+
+                        JSObject okRes = new JSObject();
+                        okRes.put("ok", true);
+                        okRes.put("url", baseUrl);
+                        if (!deviceName.isEmpty()) {
+                            okRes.put("deviceName", deviceName);
+                        }
+                        call.resolve(okRes);
+                        return;
+                    } else if (status == 401 || status == 403) {
+                        JSObject authErr = new JSObject();
+                        authErr.put("ok", false);
+                        authErr.put("error", "Ключ QR-коду застарів або віджет уже активовано. Натисніть «Оновити QR» на комп’ютері.");
+                        call.resolve(authErr);
+                        return;
+                    } else {
+                        lastError = "Комп’ютер повернув помилку (" + status + ").";
+                    }
+                } catch (Exception e) {
+                    lastError = "Немає з’єднання з комп’ютером. Перевірте, що телефон і ПК у одному Wi-Fi та брандмауер Windows не блокує програму.";
+                } finally {
+                    if (conn != null) {
+                        conn.disconnect();
+                    }
+                }
+            }
+
+            JSObject failRes = new JSObject();
+            failRes.put("ok", false);
+            failRes.put("error", lastError);
+            call.resolve(failRes);
+        });
     }
 }

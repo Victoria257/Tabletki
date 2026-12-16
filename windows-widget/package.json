@@ -1,0 +1,47 @@
+{
+  "name": "tabletky-windows-widget",
+  "version": "1.0.0",
+  "description": "Компактний офлайн-віджет «Таблетки» для робочого столу Windows із підключенням по QR-коду через домашній Wi-Fi.",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "pack:win": "electron-builder --win"
+  },
+  "build": {
+    "appId": "ua.tabletky.widget",
+    "productName": "Таблетки Віджет",
+    "directories": {
+      "output": "dist-win"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "icon.png",
+      "web/**/*"
+    ],
+    "win": {
+      "icon": "icon.png",
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "Tabletky-Widget-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Таблетки Віджет"
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}

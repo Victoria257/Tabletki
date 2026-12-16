@@ -128,6 +128,11 @@ interface TabletkyAlarmPluginInterface {
   shareText(options: { title: string; text: string }): Promise<void>;
   showInfoNotification(options: { alarm: NativeAlarmPayload }): Promise<void>;
   updateWidgetData(options: { snapshot: NativeWidgetSnapshot }): Promise<void>;
+  requestCameraPermission(): Promise<{ granted: boolean }>;
+  sendLocalLanPair(options: {
+    urls: string[];
+    payload: string;
+  }): Promise<{ ok: boolean; url?: string; deviceName?: string; error?: string }>;
   addListener(
     eventName: 'alarmTapped' | 'alarmReceivedInForeground',
     listenerFunc: (alarm: Record<string, unknown>) => void
@@ -297,6 +302,36 @@ export async function shareNativeText(title: string, text: string): Promise<bool
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function requestNativeCameraPermission(): Promise<boolean> {
+  if (!isNativeAndroidApp()) return true;
+  try {
+    const res = await TabletkyAlarm.requestCameraPermission();
+    return Boolean(res?.granted);
+  } catch {
+    return false;
+  }
+}
+
+export async function sendNativeLocalLanPair(
+  urls: string[],
+  payload: string
+): Promise<{ ok: boolean; url?: string; deviceName?: string; error?: string }> {
+  if (!isNativeAndroidApp()) {
+    return { ok: false, error: 'Не нативна платформа Android.' };
+  }
+  try {
+    return await TabletkyAlarm.sendLocalLanPair({ urls, payload });
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Помилка передачі даних по локальній мережі.',
+    };
   }
 }
 

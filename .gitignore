@@ -9,4 +9,7 @@ coverage/
 *.keystore
 *.jks
 android/app/release.keystore
+windows-widget/dist-win/
+windows-widget/web/
+windows-widget/icon.png
 

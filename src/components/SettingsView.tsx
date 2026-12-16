@@ -271,6 +271,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {activeSection === 'widget' && (
         <WidgetSettingsView
+          profiles={profiles}
+          medications={medications}
+          logs={logs}
+          cabinetItems={cabinetItems}
+          cabinetChangelog={cabinetChangelog}
           settings={settings}
           onUpdateSettings={onUpdateSettings}
         />

@@ -1,0 +1,50 @@
+name: Build Windows Widget (.exe)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Install web dependencies & build dist
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+
+      - name: Bundle web dist & icon into windows-widget
+        shell: pwsh
+        run: |
+          if (Test-Path "windows-widget/web") {
+            Remove-Item -Recurse -Force "windows-widget/web"
+          }
+          Copy-Item -Recurse -Force "dist" "windows-widget/web"
+          Copy-Item -Force "public/pwa-512x512.png" "windows-widget/icon.png"
+
+      - name: Install Electron dependencies & build Windows .exe
+        working-directory: windows-widget
+        run: |
+          npm install
+          npm run pack:win
+
+      - name: Upload Windows Widget (.exe)
+        uses: actions/upload-artifact@v6
+        with:
+          name: tabletky-windows-widget
+          path: |
+            windows-widget/dist-win/*.exe
+          retention-days: 90

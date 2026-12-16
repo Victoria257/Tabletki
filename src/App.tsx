@@ -22,6 +22,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { ReminderAlertModal } from './components/ReminderAlertModal';
 import { SettingsView } from './components/SettingsView';
 import { TodayScheduleView } from './components/TodayScheduleView';
+import { WindowsWidgetView } from './components/WindowsWidgetView';
 import { useBodyScrollLock } from './hooks/useBodyScrollLock';
 import { useMedicationStore } from './hooks/useMedicationStore';
 import { CabinetChangeEvent, CabinetItem, Medication, Profile } from './types/medication';
@@ -42,6 +43,19 @@ const NAV_ITEMS: { id: TabId; label: string; icon: typeof ClipboardList }[] = [
 ];
 
 export default function App() {
+  const isDesktopWidgetMode =
+    typeof window !== 'undefined' &&
+    (new URLSearchParams(window.location.search).get('mode') === 'desktop-widget' ||
+      Boolean(window.tabletkyDesktop?.isElectron));
+
+  if (isDesktopWidgetMode) {
+    return <WindowsWidgetView />;
+  }
+
+  return <MainApp />;
+}
+
+function MainApp() {
   const store = useMedicationStore();
 
   const [activeTab, setActiveTab] = useState<TabId>('schedule');

@@ -36,6 +36,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
   const todayKey = getTodayKey();
   const [fromDate, setFromDate] = useState<string>(() => addDays(todayKey, -13));
   const [toDate, setToDate] = useState<string>(() => todayKey);
+  const [selectedPreset, setSelectedPreset] = useState<'7d' | '14d' | '30d' | 'month' | null>('14d');
   const [selectedProfileId, setSelectedProfileId] = useState<string>(
     () => profiles[0]?.id || 'profile-self'
   );
@@ -56,6 +57,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
 
   const applyRangePreset = (preset: '7d' | '14d' | '30d' | 'month') => {
     setStatusMessage(null);
+    setSelectedPreset(preset);
     const today = getTodayKey();
     if (preset === '7d') {
       setFromDate(addDays(today, -6));
@@ -153,16 +155,24 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
               { id: '14d' as const, label: 'Останні 14 днів' },
               { id: '30d' as const, label: 'Останні 30 днів' },
               { id: 'month' as const, label: 'Поточний місяць' },
-            ].map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => applyRangePreset(preset.id)}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/90 text-xs font-semibold text-slate-700 hover:border-[#0D7A72] hover:text-[#0D7A72] active:scale-[0.98] transition"
-              >
-                {preset.label}
-              </button>
-            ))}
+            ].map((preset) => {
+              const isSelected = selectedPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => applyRangePreset(preset.id)}
+                  className={`min-h-[42px] px-3 py-1.5 rounded-xl text-xs transition active:scale-[0.97] ${
+                    isSelected
+                      ? 'bg-[#0D7A72] border border-[#0D7A72] text-white font-bold shadow-xs'
+                      : 'bg-slate-50 border border-slate-200/90 text-slate-700 font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -179,6 +189,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
               onChange={(e) => {
                 if (e.target.value) {
                   setFromDate(e.target.value);
+                  setSelectedPreset(null);
                   setStatusMessage(null);
                 }
               }}
@@ -197,6 +208,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
               onChange={(e) => {
                 if (e.target.value) {
                   setToDate(e.target.value);
+                  setSelectedPreset(null);
                   setStatusMessage(null);
                 }
               }}

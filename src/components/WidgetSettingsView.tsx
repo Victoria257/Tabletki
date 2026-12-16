@@ -1,8 +1,33 @@
-import React, { useState } from 'react';
-import { Check, Clock, LayoutGrid, Pill, Type } from 'lucide-react';
-import { NotificationSettings } from '../types/medication';
+import React, { useMemo, useState } from 'react';
+import {
+  Check,
+  Clock,
+  Info,
+  LayoutGrid,
+  Monitor,
+  Pill,
+  QrCode,
+  Type,
+  X,
+} from 'lucide-react';
+import {
+  CabinetChangeEvent,
+  CabinetItem,
+  DoseLog,
+  Medication,
+  NotificationSettings,
+  Profile,
+} from '../types/medication';
+import { createBackupPayload } from '../utils/backup';
+import { WindowsWidgetPairModal } from './WindowsWidgetPairModal';
+import { WindowsWidgetView } from './WindowsWidgetView';
 
 interface WidgetSettingsViewProps {
+  profiles: Profile[];
+  medications: Medication[];
+  logs: Record<string, DoseLog>;
+  cabinetItems: CabinetItem[];
+  cabinetChangelog: CabinetChangeEvent[];
   settings: NotificationSettings;
   onUpdateSettings: (updates: Partial<NotificationSettings>) => void;
 }
@@ -199,10 +224,31 @@ function normalizeScaleKey(raw: number | undefined): ScaleKey {
 }
 
 export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
+  profiles,
+  medications,
+  logs,
+  cabinetItems,
+  cabinetChangelog,
   settings,
   onUpdateSettings,
 }) => {
   const [previewState, setPreviewState] = useState<'now' | 'overdue'>('now');
+  const [pairModalOpen, setPairModalOpen] = useState(false);
+  const [winPreviewOpen, setWinPreviewOpen] = useState(false);
+  const [showWinGuide, setShowWinGuide] = useState(false);
+
+  const backupPayload = useMemo(
+    () =>
+      createBackupPayload({
+        profiles,
+        medications,
+        logs,
+        cabinetItems,
+        cabinetChangelog,
+        notificationSettings: settings,
+      }),
+    [profiles, medications, logs, cabinetItems, cabinetChangelog, settings]
+  );
 
   const currentScale =
     typeof settings.widgetFontScale === 'number' && Number.isFinite(settings.widgetFontScale)
@@ -537,6 +583,112 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Windows Desktop Widget Pairing & Preview */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
+            <Monitor className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Віджет для комп’ютера (Windows)
+            </h2>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              Окремий компактний віджет на робочий стіл Windows без інтернету. Відскануйте QR-код з віджета — і весь розклад через домашній Wi-Fi з’явиться на ПК. Кнопка <strong>«Вийти»</strong> на віджеті миттєво прибирає всі дані з комп’ютера.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setPairModalOpen(true)}
+            className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <QrCode className="w-4 h-4" />
+            <span>Сканувати QR на ПК</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setWinPreviewOpen(true)}
+            className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <Monitor className="w-4 h-4" />
+            <span>Передогляд віджета ПК</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowWinGuide((prev) => !prev)}
+            aria-expanded={showWinGuide}
+            className={`min-h-[46px] px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition inline-flex items-center gap-1.5 ${
+              showWinGuide
+                ? 'bg-[#E6F4F2] border-[#0D7A72] text-[#0D7A72]'
+                : 'bg-white border-slate-200 text-slate-700 hover:border-[#0D7A72]'
+            }`}
+          >
+            <Info className="w-4 h-4" />
+            <span>Де взяти .exe</span>
+          </button>
+        </div>
+
+        {showWinGuide && (
+          <div className="rounded-xl bg-[#F6FAF9] border border-[#0D7A72]/20 p-3.5 text-xs text-slate-700 space-y-1.5 leading-relaxed">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-bold text-[#0D7A72]">
+                Як встановити віджет на Windows
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowWinGuide(false)}
+                aria-label="Закрити підказку"
+                className="text-slate-500 hover:text-slate-800"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <p>
+              1. У вашому репозиторії на GitHub відкрийте вкладку <strong>Actions → Build Windows Widget</strong> і завантажте готовий архів <strong>tabletky-windows-widget</strong> (файл <strong>.exe</strong>).
+            </p>
+            <p>
+              2. Запустіть програму на комп’ютері — відкриється компактний віджет із QR-кодом (коли він порожній).
+            </p>
+            <p>
+              3. Переконайтеся, що телефон і комп’ютер у одному Wi-Fi, натисніть вище <strong>«Сканувати QR на ПК»</strong> та наведіть камеру на екран комп’ютера.
+            </p>
+          </div>
+        )}
+      </div>
+
+      <WindowsWidgetPairModal
+        isOpen={pairModalOpen}
+        backupPayload={backupPayload}
+        onClose={() => setPairModalOpen(false)}
+      />
+
+      {winPreviewOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Передогляд віджета для Windows"
+        >
+          <div
+            className="fixed inset-0"
+            onClick={() => setWinPreviewOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-[420px]">
+            <WindowsWidgetView
+              previewSourceBackup={backupPayload}
+              isEmbeddedPreview
+              onClosePreview={() => setWinPreviewOpen(false)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
