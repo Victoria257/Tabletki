@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { getProfileDisplayName, useI18n } from '../i18n';
 import { PROFILE_COLOR_STYLES, Profile } from '../types/medication';
 
 export type ProfileAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 interface ProfileAvatarProps {
-  profile: Pick<Profile, 'name' | 'color' | 'avatarUrl'>;
+  profile: Pick<Profile, 'name' | 'color' | 'avatarUrl'> &
+    Partial<Pick<Profile, 'id' | 'relation'>>;
   size?: ProfileAvatarSize;
   inverted?: boolean;
   ring?: boolean;
@@ -35,10 +37,18 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
   ring = false,
   className = '',
 }) => {
+  const { lang } = useI18n();
   const [imgFailed, setImgFailed] = useState(false);
   const style = PROFILE_COLOR_STYLES[profile.color] || PROFILE_COLOR_STYLES.teal;
   const sizeClass = SIZE_CLASSES[size];
   const ringClass = ring ? `ring-2 ring-offset-1 ring-offset-white ${RING_COLORS[profile.color]}` : '';
+  const displayName =
+    profile.id && profile.relation
+      ? getProfileDisplayName(
+          { id: profile.id, name: profile.name, relation: profile.relation },
+          lang
+        )
+      : profile.name;
 
   useEffect(() => {
     setImgFailed(false);
@@ -51,7 +61,7 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
       >
         <img
           src={profile.avatarUrl}
-          alt={profile.name}
+          alt={displayName}
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
           className="w-full h-full object-cover"
@@ -66,7 +76,7 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
         inverted ? 'bg-white/20 text-white' : `${style.bg} ${style.text}`
       } ${ringClass} ${className}`}
     >
-      {(profile.name.trim().slice(0, 1) || '?').toUpperCase()}
+      {(displayName.trim().slice(0, 1) || '?').toUpperCase()}
     </div>
   );
 };

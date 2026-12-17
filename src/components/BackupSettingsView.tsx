@@ -40,6 +40,7 @@ import {
   CabinetSendBackOffer,
 } from './CabinetMergeSummary';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { getAppBrandName, useI18n } from '../i18n';
 
 interface BackupSettingsViewProps {
   profiles: Profile[];
@@ -71,6 +72,8 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
   onImportCabinetItems,
   onApplyCabinetSmartMerge,
 }) => {
+  const { lang, isEn, t } = useI18n();
+  const brandName = getAppBrandName(lang);
   const fullFileInputRef = useRef<HTMLInputElement | null>(null);
   const cabinetFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -108,7 +111,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
       pendingCabinetFile.items,
       pendingCabinetFile.changelog
     );
-  }, [pendingCabinetFile, cabinetItems, cabinetChangelog]);
+  }, [pendingCabinetFile, cabinetItems, cabinetChangelog, lang]);
 
   const activeCabinetItems = useMemo(
     () => cabinetItems.filter((item) => !item.disposedAt),
@@ -130,7 +133,9 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
       const saved = await downloadBackupJSON(payload);
       setBackupMessage({
         type: 'success',
-        text: `Файл «${saved.filename}» збережено в папку «${saved.location}».`,
+        text: isEn
+          ? `File "${saved.filename}" saved to "${saved.location}".`
+          : `Файл «${saved.filename}» збережено в папку «${saved.location}».`,
       });
     } catch (err) {
       setBackupMessage({
@@ -138,7 +143,10 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
         text:
           err instanceof Error
             ? err.message
-            : 'Не вдалося зберегти файл резервної копії. Спробуйте ще раз.',
+            : t(
+                'Не вдалося зберегти файл резервної копії. Спробуйте ще раз.',
+                'Failed to save backup file. Please try again.'
+              ),
       });
     }
   };
@@ -161,7 +169,10 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
         text:
           err instanceof Error
             ? err.message
-            : 'Не вдалося відкрити меню надсилання файлу.',
+            : t(
+                'Не вдалося відкрити меню надсилання файлу.',
+                'Could not open file sharing menu.'
+              ),
       });
     }
   };
@@ -180,7 +191,10 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
       setPendingImport(null);
       setBackupMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Не вдалося прочитати файл JSON.',
+        text:
+          err instanceof Error
+            ? err.message
+            : t('Не вдалося прочитати файл JSON.', 'Failed to read JSON file.'),
       });
     }
   };
@@ -190,7 +204,9 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     onImportBackup(pendingImport.data);
     setBackupMessage({
       type: 'success',
-      text: `Дані успішно перенесено: профілів — ${pendingImport.stats.profilesCount}, ліків — ${pendingImport.stats.medicationsCount}, відміток історії — ${pendingImport.stats.logsCount}.`,
+      text: isEn
+        ? `Data restored: profiles — ${pendingImport.stats.profilesCount}, courses — ${pendingImport.stats.medicationsCount}, history entries — ${pendingImport.stats.logsCount}.`
+        : `Дані успішно перенесено: профілів — ${pendingImport.stats.profilesCount}, ліків — ${pendingImport.stats.medicationsCount}, відміток історії — ${pendingImport.stats.logsCount}.`,
     });
     setPendingImport(null);
   };
@@ -200,21 +216,29 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     setCabinetMessage(null);
     const listToShare = activeCabinetItems;
     if (listToShare.length === 0) {
-      setCabinetMessage({ type: 'error', text: 'Аптечка порожня — немає що поширювати.' });
+      setCabinetMessage({
+        type: 'error',
+        text: t('Аптечка порожня — немає що поширювати.', 'Medicine cabinet is empty — nothing to share.'),
+      });
       return;
     }
     try {
-      const res = await shareCabinetExcelFile(listToShare, 'Усі категорії');
+      const res = await shareCabinetExcelFile(listToShare, t('Усі категорії', 'All categories'));
       if (!res.shared) {
         setCabinetMessage({
           type: 'success',
-          text: `Таблицю Excel «${res.filename}» збережено в «${res.location || 'Завантаження'}».`,
+          text: isEn
+            ? `Excel file "${res.filename}" saved to "${res.location || 'Downloads'}".`
+            : `Таблицю Excel «${res.filename}» збережено в «${res.location || 'Завантаження'}».`,
         });
       }
     } catch (err) {
       setCabinetMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Не вдалося сформувати таблицю Excel.',
+        text:
+          err instanceof Error
+            ? err.message
+            : t('Не вдалося сформувати таблицю Excel.', 'Failed to generate Excel spreadsheet.'),
       });
     }
   };
@@ -222,7 +246,10 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
   const handleShareCabinetBackup = async () => {
     setCabinetMessage(null);
     if (cabinetItems.length === 0) {
-      setCabinetMessage({ type: 'error', text: 'Аптечка порожня — немає що експортувати.' });
+      setCabinetMessage({
+        type: 'error',
+        text: t('Аптечка порожня — немає що експортувати.', 'Medicine cabinet is empty — nothing to export.'),
+      });
       return;
     }
     try {
@@ -230,7 +257,10 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     } catch (err) {
       setCabinetMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Не вдалося експортувати файл аптечки.',
+        text:
+          err instanceof Error
+            ? err.message
+            : t('Не вдалося експортувати файл аптечки.', 'Failed to export cabinet file.'),
       });
     }
   };
@@ -253,7 +283,10 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
       setPendingCabinetFile(null);
       setCabinetMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Не вдалося прочитати файл аптечки.',
+        text:
+          err instanceof Error
+            ? err.message
+            : t('Не вдалося прочитати файл аптечки.', 'Failed to read cabinet file.'),
       });
     }
   };
@@ -275,8 +308,13 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
       setCabinetMessage({
         type: 'success',
         text: plan.hasIncomingChanges
-          ? `Аптечку розумно оновлено (застосовано змін: ${plan.incomingChanges.length}).`
-          : 'Аптечка вже синхронізована — нових змін не знайдено.',
+          ? isEn
+            ? `Cabinet smart-merged (changes applied: ${plan.incomingChanges.length}).`
+            : `Аптечку розумно оновлено (застосовано змін: ${plan.incomingChanges.length}).`
+          : t(
+              'Аптечка вже синхронізована — нових змін не знайдено.',
+              'Cabinet is already in sync — no new changes found.'
+            ),
       });
     }
   };
@@ -290,7 +328,9 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
     );
     setCabinetMessage({
       type: 'success',
-      text: `Аптечку повністю замінено з файлу (${pendingCabinetFile.count} поз.).`,
+      text: isEn
+        ? `Cabinet completely replaced from file (${pendingCabinetFile.count} items).`
+        : `Аптечку повністю замінено з файлу (${pendingCabinetFile.count} поз.).`,
     });
     setPendingCabinetFile(null);
     setSendBackOffer(null);
@@ -306,7 +346,10 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
       setSendBackOffer(null);
       setCabinetMessage({
         type: 'success',
-        text: 'Оновлений файл аптечки підготовлено для надсилання на перший телефон.',
+        text: t(
+          'Оновлений файл аптечки підготовлено для надсилання на перший телефон.',
+          'Updated cabinet file is ready to send back to the first phone.'
+        ),
       });
     } catch (err) {
       setCabinetMessage({
@@ -314,7 +357,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
         text:
           err instanceof Error
             ? err.message
-            : 'Не вдалося відкрити меню надсилання файлу.',
+            : t('Не вдалося відкрити меню надсилання файлу.', 'Could not open file sharing menu.'),
       });
     }
   };
@@ -329,10 +372,13 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Спільна аптечка: обмін та оновлення
+              {t('Спільна аптечка: обмін та оновлення', 'Shared cabinet: share & sync')}
             </h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Надсилайте аптечку рідним через Viber чи Telegram. При імпорті додаток автоматично об&apos;єднує журнал витрат обох телефонів без втрати даних і без дублів.
+              {t(
+                "Надсилайте аптечку рідним через Viber чи Telegram. При імпорті додаток автоматично об'єднує журнал витрат обох телефонів без втрати даних і без дублів.",
+                'Send your medicine cabinet to family via Viber or Telegram. On import, the app automatically merges both usage logs without losing data or creating duplicates.'
+              )}
             </p>
           </div>
         </div>
@@ -343,7 +389,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
           accept=".txt,.json,text/plain,application/json,application/octet-stream,*/*"
           onChange={handleCabinetFileSelected}
           className="hidden"
-          aria-label="Імпортувати файл аптечки"
+          aria-label={t('Імпортувати файл аптечки', 'Import cabinet file')}
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -354,7 +400,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
             className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Share2 className="w-3.5 h-3.5" />
-            <span>Експорт аптечки</span>
+            <span>{t('Експорт аптечки', 'Export cabinet')}</span>
           </button>
 
           <div className="inline-flex items-center gap-1.5">
@@ -364,13 +410,13 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
               className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] transition inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>Імпорт аптечки</span>
+              <span>{t('Імпорт аптечки', 'Import cabinet')}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowCabinetImportInfo((prev) => !prev)}
-              aria-label="Інструкція з імпорту аптечки"
+              aria-label={t('Інструкція з імпорту аптечки', 'Cabinet import guide')}
               aria-expanded={showCabinetImportInfo}
               className={`w-10 h-10 rounded-xl border text-xs font-bold transition flex items-center justify-center shrink-0 ${
                 showCabinetImportInfo
@@ -389,7 +435,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
             className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-slate-800 text-xs font-semibold hover:border-[#0D7A72] hover:text-[#0D7A72] disabled:opacity-50 transition inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Поділитись списком (Excel)</span>
+            <span>{t('Поділитись списком (Excel)', 'Share list (Excel)')}</span>
           </button>
         </div>
 
@@ -398,26 +444,42 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
             <div className="flex items-start justify-between gap-2">
               <p className="font-bold text-[#0D7A72] flex items-center gap-1.5">
                 <Info className="w-4 h-4 shrink-0" />
-                <span>Як працює розумне оновлення аптечки</span>
+                <span>{t('Як працює розумне оновлення аптечки', 'How smart cabinet sync works')}</span>
               </p>
               <button
                 type="button"
                 onClick={() => setShowCabinetImportInfo(false)}
-                aria-label="Закрити підказку"
+                aria-label={t('Закрити підказку', 'Close guide')}
                 className="text-slate-500 hover:text-slate-800 p-0.5"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <p className="leading-relaxed">
-              1. Надішліть файл аптечки через Viber/Telegram і відкрийте його у додатку «Таблетки» (або через кнопку «Імпорт аптечки»).
-            </p>
-            <p className="leading-relaxed">
-              2. Додаток порівняє журнал витрат обох телефонів, покаже короткий підсумок змін і чесно підсумує всі прийняті ліки та поповнення.
-            </p>
-            <p className="leading-relaxed">
-              3. Якщо на другому телефоні теж були зміни, додаток одразу запропонує надіслати оновлений файл назад на перший телефон.
-            </p>
+            {isEn ? (
+              <>
+                <p className="leading-relaxed">
+                  1. Send the cabinet file via Viber/Telegram and open it in {brandName} (or use the “Import cabinet” button).
+                </p>
+                <p className="leading-relaxed">
+                  2. The app compares both phones’ usage logs, shows a short summary of changes, and accurately combines all doses taken and refills.
+                </p>
+                <p className="leading-relaxed">
+                  3. If the second phone also had changes, the app immediately offers to send the merged file back to the first phone.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="leading-relaxed">
+                  1. Надішліть файл аптечки через Viber/Telegram і відкрийте його у додатку «{brandName}» (або через кнопку «Імпорт аптечки»).
+                </p>
+                <p className="leading-relaxed">
+                  2. Додаток порівняє журнал витрат обох телефонів, покаже короткий підсумок змін і чесно підсумує всі прийняті ліки та поповнення.
+                </p>
+                <p className="leading-relaxed">
+                  3. Якщо на другому телефоні теж були зміни, додаток одразу запропонує надіслати оновлений файл назад на перший телефон.
+                </p>
+              </>
+            )}
           </div>
         )}
 
@@ -435,7 +497,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
             className="fixed inset-0 z-[65] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
             role="dialog"
             aria-modal="true"
-            aria-label="Надіслати оновлену аптечку назад"
+            aria-label={t('Надіслати оновлену аптечку назад', 'Send updated cabinet back')}
           >
             <div className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl">
               <CabinetSendBackOffer
@@ -465,7 +527,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setCabinetMessage(null)}
-              aria-label="Закрити повідомлення"
+              aria-label={t('Закрити повідомлення', 'Dismiss message')}
               className="text-current opacity-70 hover:opacity-100"
             >
               <X className="w-3.5 h-3.5" />
@@ -482,10 +544,18 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Перенесення всіх даних та повний бекап
+              {t('Перенесення всіх даних та повний бекап', 'Full backup & data transfer')}
             </h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Копія містить усі профілі, курси ліків, аптечку та історію прийомів у файлі <strong>.txt</strong> (також підтримуються старі файли <strong>.json</strong>). Перешліть файл у Viber чи Telegram, а на іншому телефоні відкрийте його або завантажте кнопкою нижче.
+              {isEn ? (
+                <>
+                  The backup includes all profiles, medication courses, medicine cabinet, and dose history in a <strong>.txt</strong> file (legacy <strong>.json</strong> files are also supported). Send it via Viber or Telegram, then open or load it on another phone.
+                </>
+              ) : (
+                <>
+                  Копія містить усі профілі, курси ліків, аптечку та історію прийомів у файлі <strong>.txt</strong> (також підтримуються старі файли <strong>.json</strong>). Перешліть файл у Viber чи Telegram, а на іншому телефоні відкрийте його або завантажте кнопкою нижче.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -496,7 +566,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
           accept=".txt,.json,text/plain,application/json,application/octet-stream,*/*"
           onChange={handleFullFileSelected}
           className="hidden"
-          aria-label="Обрати файл резервної копії для імпорту"
+          aria-label={t('Обрати файл резервної копії для імпорту', 'Select backup file to import')}
         />
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -506,7 +576,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
             className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <Share2 className="w-4 h-4" />
-            <span>Надіслати файл копії</span>
+            <span>{t('Надіслати файл копії', 'Share backup file')}</span>
           </button>
 
           <button
@@ -515,7 +585,7 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
             className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
-            <span>Зберегти файл (.txt)</span>
+            <span>{t('Зберегти файл (.txt)', 'Save file (.txt)')}</span>
           </button>
 
           <button
@@ -524,22 +594,38 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
             className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <Upload className="w-4 h-4" />
-            <span>Завантажити файл копії</span>
+            <span>{t('Завантажити файл копії', 'Load backup file')}</span>
           </button>
         </div>
 
         {pendingImport && (
           <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 space-y-3">
             <div className="text-xs text-slate-800 space-y-1">
-              <p className="font-bold text-slate-900">Підтвердіть імпорт даних</p>
+              <p className="font-bold text-slate-900">
+                {t('Підтвердіть імпорт даних', 'Confirm data import')}
+              </p>
               <p className="tabular-nums">
-                У файлі знайдено: профілів — <strong>{pendingImport.stats.profilesCount}</strong> ·
-                курсів ліків (разом з архівом) — <strong>{pendingImport.stats.medicationsCount}</strong> ·
-                аптечка — <strong>{pendingImport.stats.cabinetCount}</strong> ·
-                відміток історії — <strong>{pendingImport.stats.logsCount}</strong>.
+                {isEn ? (
+                  <>
+                    Found in file: profiles — <strong>{pendingImport.stats.profilesCount}</strong> ·
+                    courses (incl. archive) — <strong>{pendingImport.stats.medicationsCount}</strong> ·
+                    cabinet — <strong>{pendingImport.stats.cabinetCount}</strong> ·
+                    history entries — <strong>{pendingImport.stats.logsCount}</strong>.
+                  </>
+                ) : (
+                  <>
+                    У файлі знайдено: профілів — <strong>{pendingImport.stats.profilesCount}</strong> ·
+                    курсів ліків (разом з архівом) — <strong>{pendingImport.stats.medicationsCount}</strong> ·
+                    аптечка — <strong>{pendingImport.stats.cabinetCount}</strong> ·
+                    відміток історії — <strong>{pendingImport.stats.logsCount}</strong>.
+                  </>
+                )}
               </p>
               <p className="text-amber-800">
-                Поточні дані на цьому пристрої будуть замінені даними з файлу.
+                {t(
+                  'Поточні дані на цьому пристрої будуть замінені даними з файлу.',
+                  'Current data on this device will be replaced with the data from the file.'
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -548,14 +634,14 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
                 onClick={handleConfirmFullImport}
                 className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition"
               >
-                Замінити та імпортувати
+                {t('Замінити та імпортувати', 'Replace & import')}
               </button>
               <button
                 type="button"
                 onClick={() => setPendingImport(null)}
                 className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
               >
-                Скасувати
+                {t('Скасувати', 'Cancel')}
               </button>
             </div>
           </div>

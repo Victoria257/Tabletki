@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useI18n } from '../i18n';
 
 export interface ConfirmDialogProps {
   isOpen: boolean;
@@ -18,12 +19,15 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   isOpen,
   title,
   message,
-  confirmLabel = 'Так, видалити',
-  cancelLabel = 'Скасувати',
+  confirmLabel,
+  cancelLabel,
   tone = 'danger',
   onConfirm,
   onCancel,
 }) => {
+  const { t } = useI18n();
+  const resolvedConfirmLabel = confirmLabel ?? t('Так, видалити', 'Yes, delete');
+  const resolvedCancelLabel = cancelLabel ?? t('Скасувати', 'Cancel');
   useBodyScrollLock(isOpen);
 
   useEffect(() => {
@@ -95,7 +99,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             onClick={onCancel}
             className="flex-1 min-h-[46px] px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition"
           >
-            {cancelLabel}
+            {resolvedCancelLabel}
           </button>
           <button
             type="button"
@@ -106,7 +110,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 : 'bg-rose-600 hover:bg-rose-700'
             }`}
           >
-            {confirmLabel}
+            {resolvedConfirmLabel}
           </button>
         </div>
       </div>

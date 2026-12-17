@@ -1,3 +1,4 @@
+import { isValidLanguage, tr } from '../i18n';
 import {
   CabinetChangeEvent,
   CabinetItem,
@@ -76,7 +77,10 @@ export async function downloadBackupJSON(
   backup: AppBackupData
 ): Promise<{ filename: string; location: string }> {
   const json = JSON.stringify(backup, null, 2);
-  const filename = `Таблетки-резервна-копія-${getTodayKey()}.txt`;
+  const filename = tr(
+    `Таблетки-резервна-копія-${getTodayKey()}.txt`,
+    `Tabletky-backup-${getTodayKey()}.txt`
+  );
 
   if (isNativeAndroidApp()) {
     return await saveNativeBackupFile(filename, json, 'text/plain');
@@ -91,13 +95,19 @@ export async function downloadBackupJSON(
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  return { filename, location: 'Завантаження (Downloads)' };
+  return { filename, location: tr('Завантаження (Downloads)', 'Downloads') };
 }
 
 export async function shareBackupFile(backup: AppBackupData): Promise<boolean> {
   const json = JSON.stringify(backup, null, 2);
-  const filename = `Таблетки-резервна-копія-${getTodayKey()}.txt`;
-  const title = `Резервна копія «Таблетки» (${getTodayKey()})`;
+  const filename = tr(
+    `Таблетки-резервна-копія-${getTodayKey()}.txt`,
+    `Tabletky-backup-${getTodayKey()}.txt`
+  );
+  const title = tr(
+    `Резервна копія «Таблетки» (${getTodayKey()})`,
+    `Tabletky Backup (${getTodayKey()})`
+  );
 
   if (isNativeAndroidApp()) {
     return await shareNativeFile({
@@ -129,17 +139,26 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
   try {
     parsed = JSON.parse(rawText);
   } catch {
-    throw new Error('Файл пошкоджено або це не коректний JSON.');
+    throw new Error(
+      tr('Файл пошкоджено або це не коректний JSON.', 'The file is damaged or not valid JSON.')
+    );
   }
 
   if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Невірний формат файлу резервної копії.');
+    throw new Error(
+      tr('Невірний формат файлу резервної копії.', 'Invalid backup file format.')
+    );
   }
 
   const obj = parsed as Record<string, unknown>;
 
   if (!Array.isArray(obj.profiles) || !Array.isArray(obj.medications)) {
-    throw new Error('У файлі відсутні списки профілів або ліків.');
+    throw new Error(
+      tr(
+        'У файлі відсутні списки профілів або ліків.',
+        'The file is missing profiles or medications lists.'
+      )
+    );
   }
 
   // Validate & sanitize profiles
@@ -178,7 +197,12 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
   }
 
   if (profiles.length === 0) {
-    throw new Error('У файлі не знайдено жодного коректного профілю.');
+    throw new Error(
+      tr(
+        'У файлі не знайдено жодного коректного профілю.',
+        'No valid profile was found in this file.'
+      )
+    );
   }
 
   const fallbackProfileId = profiles[0].id;
@@ -347,6 +371,7 @@ export function parseAndValidateBackupJSON(rawText: string): ParsedBackupResult 
       hideMedNameInTray: Boolean(ns.hideMedNameInTray),
       largeFont: Boolean(ns.largeFont),
       widgetFontScale,
+      language: isValidLanguage(ns.language) ? ns.language : undefined,
     };
   }
 

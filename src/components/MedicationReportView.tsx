@@ -9,6 +9,7 @@ import {
   Share2,
   X,
 } from 'lucide-react';
+import { getProfileDisplayName, useI18n } from '../i18n';
 import { DoseLog, Medication, Profile } from '../types/medication';
 import { formatFullDateDot } from '../utils/cabinet';
 import {
@@ -33,6 +34,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
   logs,
   now,
 }) => {
+  const { lang, isEn, t } = useI18n();
   const todayKey = getTodayKey();
   const [fromDate, setFromDate] = useState<string>(() => addDays(todayKey, -13));
   const [toDate, setToDate] = useState<string>(() => todayKey);
@@ -76,8 +78,8 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
   };
 
   const profileOptions = useMemo(
-    () => profiles.map((p) => ({ value: p.id, label: p.name })),
-    [profiles]
+    () => profiles.map((p) => ({ value: p.id, label: getProfileDisplayName(p, lang) })),
+    [profiles, lang]
   );
 
   const reportData = useMemo(
@@ -91,7 +93,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
         profileId: activeProfileId,
         now,
       }),
-    [medications, profiles, logs, fromDate, toDate, activeProfileId, now]
+    [medications, profiles, logs, fromDate, toDate, activeProfileId, now, lang]
   );
 
   const handleExport = async (mode: ReportDeliveryMode) => {
@@ -106,12 +108,16 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
       if (!res.shared) {
         setStatusMessage({
           type: 'success',
-          text: `Файл «${res.filename}» збережено в «${res.location || 'Завантаження'}».`,
+          text: isEn
+            ? `File "${res.filename}" saved to "${res.location || 'Downloads'}".`
+            : `Файл «${res.filename}» збережено в «${res.location || 'Завантаження'}».`,
         });
       } else {
         setStatusMessage({
           type: 'success',
-          text: `Звіт «${res.filename}» підготовлено до надсилання.`,
+          text: isEn
+            ? `Report "${res.filename}" is ready to share.`
+            : `Звіт «${res.filename}» підготовлено до надсилання.`,
         });
       }
     } catch (err) {
@@ -120,7 +126,10 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
         text:
           err instanceof Error
             ? err.message
-            : 'Не вдалося сформувати файл звіту. Спробуйте ще раз.',
+            : t(
+                'Не вдалося сформувати файл звіту. Спробуйте ще раз.',
+                'Failed to generate report file. Please try again.'
+              ),
       });
     } finally {
       setIsExporting(false);
@@ -136,10 +145,13 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Звіт про прийом ліків для лікаря
+              {t('Звіт про прийом ліків для лікаря', 'Medication report for your doctor')}
             </h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Оберіть потрібний діапазон дат та зручний формат — у документ потраплять усі призначення, дозування та фактичні відмітки прийомів (навіть завершених чи поставлених на паузу курсів).
+              {t(
+                'Оберіть потрібний діапазон дат та зручний формат — у документ потраплять усі призначення, дозування та фактичні відмітки прийомів (навіть завершених чи поставлених на паузу курсів).',
+                'Select a date range and format — the report includes all medications, dosages, and recorded doses (even for finished or paused courses).'
+              )}
             </p>
           </div>
         </div>
@@ -147,14 +159,14 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
         {/* Date presets */}
         <div className="space-y-2">
           <span className="block text-xs font-bold uppercase tracking-wider text-slate-500">
-            Швидкий вибір періоду
+            {t('Швидкий вибір періоду', 'Quick range')}
           </span>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[
-              { id: '7d' as const, label: 'Останні 7 днів' },
-              { id: '14d' as const, label: 'Останні 14 днів' },
-              { id: '30d' as const, label: 'Останні 30 днів' },
-              { id: 'month' as const, label: 'Поточний місяць' },
+              { id: '7d' as const, label: t('Останні 7 днів', 'Last 7 days') },
+              { id: '14d' as const, label: t('Останні 14 днів', 'Last 14 days') },
+              { id: '30d' as const, label: t('Останні 30 днів', 'Last 30 days') },
+              { id: 'month' as const, label: t('Поточний місяць', 'This month') },
             ].map((preset) => {
               const isSelected = selectedPreset === preset.id;
               return (
@@ -180,7 +192,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <label htmlFor="report-from-date" className="block text-xs font-semibold text-slate-700">
-              Дата початку (Від)
+              {t('Дата початку (Від)', 'Start date (From)')}
             </label>
             <input
               id="report-from-date"
@@ -199,7 +211,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
 
           <div className="space-y-1.5">
             <label htmlFor="report-to-date" className="block text-xs font-semibold text-slate-700">
-              Дата завершення (До)
+              {t('Дата завершення (До)', 'End date (To)')}
             </label>
             <input
               id="report-to-date"
@@ -221,11 +233,11 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
         {profiles.length > 1 && (
           <div className="space-y-1.5">
             <label htmlFor="report-profile-select" className="block text-xs font-semibold text-slate-700">
-              Оберіть людину для звіту (формується окремо)
+              {t('Оберіть людину для звіту (формується окремо)', 'Select person for report (per person)')}
             </label>
             <SelectDropdown
               id="report-profile-select"
-              ariaLabel="Оберіть людину для звіту"
+              ariaLabel={t('Оберіть людину для звіту', 'Select person for report')}
               value={activeProfileId}
               options={profileOptions}
               onChange={(val) => {
@@ -239,7 +251,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
         {/* Format choice: PDF or Excel */}
         <div className="space-y-2">
           <span className="block text-xs font-semibold text-slate-700">
-            Формат файлу
+            {t('Формат файлу', 'File format')}
           </span>
           <div className="grid grid-cols-2 gap-2.5">
             <button
@@ -261,7 +273,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
               <div className="min-w-0">
                 <p className="text-sm font-bold leading-tight">PDF (.pdf)</p>
                 <p className="text-[11px] opacity-80 leading-tight mt-0.5">
-                  Для лікаря та друку
+                  {t('Для лікаря та друку', 'For doctor & printing')}
                 </p>
               </div>
             </button>
@@ -285,7 +297,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
               <div className="min-w-0">
                 <p className="text-sm font-bold leading-tight">Excel (.xlsx)</p>
                 <p className="text-[11px] opacity-80 leading-tight mt-0.5">
-                  Таблиці по днях
+                  {t('Таблиці по днях', 'Day-by-day tables')}
                 </p>
               </div>
             </button>
@@ -296,11 +308,11 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
         <div className="rounded-2xl bg-[#F6FAF9] border border-[#0D7A72]/20 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#0D7A72]">
-              Попередній перегляд ({formatFullDateDot(reportData.fromDate)} — {formatFullDateDot(reportData.toDate)})
+              {t('Попередній перегляд', 'Preview')} ({formatFullDateDot(reportData.fromDate)} — {formatFullDateDot(reportData.toDate)})
             </span>
             {reportData.adherencePercent !== null && (
               <span className="text-xs font-bold text-slate-800 tabular-nums">
-                Дотримання: {reportData.adherencePercent}%
+                {t('Дотримання:', 'Adherence:')} {reportData.adherencePercent}%
               </span>
             )}
           </div>
@@ -310,19 +322,25 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
               <p className="text-lg font-extrabold text-slate-900 tabular-nums">
                 {reportData.totalCourses}
               </p>
-              <p className="text-[11px] font-medium text-slate-500">Препаратів</p>
+              <p className="text-[11px] font-medium text-slate-500">
+                {t('Препаратів', 'Medications')}
+              </p>
             </div>
             <div className="rounded-xl bg-white border border-slate-200/80 px-2.5 py-2">
               <p className="text-lg font-extrabold text-emerald-700 tabular-nums">
                 {reportData.takenCount}
               </p>
-              <p className="text-[11px] font-medium text-slate-500">Прийнято</p>
+              <p className="text-[11px] font-medium text-slate-500">
+                {t('Прийнято', 'Taken')}
+              </p>
             </div>
             <div className="rounded-xl bg-white border border-slate-200/80 px-2.5 py-2">
               <p className="text-lg font-extrabold text-rose-700 tabular-nums">
                 {reportData.missedCount}
               </p>
-              <p className="text-[11px] font-medium text-slate-500">Пропущено</p>
+              <p className="text-[11px] font-medium text-slate-500">
+                {t('Пропущено', 'Missed')}
+              </p>
             </div>
           </div>
 
@@ -365,13 +383,18 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
               ))}
               {reportData.days.length > 4 && (
                 <p className="text-[11px] font-medium text-slate-500 pt-1 border-t border-slate-100">
-                  ...та ще {reportData.days.length - 4} дн. у сформованому файлі
+                  {isEn
+                    ? `...and ${reportData.days.length - 4} more days in the exported file`
+                    : `...та ще ${reportData.days.length - 4} дн. у сформованому файлі`}
                 </p>
               )}
             </div>
           ) : (
             <p className="text-xs text-slate-500 bg-white rounded-xl border border-slate-200/80 px-3 py-2.5">
-              За обраний діапазон дат немає записів про прийом ліків.
+              {t(
+                'За обраний діапазон дат немає записів про прийом ліків.',
+                'No medication records found for the selected date range.'
+              )}
             </p>
           )}
         </div>
@@ -387,7 +410,9 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
             <Share2 className="w-4 h-4" />
             <span>
               {isExporting
-                ? 'Формуємо звіт...'
+                ? t('Формуємо звіт...', 'Generating report...')
+                : isEn
+                ? `Generate & share (${format === 'pdf' ? 'PDF' : 'Excel'})`
                 : `Сформувати та надіслати (${format === 'pdf' ? 'PDF' : 'Excel'})`}
             </span>
           </button>
@@ -399,7 +424,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
             className="min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 disabled:opacity-50 active:scale-[0.98] transition inline-flex items-center justify-center gap-2"
           >
             <Download className="w-4 h-4" />
-            <span>Зберегти файл</span>
+            <span>{t('Зберегти файл', 'Save file')}</span>
           </button>
         </div>
 
@@ -421,7 +446,7 @@ export const MedicationReportView: React.FC<MedicationReportViewProps> = ({
             <button
               type="button"
               onClick={() => setStatusMessage(null)}
-              aria-label="Закрити повідомлення"
+              aria-label={t('Закрити повідомлення', 'Dismiss message')}
               className="text-current opacity-70 hover:opacity-100"
             >
               <X className="w-3.5 h-3.5" />

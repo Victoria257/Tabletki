@@ -84,6 +84,7 @@ export interface NotificationSettings {
   hideMedNameInTray?: boolean;
   largeFont?: boolean;
   widgetFontScale?: number;
+  language?: 'uk' | 'en';
 }
 
 export interface ActiveAlert {

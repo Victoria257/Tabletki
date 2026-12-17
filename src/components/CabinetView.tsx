@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { getCategoryDisplayLabel, useI18n } from '../i18n';
 import {
   CabinetAlert,
   CabinetItem,
@@ -70,6 +71,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   onAddCategory,
   onDeleteCategory,
 }) => {
+  const { lang, isEn, t } = useI18n();
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<CabinetSortBy>('urgency');
   const [showAddCategory, setShowAddCategory] = useState(false);
@@ -129,9 +131,9 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       const count = activeCabinetItems.filter(
         (i) => getCabinetItemCategory(i).toLocaleLowerCase('uk') === catLower
       ).length;
-      return { value: cat, label: cat, count };
+      return { value: cat, label: getCategoryDisplayLabel(cat, lang), count };
     });
-  }, [categories, activeCabinetItems]);
+  }, [categories, activeCabinetItems, lang]);
 
   const uncategorizedCount = useMemo(
     () => activeCabinetItems.filter((i) => !getCabinetItemCategory(i)).length,
@@ -148,11 +150,14 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       }
     }
     if (q) {
-      const hay = `${item.name} ${item.purpose} ${itemCategory} ${item.warnings || ''} ${item.notes || ''}`.toLowerCase();
+      const displayCategory = getCategoryDisplayLabel(itemCategory, lang);
+      const hay = `${item.name} ${item.purpose} ${itemCategory} ${displayCategory} ${item.warnings || ''} ${item.notes || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   };
+
+  const sortLocale = isEn ? 'en' : 'uk';
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -160,14 +165,14 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       .filter((item) => matchesFilterAndSearch(item, q))
       .sort((a, b) => {
         if (sortBy === 'name') {
-          return a.name.localeCompare(b.name, 'uk');
+          return a.name.localeCompare(b.name, sortLocale);
         }
         if (sortBy === 'category') {
-          const catA = getCabinetItemCategory(a) || '\uffff';
-          const catB = getCabinetItemCategory(b) || '\uffff';
-          const cmp = catA.localeCompare(catB, 'uk');
+          const catA = getCategoryDisplayLabel(getCabinetItemCategory(a), lang) || '\uffff';
+          const catB = getCategoryDisplayLabel(getCabinetItemCategory(b), lang) || '\uffff';
+          const cmp = catA.localeCompare(catB, sortLocale);
           if (cmp !== 0) return cmp;
-          return a.name.localeCompare(b.name, 'uk');
+          return a.name.localeCompare(b.name, sortLocale);
         }
         // Default ('urgency'): expired and critical items float to top
         const expA = getEffectiveExpiryInfo(a, todayKey);
@@ -176,9 +181,9 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         if (rankMap[expA.urgency] !== rankMap[expB.urgency]) {
           return rankMap[expA.urgency] - rankMap[expB.urgency];
         }
-        return a.name.localeCompare(b.name, 'uk');
+        return a.name.localeCompare(b.name, sortLocale);
       });
-  }, [activeCabinetItems, categoryFilter, sortBy, searchQuery, todayKey]);
+  }, [activeCabinetItems, categoryFilter, sortBy, searchQuery, todayKey, lang, sortLocale]);
 
   const filteredDisposedItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -188,9 +193,9 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         const da = a.disposedAt || '';
         const db = b.disposedAt || '';
         if (da !== db) return db.localeCompare(da);
-        return a.name.localeCompare(b.name, 'uk');
+        return a.name.localeCompare(b.name, sortLocale);
       });
-  }, [disposedCabinetItems, categoryFilter, searchQuery]);
+  }, [disposedCabinetItems, categoryFilter, searchQuery, lang, sortLocale]);
 
   const handleAddCustomCategory = () => {
     const created = onAddCategory(newCategoryInput);
@@ -236,7 +241,9 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
     if (expandedId === item.id) setExpandedId(null);
     setStatusMessage({
       type: 'success',
-      text: `Препарат «${item.name}» позначено як утилізований.`,
+      text: isEn
+        ? `"${item.name}" marked as disposed.`
+        : `Препарат «${item.name}» позначено як утилізований.`,
     });
   };
 
@@ -263,25 +270,37 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
 
   const categoryDropdownOptions = useMemo(
     () => [
-      { value: 'all', label: `Усі категорії (${activeCabinetItems.length})` },
+      {
+        value: 'all',
+        label: isEn
+          ? `All categories (${activeCabinetItems.length})`
+          : `Усі категорії (${activeCabinetItems.length})`,
+      },
       ...categoryOptions.map((opt) => ({
         value: opt.value,
         label: `${opt.label} (${opt.count})`,
       })),
       ...(uncategorizedCount > 0
-        ? [{ value: 'uncategorized', label: `Без категорії (${uncategorizedCount})` }]
+        ? [
+            {
+              value: 'uncategorized',
+              label: isEn
+                ? `Uncategorized (${uncategorizedCount})`
+                : `Без категорії (${uncategorizedCount})`,
+            },
+          ]
         : []),
     ],
-    [activeCabinetItems.length, categoryOptions, uncategorizedCount]
+    [activeCabinetItems.length, categoryOptions, uncategorizedCount, isEn]
   );
 
   const sortDropdownOptions = useMemo(
     () => [
-      { value: 'urgency', label: 'Сортування: за терміном дії' },
-      { value: 'name', label: 'Сортування: за назвою (А–Я)' },
-      { value: 'category', label: 'Сортування: за категорією' },
+      { value: 'urgency', label: isEn ? 'Sort: by expiry date' : 'Сортування: за терміном дії' },
+      { value: 'name', label: isEn ? 'Sort: by name (A–Z)' : 'Сортування: за назвою (А–Я)' },
+      { value: 'category', label: isEn ? 'Sort: by category' : 'Сортування: за категорією' },
     ],
-    []
+    [isEn]
   );
 
   return (
@@ -290,10 +309,13 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Аптечка
+            {t('Аптечка', 'Medicine cabinet')}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Запаси ліків, терміни придатності та фото рецептів.
+            {t(
+              'Запаси ліків, терміни придатності та фото рецептів.',
+              'Medication stock, expiry dates, and prescription photos.'
+            )}
           </p>
         </div>
 
@@ -303,7 +325,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
           className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
-          <span>В аптечку</span>
+          <span>{t('В аптечку', 'Add item')}</span>
         </button>
       </div>
 
@@ -318,7 +340,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
           >
             <span className="flex items-center gap-2 min-w-0">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>Потребує уваги ({cabinetAlerts.length})</span>
+              <span>{t('Потребує уваги', 'Needs attention')} ({cabinetAlerts.length})</span>
             </span>
             {alertsCollapsed ? (
               <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
@@ -359,14 +381,17 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Пошук за назвою, призначенням або застереженням..."
+            placeholder={t(
+              'Пошук за назвою, призначенням або застереженням...',
+              'Search by name, purpose, or warning...'
+            )}
             className="w-full min-h-[44px] pl-10 pr-9 rounded-xl bg-white border border-slate-200/80 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/15 transition"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              aria-label="Очистити пошук"
+              aria-label={t('Очистити пошук', 'Clear search')}
               className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 flex items-center justify-center"
             >
               <X className="w-4 h-4" />
@@ -392,7 +417,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             <button
               type="button"
               onClick={() => setStatusMessage(null)}
-              aria-label="Закрити повідомлення"
+              aria-label={t('Закрити повідомлення', 'Dismiss message')}
               className="text-current opacity-70 hover:opacity-100"
             >
               <X className="w-3.5 h-3.5" />
@@ -406,7 +431,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-6 flex items-center gap-1.5">
             <SelectDropdown
-              ariaLabel="Фільтр за категорією"
+              ariaLabel={t('Фільтр за категорією', 'Filter by category')}
               value={categoryFilter}
               options={categoryDropdownOptions}
               onChange={(val) => setCategoryFilter(val)}
@@ -417,7 +442,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             <button
               type="button"
               onClick={() => setShowAddCategory((prev) => !prev)}
-              aria-label="Додати свою категорію"
+              aria-label={t('Додати свою категорію', 'Add custom category')}
               aria-expanded={showAddCategory}
               className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 showAddCategory
@@ -426,13 +451,13 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
               }`}
             >
               <Plus className="w-4 h-4" />
-              <span>Категорія</span>
+              <span>{t('Категорія', 'Category')}</span>
             </button>
           </div>
 
           <div className="sm:col-span-6">
             <SelectDropdown
-              ariaLabel="Сортування списку"
+              ariaLabel={t('Сортування списку', 'Sort list')}
               value={sortBy}
               options={sortDropdownOptions}
               onChange={(val) => setSortBy(val as CabinetSortBy)}
@@ -454,7 +479,10 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                     handleAddCustomCategory();
                   }
                 }}
-                placeholder="Назва нової категорії (напр.: Вітаміни, Серце, Алергія)"
+                placeholder={t(
+                  'Назва нової категорії (напр.: Вітаміни, Серце, Алергія)',
+                  'New category name (e.g., Vitamins, Heart, Allergy)'
+                )}
                 maxLength={60}
                 className="flex-1 min-h-[40px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none"
               />
@@ -464,13 +492,15 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                 disabled={!newCategoryInput.trim()}
                 className="min-h-[40px] px-3.5 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] disabled:opacity-50 transition whitespace-nowrap"
               >
-                Додати
+                {t('Додати', 'Add')}
               </button>
             </div>
 
             {customCategories.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[11px] text-slate-500 mr-1">Ваші категорії:</span>
+                <span className="text-[11px] text-slate-500 mr-1">
+                  {t('Ваші категорії:', 'Your categories:')}
+                </span>
                 {customCategories.map((cat) => (
                   <span
                     key={cat}
@@ -482,7 +512,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                       onClick={() =>
                         setPendingConfirm({ kind: 'delete-category', category: cat })
                       }
-                      aria-label={`Видалити категорію ${cat}`}
+                      aria-label={isEn ? `Delete category ${cat}` : `Видалити категорію ${cat}`}
                       className="w-5 h-5 rounded hover:bg-rose-100 hover:text-rose-700 flex items-center justify-center transition"
                     >
                       <X className="w-3 h-3" />
@@ -502,12 +532,20 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             <BriefcaseMedical className="w-6 h-6" />
           </div>
           <h2 className="text-base font-bold text-slate-900 mt-4">
-            {activeCabinetItems.length === 0 ? 'В аптечці немає активних ліків' : 'За цим фільтром нічого не знайдено'}
+            {activeCabinetItems.length === 0
+              ? t('В аптечці немає активних ліків', 'No active items in cabinet')
+              : t('За цим фільтром нічого не знайдено', 'Nothing matches this filter')}
           </h2>
           <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto leading-relaxed">
             {activeCabinetItems.length === 0
-              ? 'Додайте наявні вдома ліки, терміни придатності та фото рецептів — додаток сам нагадає про закінчення строку дії та запасів.'
-              : 'Спробуйте обрати іншу категорію або очистити пошук.'}
+              ? t(
+                  'Додайте наявні вдома ліки, терміни придатності та фото рецептів — додаток сам нагадає про закінчення строку дії та запасів.',
+                  'Add home medications, expiry dates, and prescription photos — the app will remind you before they expire or run out.'
+                )
+              : t(
+                  'Спробуйте обрати іншу категорію або очистити пошук.',
+                  'Try choosing a different category or clearing your search.'
+                )}
           </p>
           {activeCabinetItems.length === 0 && (
             <button
@@ -516,7 +554,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
               className="mt-5 inline-flex items-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] transition"
             >
               <Plus className="w-4 h-4" />
-              <span>Додати препарат</span>
+              <span>{t('Додати препарат', 'Add medication')}</span>
             </button>
           )}
         </div>
@@ -529,7 +567,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             const afterOpenLabel = getAfterOpeningLabel(item);
             const hasAfterOpeningRule = Boolean(item.afterOpeningValue && item.afterOpeningValue > 0);
             const stockInfo = getCabinetStockInfo(item, medications, todayKey);
-            const categoryLabel = getCabinetItemCategory(item);
+            const categoryLabel = getCategoryDisplayLabel(getCabinetItemCategory(item), lang);
 
             return (
               <div
@@ -573,7 +611,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                        aria-label={isExpanded ? 'Згорнути' : 'Детальніше'}
+                        aria-label={isExpanded ? t('Згорнути', 'Collapse') : t('Детальніше', 'Details')}
                         className="min-w-[32px] min-h-[32px] -mr-1 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition"
                       >
                         {isExpanded ? (
@@ -623,8 +661,11 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                               }
                             >
                               {stockInfo.lowStockMilestone === 0
-                                ? 'Закінчилися'
-                                : `Вистачить на ~${formatDaysUk(Math.max(1, stockInfo.wholeDaysRemaining))}`}
+                                ? t('Закінчилися', 'Out of stock')
+                                : t(
+                                    `Вистачить на ~${formatDaysUk(Math.max(1, stockInfo.wholeDaysRemaining))}`,
+                                    `~${formatDaysUk(Math.max(1, stockInfo.wholeDaysRemaining))} left`
+                                  )}
                             </span>
                           </>
                         )}
@@ -647,7 +688,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                             className="min-h-[34px] px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 active:scale-[0.97] transition inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Утилізовано</span>
+                            <span>{t('Утилізовано', 'Disposed')}</span>
                           </button>
                         )}
                         {hasAfterOpeningRule && (
@@ -669,7 +710,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                             >
                               <Check className="w-3 h-3" strokeWidth={3} />
                             </span>
-                            <span>Розпаковано</span>
+                            <span>{t('Розпаковано', 'Opened')}</span>
                           </button>
                         )}
                       </div>
@@ -683,7 +724,9 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                     {/* Stock stepper + quick stats */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="text-xs font-medium text-slate-500">Наявна кількість</p>
+                        <p className="text-xs font-medium text-slate-500">
+                          {t('Наявна кількість', 'Available quantity')}
+                        </p>
                         <p className="text-base font-bold text-slate-900 tabular-nums">
                           {formatQuantityWithUnit(item.quantity, item.unit)}
                         </p>
@@ -693,7 +736,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onAdjustQuantity(item.id, -1)}
-                          aria-label="Зменшити кількість на 1"
+                          aria-label={t('Зменшити кількість на 1', 'Decrease quantity by 1')}
                           className="min-w-[40px] min-h-[40px] rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center justify-center transition"
                         >
                           <Minus className="w-4 h-4" />
@@ -701,7 +744,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onAdjustQuantity(item.id, 1)}
-                          aria-label="Збільшити кількість на 1"
+                          aria-label={t('Збільшити кількість на 1', 'Increase quantity by 1')}
                           className="min-w-[40px] min-h-[40px] rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center justify-center transition"
                         >
                           <Plus className="w-4 h-4" />
@@ -712,33 +755,43 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                     {/* All entered dates & shelf life details */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                       <div className="rounded-xl bg-white border border-slate-200/70 p-3 space-y-1">
-                        <span className="text-slate-500 block">Категорія</span>
+                        <span className="text-slate-500 block">{t('Категорія', 'Category')}</span>
                         <span className="font-semibold text-slate-900 block">
-                          {categoryLabel || 'Без категорії'}
+                          {categoryLabel || t('Без категорії', 'Uncategorized')}
                         </span>
                       </div>
 
                       <div className="rounded-xl bg-white border border-slate-200/70 p-3 space-y-1">
-                        <span className="text-slate-500 block">Термін споживання до</span>
+                        <span className="text-slate-500 block">
+                          {t('Термін споживання до', 'Expiration date')}
+                        </span>
                         <span className="font-mono font-semibold text-slate-900 tabular-nums block">
                           {expiry.generalExpiryDate
                             ? formatFullDateDot(expiry.generalExpiryDate)
-                            : 'Не вказано'}
+                            : t('Не вказано', 'Not specified')}
                         </span>
                       </div>
 
                       {afterOpenLabel && (
                         <div className="rounded-xl bg-white border border-slate-200/70 p-3 space-y-1">
-                          <span className="text-slate-500 block">Після розпечатування</span>
+                          <span className="text-slate-500 block">
+                            {t('Після розпечатування', 'After opening')}
+                          </span>
                           <span className="font-semibold text-slate-900 block">
                             {afterOpenLabel}
                             {item.openedAt
-                              ? ` · відкрито ${formatFullDateDot(item.openedAt)}`
-                              : ' · ще не розпаковано'}
+                              ? t(
+                                  ` · відкрито ${formatFullDateDot(item.openedAt)}`,
+                                  ` · opened ${formatFullDateDot(item.openedAt)}`
+                                )
+                              : t(' · ще не розпаковано', ' · unopened')}
                           </span>
                           {expiry.afterOpeningExpiryDate && (
                             <span className="text-[11px] font-mono text-[#0D7A72] font-semibold block">
-                              Дійсний до {formatFullDateDot(expiry.afterOpeningExpiryDate)}
+                              {t(
+                                `Дійсний до ${formatFullDateDot(expiry.afterOpeningExpiryDate)}`,
+                                `Valid until ${formatFullDateDot(expiry.afterOpeningExpiryDate)}`
+                              )}
                             </span>
                           )}
                         </div>
@@ -756,7 +809,9 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                         >
                           <span className="text-slate-600 flex items-center gap-1">
                             <CalendarClock className="w-3.5 h-3.5" />
-                            <span>Фактичний термін (раніший)</span>
+                            <span>
+                              {t('Фактичний термін (раніший)', 'Effective expiry (earlier date)')}
+                            </span>
                           </span>
                           <span
                             className={`font-bold block tabular-nums ${
@@ -764,7 +819,9 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                             }`}
                           >
                             {formatFullDateDot(expiry.effectiveExpiryDate)}
-                            {expiry.source === 'after_opening' ? ' (після розпаковки)' : ''}
+                            {expiry.source === 'after_opening'
+                              ? t(' (після розпаковки)', ' (after opening)')
+                              : ''}
                           </span>
                           {expiryLabel && (
                             <span
@@ -783,7 +840,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                       <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 space-y-1">
                         <p className="font-bold flex items-center gap-1.5 text-rose-700">
                           <AlertTriangle className="w-3.5 h-3.5" />
-                          <span>Застереження</span>
+                          <span>{t('Застереження', 'Warnings')}</span>
                         </p>
                         <p className="leading-relaxed">{item.warnings}</p>
                       </div>
@@ -791,7 +848,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
 
                     {item.notes && (
                       <div className="rounded-xl bg-white border border-slate-200/70 p-3 text-xs text-slate-700 space-y-1">
-                        <p className="font-semibold text-slate-500">Примітки</p>
+                        <p className="font-semibold text-slate-500">{t('Примітки', 'Notes')}</p>
                         <p className="leading-relaxed whitespace-pre-line">{item.notes}</p>
                       </div>
                     )}
@@ -800,7 +857,10 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                     {item.photos && item.photos.length > 0 && (
                       <div className="space-y-1.5">
                         <p className="text-xs font-semibold text-slate-600">
-                          Фото препарату / рецепта ({item.photos.length})
+                          {t(
+                            `Фото препарату / рецепта (${item.photos.length})`,
+                            `Medication / prescription photos (${item.photos.length})`
+                          )}
                         </p>
                         <div className="grid grid-cols-3 gap-2">
                           {item.photos.map((photoSrc, idx) => (
@@ -812,7 +872,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                             >
                               <img
                                 src={photoSrc}
-                                alt={`${item.name} — фото ${idx + 1}`}
+                                alt={t(`${item.name} — фото ${idx + 1}`, `${item.name} — photo ${idx + 1}`)}
                                 referrerPolicy="no-referrer"
                                 className="w-full h-full object-cover"
                               />
@@ -830,7 +890,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                         className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition inline-flex items-center gap-1.5"
                       >
                         <Pill className="w-3.5 h-3.5" />
-                        <span>Додати в розклад</span>
+                        <span>{t('Додати в розклад', 'Add to schedule')}</span>
                       </button>
 
                       <button
@@ -839,7 +899,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                         className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition inline-flex items-center gap-1.5"
                       >
                         <Pencil className="w-3.5 h-3.5" />
-                        <span>Редагувати</span>
+                        <span>{t('Редагувати', 'Edit')}</span>
                       </button>
 
                       <button
@@ -852,7 +912,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                         }`}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Утилізовано</span>
+                        <span>{t('Утилізовано', 'Disposed')}</span>
                       </button>
 
                       <button
@@ -861,7 +921,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                         className="min-h-[40px] px-3 py-2 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Видалити</span>
+                        <span>{t('Видалити', 'Delete')}</span>
                       </button>
                     </div>
                   </div>
@@ -872,7 +932,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         </div>
       )}
 
-      {/* Disposed (Утилізовані) collapsible section at the bottom of the cabinet list */}
+      {/* Disposed collapsible section at the bottom of the cabinet list */}
       {filteredDisposedItems.length > 0 && (
         <div className="rounded-2xl bg-slate-100 border border-slate-200/90 overflow-hidden">
           <button
@@ -883,7 +943,12 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
           >
             <span className="flex items-center gap-2 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-slate-500 shrink-0" />
-              <span>Утилізовані ({filteredDisposedItems.length})</span>
+              <span>
+                {t(
+                  `Утилізовані (${filteredDisposedItems.length})`,
+                  `Disposed (${filteredDisposedItems.length})`
+                )}
+              </span>
             </span>
             {disposedCollapsed ? (
               <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
@@ -895,7 +960,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
           {!disposedCollapsed && (
             <div className="px-3 pb-3 space-y-2">
               {filteredDisposedItems.map((item) => {
-                const categoryLabel = getCabinetItemCategory(item);
+                const categoryLabel = getCategoryDisplayLabel(getCabinetItemCategory(item), lang);
                 return (
                   <div
                     key={item.id}
@@ -907,7 +972,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                           {item.name}
                         </h3>
                         <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-300/80 text-slate-700 text-[11px] font-semibold whitespace-nowrap">
-                          Утилізовано
+                          {t('Утилізовано', 'Disposed')}
                           {item.disposedAt ? ` · ${formatFullDateDot(item.disposedAt)}` : ''}
                         </span>
                       </div>
@@ -935,7 +1000,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                       className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-rose-700 text-xs font-semibold hover:bg-rose-50 hover:border-rose-200 active:scale-[0.97] transition inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Видалити</span>
+                      <span>{t('Видалити', 'Delete')}</span>
                     </button>
                   </div>
                 );
@@ -966,7 +1031,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                 </div>
                 <div>
                   <h3 id="unpack-dialog-title" className="text-base font-bold text-slate-900">
-                    Дата розпаковки
+                    {t('Дата розпаковки', 'Opening date')}
                   </h3>
                   <p className="text-xs text-slate-500">{unpackingItem.name}</p>
                 </div>
@@ -974,7 +1039,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
               <button
                 type="button"
                 onClick={() => setUnpackingItem(null)}
-                aria-label="Закрити"
+                aria-label={t('Закрити', 'Close')}
                 className="min-w-[40px] min-h-[40px] -mr-2 rounded-xl text-slate-500 hover:bg-slate-100 flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
@@ -983,7 +1048,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
 
             <div className="space-y-1.5">
               <label htmlFor="unpack-date-input" className="block text-sm font-semibold text-slate-800">
-                Коли розпечатали упаковку?
+                {t('Коли розпечатали упаковку?', 'When was the package opened?')}
               </label>
               <input
                 id="unpack-date-input"
@@ -995,7 +1060,10 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-sm font-semibold text-slate-900 tabular-nums focus:bg-white focus:border-[#0D7A72] focus:outline-none"
               />
               <p className="text-xs text-slate-500">
-                Термін після розпечатування: {getAfterOpeningLabel(unpackingItem)}. Програма візьме до уваги раніший із двох термінів.
+                {t(
+                  `Термін після розпечатування: ${getAfterOpeningLabel(unpackingItem)}. Програма візьме до уваги раніший із двох термінів.`,
+                  `Shelf life after opening: ${getAfterOpeningLabel(unpackingItem)}. The app will use whichever date comes first.`
+                )}
               </p>
             </div>
 
@@ -1006,14 +1074,14 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                   onClick={handleClearUnpack}
                   className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 transition"
                 >
-                  Зняти галочку
+                  {t('Зняти галочку', 'Unmark opened')}
                 </button>
               )}
               <button
                 type="submit"
                 className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] transition"
               >
-                Підтвердити
+                {t('Підтвердити', 'Confirm')}
               </button>
             </div>
           </form>
@@ -1027,19 +1095,19 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
           onClick={() => setLightboxPhoto(null)}
           role="dialog"
           aria-modal="true"
-          aria-label="Перегляд фото"
+          aria-label={t('Перегляд фото', 'Photo preview')}
         >
           <button
             type="button"
             onClick={() => setLightboxPhoto(null)}
-            aria-label="Закрити фото"
+            aria-label={t('Закрити фото', 'Close photo')}
             className="absolute top-4 right-4 min-w-[44px] min-h-[44px] rounded-full bg-white/15 text-white hover:bg-white/25 flex items-center justify-center transition"
           >
             <X className="w-6 h-6" />
           </button>
           <img
             src={lightboxPhoto}
-            alt="Фото препарату або рецепта"
+            alt={t('Фото препарату або рецепта', 'Medication or prescription photo')}
             referrerPolicy="no-referrer"
             onClick={(e) => e.stopPropagation()}
             className="max-w-full max-h-[85dvh] rounded-2xl object-contain shadow-2xl"
@@ -1051,28 +1119,54 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         isOpen={Boolean(pendingConfirm)}
         title={
           pendingConfirm?.kind === 'dispose'
-            ? `Утилізувати «${pendingConfirm.item.name}»?`
+            ? t(
+                `Утилізувати «${pendingConfirm.item.name}»?`,
+                `Dispose of "${pendingConfirm.item.name}"?`
+              )
             : pendingConfirm?.kind === 'delete-active'
-            ? `Видалити «${pendingConfirm.item.name}» з аптечки?`
+            ? t(
+                `Видалити «${pendingConfirm.item.name}» з аптечки?`,
+                `Delete "${pendingConfirm.item.name}" from the cabinet?`
+              )
             : pendingConfirm?.kind === 'delete-disposed'
-            ? `Видалити «${pendingConfirm.item.name}» назавжди?`
+            ? t(
+                `Видалити «${pendingConfirm.item.name}» назавжди?`,
+                `Permanently delete "${pendingConfirm.item.name}"?`
+              )
             : pendingConfirm?.kind === 'delete-category'
-            ? `Видалити категорію «${pendingConfirm.category}»?`
+            ? t(
+                `Видалити категорію «${pendingConfirm.category}»?`,
+                `Delete category "${getCategoryDisplayLabel(pendingConfirm.category, lang)}"?`
+              )
             : ''
         }
         message={
           pendingConfirm?.kind === 'dispose'
-            ? 'Препарат буде перенесено до розділу «Утилізовані». Ви точно хочете це зробити?'
+            ? t(
+                'Препарат буде перенесено до розділу «Утилізовані». Ви точно хочете це зробити?',
+                'This medication will be moved to the "Disposed" section. Are you sure?'
+              )
             : pendingConfirm?.kind === 'delete-active'
-            ? 'Препарат буде видалено з аптечки без можливості відновлення. Ви точно хочете це зробити?'
+            ? t(
+                'Препарат буде видалено з аптечки без можливості відновлення. Ви точно хочете це зробити?',
+                'This medication will be permanently removed from the cabinet. Are you sure?'
+              )
             : pendingConfirm?.kind === 'delete-disposed'
-            ? 'Запис про утилізований препарат буде видалено назавжди. Ви точно хочете це зробити?'
+            ? t(
+                'Запис про утилізований препарат буде видалено назавжди. Ви точно хочете це зробити?',
+                'This disposed medication record will be deleted permanently. Are you sure?'
+              )
             : pendingConfirm?.kind === 'delete-category'
-            ? 'Препарати з цієї категорії залишаться в аптечці без категорії. Ви точно хочете це зробити?'
+            ? t(
+                'Препарати з цієї категорії залишаться в аптечці без категорії. Ви точно хочете це зробити?',
+                'Medications in this category will remain in the cabinet without a category. Are you sure?'
+              )
             : undefined
         }
         confirmLabel={
-          pendingConfirm?.kind === 'dispose' ? 'Так, утилізувати' : 'Так, видалити'
+          pendingConfirm?.kind === 'dispose'
+            ? t('Так, утилізувати', 'Yes, dispose')
+            : t('Так, видалити', 'Yes, delete')
         }
         tone={pendingConfirm?.kind === 'dispose' ? 'warning' : 'danger'}
         onConfirm={handleConfirmAction}

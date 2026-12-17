@@ -1,9 +1,15 @@
 import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import {
+  AppLanguage,
+  getAppLanguage,
+  getMealTimingLabel,
+  getProfileDisplayName,
+  tr,
+} from '../i18n';
+import {
   CabinetItem,
   DoseLog,
-  MEAL_TIMING_LABELS,
   Medication,
   NotificationMelodyId,
   NotificationSettings,
@@ -44,6 +50,7 @@ export interface NativeAlarmPayload {
   isTest: boolean;
   isCabinetAlert?: boolean;
   hideMedName?: boolean;
+  language?: AppLanguage;
 }
 
 export interface NativeBackgroundActionEvent {
@@ -91,6 +98,7 @@ export interface NativeWidgetSnapshot {
   melody: NotificationMelodyId;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
+  language?: AppLanguage;
   days: Record<string, NativeWidgetDoseItem[]>;
 }
 
@@ -267,7 +275,7 @@ export async function saveNativeBackupFile(
   });
   return {
     filename: res?.filename || filename,
-    location: res?.location || 'Завантаження (Downloads)',
+    location: res?.location || tr('Завантаження (Downloads)', 'Downloads'),
   };
 }
 
@@ -336,7 +344,10 @@ export async function sendNativeLocalLanPair(
   error?: string;
 }> {
   if (!isNativeAndroidApp()) {
-    return { ok: false, error: 'Не нативна платформа Android.' };
+    return {
+      ok: false,
+      error: tr('Не нативна платформа Android.', 'Not running on native Android.'),
+    };
   }
   try {
     return await TabletkyAlarm.sendLocalLanPair({ urls, payload, path });
@@ -346,7 +357,10 @@ export async function sendNativeLocalLanPair(
       error:
         err instanceof Error
           ? err.message
-          : 'Помилка передачі даних по локальній мережі.',
+          : tr(
+              'Помилка передачі даних по локальній мережі.',
+              'Failed to send data over local Wi-Fi.'
+            ),
     };
   }
 }
@@ -384,6 +398,7 @@ export async function showNativeInfoNotification(params: {
         afterOneHourSnooze: false,
         isTest: false,
         isCabinetAlert: true,
+        language: params.settings.language || getAppLanguage(),
       },
     });
   } catch {}
@@ -454,7 +469,8 @@ export async function syncNativeWidgetSnapshot(
 
         const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
         const mealPart =
-          med.mealTiming !== 'any' ? MEAL_TIMING_LABELS[med.mealTiming] : '';
+          med.mealTiming !== 'any' ? getMealTimingLabel(med.mealTiming) : '';
+        const profileDisplayName = getProfileDisplayName(profile);
 
         const slots = resolveMedicationDaySlots(med, medMap, logs, dateKey);
         const matchedKeys = new Set<string>();
@@ -471,7 +487,7 @@ export async function syncNativeWidgetSnapshot(
             doseKey,
             medicationId: med.id,
             medName: med.name,
-            profileName: profile.name,
+            profileName: profileDisplayName,
             dosageText,
             mealPart,
             form: med.form,
@@ -490,7 +506,7 @@ export async function syncNativeWidgetSnapshot(
             doseKey: orphanLog.doseKey,
             medicationId: med.id,
             medName: med.name,
-            profileName: profile.name,
+            profileName: profileDisplayName,
             dosageText,
             mealPart,
             form: med.form,
@@ -506,7 +522,7 @@ export async function syncNativeWidgetSnapshot(
         if (a.scheduledTime !== b.scheduledTime) {
           return a.scheduledTime.localeCompare(b.scheduledTime);
         }
-        return a.medName.localeCompare(b.medName, 'uk');
+        return a.medName.localeCompare(b.medName, getAppLanguage() === 'en' ? 'en' : 'uk');
       });
 
       days[dateKey] = dayItems;
@@ -517,6 +533,7 @@ export async function syncNativeWidgetSnapshot(
         ? settings.widgetFontScale
         : 1;
     const widgetFontScale = Math.round(Math.max(0.85, Math.min(1.25, rawScale)) * 100) / 100;
+    const language = settings.language || getAppLanguage();
 
     await TabletkyAlarm.updateWidgetData({
       snapshot: {
@@ -527,6 +544,7 @@ export async function syncNativeWidgetSnapshot(
         melody: settings.melody || DEFAULT_MELODY_ID,
         soundEnabled: settings.soundEnabled,
         vibrationEnabled: settings.vibrationEnabled,
+        language,
         days,
       },
     });
@@ -569,6 +587,7 @@ export async function syncNativeMedicationAlarms(
     const todayKey = getTodayKey();
     const nowMs = Date.now();
     const melody = settings.melody || DEFAULT_MELODY_ID;
+    const language = settings.language || getAppLanguage();
 
     const candidates: NativeAlarmPayload[] = [];
 
@@ -583,7 +602,8 @@ export async function syncNativeMedicationAlarms(
 
         const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
         const mealPart =
-          med.mealTiming !== 'any' ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}` : '';
+          med.mealTiming !== 'any' ? ` · ${getMealTimingLabel(med.mealTiming, language)}` : '';
+        const profileDisplayName = getProfileDisplayName(profile, language);
 
         const slots = resolveMedicationDaySlots(med, medMap, logs, dateKey);
         for (const slot of slots) {
@@ -608,16 +628,16 @@ export async function syncNativeMedicationAlarms(
               triggerAtMs: triggerMs,
               title: hideMedName
                 ? offsetMin === 0
-                  ? 'Час прийому ліків'
-                  : 'Повторне нагадування про прийом'
+                  ? tr('Час прийому ліків', 'Time to take medication', language)
+                  : tr('Повторне нагадування про прийом', 'Follow-up medication reminder', language)
                 : offsetMin === 0
-                ? `Час прийому: ${med.name}`
-                : `Повторне нагадування: ${med.name}`,
-              body: `${profile.name} · ${dosageText}${mealPart}`,
+                ? tr(`Час прийому: ${med.name}`, `Time to take: ${med.name}`, language)
+                : tr(`Повторне нагадування: ${med.name}`, `Follow-up reminder: ${med.name}`, language),
+              body: `${profileDisplayName} · ${dosageText}${mealPart}`,
               doseKey,
               medicationId: med.id,
               medName: med.name,
-              profileName: profile.name,
+              profileName: profileDisplayName,
               dosageText,
               mealPart,
               date: dateKey,
@@ -629,6 +649,7 @@ export async function syncNativeMedicationAlarms(
               afterOneHourSnooze: false,
               isTest: false,
               hideMedName,
+              language,
             });
           });
         }
@@ -668,6 +689,7 @@ export async function syncNativeMedicationAlarms(
           afterOneHourSnooze: false,
           isTest: false,
           isCabinetAlert: true,
+          language,
         });
       }
 
@@ -685,8 +707,12 @@ export async function syncNativeMedicationAlarms(
           cabinetAlarms.push({
             id: hashToBaseId(key) + 6,
             triggerAtMs: triggerMs,
-            title: `Закінчуються ліки: ${item.name}`,
-            body: `Ліки майже закінчилися — їх залишилось на ${formatDaysUk(threshold)}.`,
+            title: tr(`Закінчуються ліки: ${item.name}`, `Running low: ${item.name}`, language),
+            body: tr(
+              `Ліки майже закінчилися — їх залишилось на ${formatDaysUk(threshold)}.`,
+              `Medication is running low — about ${formatDaysUk(threshold)} left.`,
+              language
+            ),
             doseKey: key,
             medicationId: '',
             medName: item.name,
@@ -701,6 +727,7 @@ export async function syncNativeMedicationAlarms(
             afterOneHourSnooze: false,
             isTest: false,
             isCabinetAlert: true,
+            language,
           });
         }
       }
@@ -732,17 +759,21 @@ export async function scheduleNativeSnoozeNotification(params: {
   vibrationEnabled: boolean;
   melody: NotificationMelodyId;
   hideMedName?: boolean;
+  language?: AppLanguage;
 }): Promise<void> {
   if (!isNativeAndroidApp()) return;
   try {
     await initNativeNotifications();
     const snoozeUntil = Date.now() + params.minutes * 60 * 1000;
     const hideMedName = Boolean(params.hideMedName);
+    const language = params.language || getAppLanguage();
 
     const alarm: NativeAlarmPayload = {
       id: 0, // assigned natively in scheduleSnoozeFamily
       triggerAtMs: snoozeUntil,
-      title: hideMedName ? 'Нагадування про прийом' : `Нагадування: ${params.medName}`,
+      title: hideMedName
+        ? tr('Нагадування про прийом', 'Medication reminder', language)
+        : tr(`Нагадування: ${params.medName}`, `Reminder: ${params.medName}`, language),
       body: `${params.profileName} · ${params.dosageText}${params.mealPart || ''}`,
       doseKey: params.doseKey,
       medicationId: params.medicationId,
@@ -758,6 +789,7 @@ export async function scheduleNativeSnoozeNotification(params: {
       afterOneHourSnooze: params.afterOneHourSnooze,
       isTest: false,
       hideMedName,
+      language,
     };
 
     await TabletkyAlarm.scheduleSnooze({
@@ -779,20 +811,24 @@ export async function scheduleNativeTestNotification(
     const perm = await requestNativeNotificationPermission();
     if (perm !== 'granted') return false;
 
+    const language = settings?.language || getAppLanguage();
     const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
     const triggerAtMs = Date.now() + Math.max(1, delaySeconds) * 1000;
     const hideMedName = Boolean(settings?.hideMedNameInTray);
+    const profileDisplayName = getProfileDisplayName(profile, language);
 
     await TabletkyAlarm.scheduleTest({
       alarm: {
         id: 2100000001,
         triggerAtMs,
-        title: hideMedName ? 'Тестове нагадування' : `Тестове нагадування: ${med.name}`,
-        body: `${profile.name} · ${dosageText}`,
+        title: hideMedName
+          ? tr('Тестове нагадування', 'Test reminder', language)
+          : tr(`Тестове нагадування: ${med.name}`, `Test reminder: ${med.name}`, language),
+        body: `${profileDisplayName} · ${dosageText}`,
         doseKey: `test_${med.id}`,
         medicationId: med.id,
         medName: med.name,
-        profileName: profile.name,
+        profileName: profileDisplayName,
         dosageText,
         mealPart: '',
         date: getTodayKey(),
@@ -803,6 +839,7 @@ export async function scheduleNativeTestNotification(
         afterOneHourSnooze: false,
         isTest: true,
         hideMedName,
+        language,
       },
     });
     return true;

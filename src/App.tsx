@@ -27,6 +27,12 @@ import { WindowsWidgetView } from './components/WindowsWidgetView';
 import { useBodyScrollLock } from './hooks/useBodyScrollLock';
 import { useMedicationStore } from './hooks/useMedicationStore';
 import {
+  getAppBrandName,
+  getProfileDisplayName,
+  pluralEn,
+  useI18n,
+} from './i18n';
+import {
   CabinetChangeEvent,
   CabinetItem,
   DoseLog,
@@ -50,11 +56,11 @@ import {
 
 type TabId = 'schedule' | 'courses' | 'cabinet' | 'settings';
 
-const NAV_ITEMS: { id: TabId; label: string; icon: typeof ClipboardList }[] = [
-  { id: 'schedule', label: 'Розклад', icon: ClipboardList },
-  { id: 'courses', label: 'Ліки', icon: Pill },
-  { id: 'cabinet', label: 'Аптечка', icon: BriefcaseMedical },
-  { id: 'settings', label: 'Налаштування', icon: Settings },
+const NAV_ITEMS: { id: TabId; labelUk: string; labelEn: string; icon: typeof ClipboardList }[] = [
+  { id: 'schedule', labelUk: 'Розклад', labelEn: 'Schedule', icon: ClipboardList },
+  { id: 'courses', labelUk: 'Ліки', labelEn: 'Meds', icon: Pill },
+  { id: 'cabinet', labelUk: 'Аптечка', labelEn: 'Cabinet', icon: BriefcaseMedical },
+  { id: 'settings', labelUk: 'Налаштування', labelEn: 'Settings', icon: Settings },
 ];
 
 export default function App() {
@@ -72,6 +78,8 @@ export default function App() {
 
 function MainApp() {
   const store = useMedicationStore();
+  const { lang, isEn, t } = useI18n();
+  const brandName = getAppBrandName(lang);
 
   const [activeTab, setActiveTab] = useState<TabId>('schedule');
   const [settingsResetSignal, setSettingsResetSignal] = useState(0);
@@ -159,7 +167,9 @@ function MainApp() {
     if (!paired) {
       openWinPairModal(
         'sync',
-        'Натисніть «Синхронізувати прийоми» у віджеті на комп’ютері та відскануйте QR-код (або QR підключення).'
+        isEn
+          ? 'Click "Sync doses" in the Windows widget on your PC and scan the QR code (or pairing QR).'
+          : 'Натисніть «Синхронізувати прийоми» у віджеті на комп’ютері та відскануйте QR-код (або QR підключення).'
       );
       return;
     }
@@ -178,10 +188,18 @@ function MainApp() {
       if (res.ok) {
         const msg =
           res.addedOrUpdatedCount > 0
-            ? `Синхронізовано з ${res.deviceName}: перенесено ${res.addedOrUpdatedCount} ${pluralUk(
-                res.addedOrUpdatedCount,
-                ['прийом', 'прийоми', 'прийомів']
-              )}.`
+            ? isEn
+              ? `Synced with ${res.deviceName}: imported ${res.addedOrUpdatedCount} ${pluralEn(
+                  res.addedOrUpdatedCount,
+                  'dose',
+                  'doses'
+                )}.`
+              : `Синхронізовано з ${res.deviceName}: перенесено ${res.addedOrUpdatedCount} ${pluralUk(
+                  res.addedOrUpdatedCount,
+                  ['прийом', 'прийоми', 'прийомів']
+                )}.`
+            : isEn
+            ? `Synced with ${res.deviceName} — everything is up to date.`
             : `Синхронізовано з ${res.deviceName} — усе актуально.`;
         setWinSyncBanner({ ok: true, text: msg });
         return;
@@ -191,19 +209,23 @@ function MainApp() {
         clearPairedWindowsDevice();
         openWinPairModal(
           'sync',
-          'Зв’язок із комп’ютером було скинуто. Натисніть «Синхронізувати прийоми» на ПК та відскануйте QR-код.'
+          isEn
+            ? 'Connection to your PC was reset. Click "Sync doses" on your PC and scan the QR code.'
+            : 'Зв’язок із комп’ютером було скинуто. Натисніть «Синхронізувати прийоми» на ПК та відскануйте QR-код.'
         );
         return;
       }
 
       openWinPairModal(
         'sync',
-        'Не вдалося автоматично підключитися до ПК по Wi-Fi. Натисніть «Синхронізувати прийоми» на комп’ютері та відскануйте QR-код.'
+        isEn
+          ? 'Could not automatically connect to your PC over Wi-Fi. Click "Sync doses" on your PC and scan the QR code.'
+          : 'Не вдалося автоматично підключитися до ПК по Wi-Fi. Натисніть «Синхронізувати прийоми» на комп’ютері та відскануйте QR-код.'
       );
     } finally {
       setWinSyncBusy(false);
     }
-  }, [buildBackupSnapshot, openWinPairModal, store.syncRemoteDoseLogs]);
+  }, [buildBackupSnapshot, isEn, openWinPairModal, store.syncRemoteDoseLogs]);
 
   useBodyScrollLock(
     Boolean(cabinetPromptMed || store.incomingFileImport || incomingSendBackOffer)
@@ -217,7 +239,7 @@ function MainApp() {
       store.incomingFileImport.items,
       store.incomingFileImport.changelog
     );
-  }, [store.incomingFileImport, store.cabinetItems, store.cabinetChangelog]);
+  }, [store.incomingFileImport, store.cabinetItems, store.cabinetChangelog, lang]);
 
   const handleSelectNavTab = (tabId: TabId) => {
     if (tabId === 'settings' && activeTab === 'settings') {
@@ -364,7 +386,7 @@ function MainApp() {
   return (
     <div
       className={`min-h-screen bg-[#F6F8F9] text-slate-900 flex flex-col transition-all ${
-        isLarge ? 'text-lg [&_*]:text-lg [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg [&_button]:text-base [&_input]:text-base [&_nav[aria-label="Мобільна навігація"]_*]:!text-[11px]' : 'text-base'
+        isLarge ? 'text-lg [&_*]:text-lg [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg [&_button]:text-base [&_input]:text-base [&_nav[data-mobile-nav]_*]:!text-[11px]' : 'text-base'
       }`}
     >
       {/* Desktop Top Navigation Bar (Strict 3-Zone Contract) */}
@@ -381,11 +403,11 @@ function MainApp() {
               alt=""
               className="w-8 h-8 rounded-lg bg-white border border-slate-200/80"
             />
-            <span>Таблетки</span>
+            <span>{brandName}</span>
           </button>
 
           {/* Zone 2: 4 clean single-line navigation links */}
-          <nav aria-label="Основна навігація" className="flex items-center gap-7">
+          <nav aria-label={t('Основна навігація', 'Main navigation')} className="flex items-center gap-7">
             {NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id;
               return (
@@ -399,7 +421,7 @@ function MainApp() {
                       : 'text-slate-600 border-transparent hover:text-slate-900'
                   }`}
                 >
-                  {item.label}
+                  {isEn ? item.labelEn : item.labelUk}
                 </button>
               );
             })}
@@ -414,7 +436,7 @@ function MainApp() {
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
-                <span>Додати ліки</span>
+                <span>{t('Додати ліки', 'Add medication')}</span>
               </button>
             )}
           </div>
@@ -430,7 +452,7 @@ function MainApp() {
             className="w-8 h-8 rounded-lg bg-white border border-slate-200/80 shrink-0"
           />
           <span className="text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap">
-            Таблетки
+            {brandName}
           </span>
         </div>
 
@@ -443,7 +465,7 @@ function MainApp() {
               className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.97] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
-              <span>Додати</span>
+              <span>{t('Додати', 'Add')}</span>
             </button>
           )}
         </div>
@@ -586,13 +608,15 @@ function MainApp() {
             {/* Family Progress Card */}
             <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900">Родина сьогодні</h2>
+                <h2 className="text-sm font-bold text-slate-900">
+                  {t('Родина сьогодні', 'Family today')}
+                </h2>
                 <button
                   type="button"
                   onClick={openAddProfile}
                   className="text-xs font-semibold text-[#0D7A72] hover:underline"
                 >
-                  + Додати людину
+                  {t('+ Додати людину', '+ Add person')}
                 </button>
               </div>
 
@@ -611,7 +635,7 @@ function MainApp() {
                       <div className="flex items-center gap-3 min-w-0">
                         <ProfileAvatar profile={profile} size="md" ring />
                         <span className="text-sm font-semibold text-slate-800 truncate group-hover:text-[#0D7A72] transition">
-                          {profile.name}
+                          {getProfileDisplayName(profile, lang)}
                         </span>
                       </div>
                       <span className="text-xs font-mono font-semibold text-slate-600 tabular-nums shrink-0">
@@ -625,9 +649,14 @@ function MainApp() {
 
             {/* Quick Phone Notification Panel */}
             <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-3.5">
-              <h2 className="text-sm font-bold text-slate-900">Нагадування на телефон</h2>
+              <h2 className="text-sm font-bold text-slate-900">
+                {t('Нагадування на телефон', 'Phone reminders')}
+              </h2>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Перевірте, як працюють сповіщення зі звуком та вібрацією безпосередньо у додатку.
+                {t(
+                  'Перевірте, як працюють сповіщення зі звуком та вібрацією безпосередньо у додатку.',
+                  'Test how notifications with sound and vibration work directly in the app.'
+                )}
               </p>
 
               <div className="space-y-2">
@@ -637,7 +666,7 @@ function MainApp() {
                     onClick={store.enablePhoneNotifications}
                     className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition"
                   >
-                    Дозволити сповіщення
+                    {t('Дозволити сповіщення', 'Allow notifications')}
                   </button>
                 )}
 
@@ -646,7 +675,7 @@ function MainApp() {
                   onClick={() => store.triggerTestReminder(0)}
                   className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition"
                 >
-                  Тестове нагадування
+                  {t('Тестове нагадування', 'Test reminder')}
                 </button>
               </div>
 
@@ -660,7 +689,8 @@ function MainApp() {
 
       {/* Mobile Fixed Bottom Tab Bar (Thumb-Zone Anchor) */}
       <nav
-        aria-label="Мобільна навігація"
+        aria-label={t('Мобільна навігація', 'Mobile navigation')}
+        data-mobile-nav
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/80 pb-safe"
       >
         <div className="grid grid-cols-4 items-center h-16 max-w-lg mx-auto px-1">
@@ -678,7 +708,7 @@ function MainApp() {
               >
                 <Icon className="w-5 h-5 shrink-0" strokeWidth={isActive ? 2.4 : 1.9} />
                 <span className="!text-[10px] sm:!text-[11px] font-semibold tracking-tight leading-none truncate max-w-full">
-                  {item.label}
+                  {isEn ? item.labelEn : item.labelUk}
                 </span>
               </button>
             );
@@ -744,17 +774,22 @@ function MainApp() {
                     id="add-to-cabinet-prompt-title"
                     className="text-base font-bold text-slate-900"
                   >
-                    Додати «{cabinetPromptMed.name}» до аптечки?
+                    {isEn
+                      ? `Add "${cabinetPromptMed.name}" to your cabinet?`
+                      : `Додати «${cabinetPromptMed.name}» до аптечки?`}
                   </h3>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    Тоді кількість таблеток буде списуватися автоматично після кожного прийому, а додаток попередить за 5, 3 і 1 день до закінчення запасу та про термін придатності.
+                    {t(
+                      'Тоді кількість таблеток буде списуватися автоматично після кожного прийому, а додаток попередить за 5, 3 і 1 день до закінчення запасу та про термін придатності.',
+                      'Stock will be deducted automatically after each dose, and the app will warn you 5, 3, and 1 day before running out as well as about expiry dates.'
+                    )}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCabinetPromptMed(null)}
-                aria-label="Закрити"
+                aria-label={t('Закрити', 'Close')}
                 className="min-w-[40px] min-h-[40px] -mr-2 rounded-xl text-slate-500 hover:bg-slate-100 flex items-center justify-center shrink-0"
               >
                 <X className="w-5 h-5" />
@@ -781,14 +816,14 @@ function MainApp() {
                 }}
                 className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition"
               >
-                Так, додати до аптечки
+                {t('Так, додати до аптечки', 'Yes, add to cabinet')}
               </button>
               <button
                 type="button"
                 onClick={() => setCabinetPromptMed(null)}
                 className="min-h-[46px] px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition"
               >
-                Ні, не зараз
+                {t('Ні, не зараз', 'Not now')}
               </button>
             </div>
           </div>
@@ -888,23 +923,41 @@ function MainApp() {
               <div>
                 <h3 id="incoming-backup-modal-title" className="text-lg font-bold text-slate-900">
                   {store.incomingFileImport.kind === 'full'
-                    ? 'Відновити резервну копію?'
-                    : 'Оновити аптечку з файлу?'}
+                    ? t('Відновити резервну копію?', 'Restore backup?')
+                    : t('Оновити аптечку з файлу?', 'Update cabinet from file?')}
                 </h3>
                 {store.incomingFileImport.kind === 'full' && (
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    У відкритому файлі знайдено: профілів —{' '}
-                    <strong>{store.incomingFileImport.parsed.stats.profilesCount}</strong> · курсів
-                    ліків — <strong>{store.incomingFileImport.parsed.stats.medicationsCount}</strong> ·
-                    аптечка — <strong>{store.incomingFileImport.parsed.stats.cabinetCount}</strong> ·
-                    відміток історії — <strong>{store.incomingFileImport.parsed.stats.logsCount}</strong>.
+                    {isEn ? (
+                      <>
+                        Found in file: profiles —{' '}
+                        <strong>{store.incomingFileImport.parsed.stats.profilesCount}</strong> ·
+                        courses —{' '}
+                        <strong>{store.incomingFileImport.parsed.stats.medicationsCount}</strong> ·
+                        cabinet —{' '}
+                        <strong>{store.incomingFileImport.parsed.stats.cabinetCount}</strong> ·
+                        history entries —{' '}
+                        <strong>{store.incomingFileImport.parsed.stats.logsCount}</strong>.
+                      </>
+                    ) : (
+                      <>
+                        У відкритому файлі знайдено: профілів —{' '}
+                        <strong>{store.incomingFileImport.parsed.stats.profilesCount}</strong> ·
+                        курсів ліків —{' '}
+                        <strong>{store.incomingFileImport.parsed.stats.medicationsCount}</strong> ·
+                        аптечка —{' '}
+                        <strong>{store.incomingFileImport.parsed.stats.cabinetCount}</strong> ·
+                        відміток історії —{' '}
+                        <strong>{store.incomingFileImport.parsed.stats.logsCount}</strong>.
+                      </>
+                    )}
                   </p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={store.clearIncomingFileImport}
-                aria-label="Закрити"
+                aria-label={t('Закрити', 'Close')}
                 className="min-w-[40px] min-h-[40px] -mr-2 rounded-xl text-slate-500 hover:bg-slate-100 flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
@@ -924,14 +977,14 @@ function MainApp() {
                   }}
                   className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] transition"
                 >
-                  Відновити дані
+                  {t('Відновити дані', 'Restore data')}
                 </button>
                 <button
                   type="button"
                   onClick={store.clearIncomingFileImport}
                   className="min-h-[46px] px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition"
                 >
-                  Скасувати
+                  {t('Скасувати', 'Cancel')}
                 </button>
               </div>
             ) : incomingCabinetMergePlan ? (
@@ -976,7 +1029,7 @@ function MainApp() {
           className="fixed inset-0 z-[65] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs sm:p-4 overscroll-none touch-none"
           role="dialog"
           aria-modal="true"
-          aria-label="Надіслати оновлену аптечку назад"
+          aria-label={t('Надіслати оновлену аптечку назад', 'Send updated cabinet back')}
         >
           <div className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-safe shadow-2xl">
             <CabinetSendBackOffer

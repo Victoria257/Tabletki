@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useBottomSheetDrag } from '../hooks/useBottomSheetDrag';
+import { useI18n } from '../i18n';
 import { DoseLog, Medication, Profile } from '../types/medication';
 import {
   buildDailyDoses,
@@ -36,7 +37,23 @@ const UK_MONTHS_NOMINATIVE = [
   'Грудень',
 ];
 
-const WEEKDAY_HEADERS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+const EN_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+const WEEKDAY_HEADERS_UK = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+const WEEKDAY_HEADERS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
   isOpen,
@@ -48,6 +65,7 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
   onSelectDate,
   onClose,
 }) => {
+  const { isEn, t } = useI18n();
   const todayKey = getTodayKey();
 
   const [viewYear, setViewYear] = useState<number>(() => parseDateKey(selectedDate).getFullYear());
@@ -129,6 +147,9 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
 
   if (!isOpen) return null;
 
+  const monthsList = isEn ? EN_MONTHS : UK_MONTHS_NOMINATIVE;
+  const weekdayHeaders = isEn ? WEEKDAY_HEADERS_EN : WEEKDAY_HEADERS_UK;
+
   const goPrevMonth = () => {
     if (viewMonth === 0) {
       setViewMonth(11);
@@ -171,7 +192,7 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Закрити календар"
+              aria-label={t('Закрити календар', 'Close calendar')}
               className="py-1.5 px-6 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 transition"
             >
               <span className="w-10 h-1.5 rounded-full bg-slate-300 block" />
@@ -181,13 +202,13 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
           {/* Header */}
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
             <h2 id="full-calendar-title" className="text-lg font-bold text-slate-900">
-              Календар прийомів
+              {t('Календар прийомів', 'Dose calendar')}
             </h2>
             <button
               type="button"
               data-no-sheet-drag="true"
               onClick={onClose}
-              aria-label="Закрити календар"
+              aria-label={t('Закрити календар', 'Close calendar')}
               className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition"
             >
               <X className="w-5 h-5" />
@@ -200,7 +221,7 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
           <button
             type="button"
             onClick={goPrevMonth}
-            aria-label="Попередній місяць"
+            aria-label={t('Попередній місяць', 'Previous month')}
             className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-[0.96] flex items-center justify-center transition"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -208,14 +229,14 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
 
           <div className="text-center">
             <p className="text-base font-bold text-slate-900 tabular-nums">
-              {UK_MONTHS_NOMINATIVE[viewMonth]} {viewYear}
+              {monthsList[viewMonth]} {viewYear}
             </p>
           </div>
 
           <button
             type="button"
             onClick={goNextMonth}
-            aria-label="Наступний місяць"
+            aria-label={t('Наступний місяць', 'Next month')}
             className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-[0.96] flex items-center justify-center transition"
           >
             <ChevronRight className="w-5 h-5" />
@@ -224,7 +245,7 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
 
         {/* Weekday Headers */}
         <div className="grid grid-cols-7 px-4 pb-1.5 text-center">
-          {WEEKDAY_HEADERS.map((wd) => (
+          {weekdayHeaders.map((wd) => (
             <span key={wd} className="text-xs font-semibold text-slate-400 py-1">
               {wd}
             </span>
@@ -278,11 +299,11 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
           <div className="flex items-center gap-3 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#0D7A72]/60" />
-              Є прийоми
+              {t('Є прийоми', 'Scheduled')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#16A34A]" />
-              Усі прийнято
+              {t('Усі прийнято', 'All taken')}
             </span>
           </div>
 
@@ -291,7 +312,7 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
             onClick={() => handlePickDate(todayKey)}
             className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] transition whitespace-nowrap shrink-0"
           >
-            Сьогодні
+            {t('Сьогодні', 'Today')}
           </button>
         </div>
       </div>

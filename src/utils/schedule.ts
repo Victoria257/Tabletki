@@ -1,7 +1,16 @@
 import {
+  formatEnglishUnit,
+  getAppLanguage,
+  getEnglishFormUnit,
+  getLocalizedFormLabel,
+  getMealTimingLabel,
+  getProfileDisplayName,
+  pluralEn,
+  tr,
+} from '../i18n';
+import {
   DoseLog,
   MEDICATION_FORMS,
-  MEAL_TIMING_LABELS,
   Medication,
   MedicationForm,
   Profile,
@@ -50,6 +59,7 @@ export function getWeekStripDates(centerDateKey: string): string[] {
 }
 
 const UK_WEEKDAYS_SHORT = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+const EN_WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const UK_MONTHS_GENITIVE = [
   'січня',
   'лютого',
@@ -63,6 +73,20 @@ const UK_MONTHS_GENITIVE = [
   'жовтня',
   'листопада',
   'грудня',
+];
+const EN_MONTHS_FULL = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 const UK_MONTHS_SHORT = [
   'січ.',
@@ -78,10 +102,24 @@ const UK_MONTHS_SHORT = [
   'лист.',
   'груд.',
 ];
+const EN_MONTHS_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
 export function formatWeekdayShort(dateKey: string): string {
   const d = parseDateKey(dateKey);
-  return UK_WEEKDAYS_SHORT[d.getDay()];
+  return getAppLanguage() === 'en' ? EN_WEEKDAYS_SHORT[d.getDay()] : UK_WEEKDAYS_SHORT[d.getDay()];
 }
 
 export function formatDayNumber(dateKey: string): number {
@@ -91,6 +129,13 @@ export function formatDayNumber(dateKey: string): number {
 export function formatUkrainianFullDate(dateKey: string): string {
   const d = parseDateKey(dateKey);
   const today = getTodayKey();
+  if (getAppLanguage() === 'en') {
+    const base = `${EN_MONTHS_FULL[d.getMonth()]} ${d.getDate()}`;
+    if (dateKey === today) return `Today, ${base}`;
+    if (dateKey === addDays(today, 1)) return `Tomorrow, ${base}`;
+    if (dateKey === addDays(today, -1)) return `Yesterday, ${base}`;
+    return `${EN_WEEKDAYS_SHORT[d.getDay()]}, ${base}`;
+  }
   const base = `${d.getDate()} ${UK_MONTHS_GENITIVE[d.getMonth()]}`;
   if (dateKey === today) return `Сьогодні, ${base}`;
   if (dateKey === addDays(today, 1)) return `Завтра, ${base}`;
@@ -100,6 +145,9 @@ export function formatUkrainianFullDate(dateKey: string): string {
 
 export function formatShortDate(dateKey: string): string {
   const d = parseDateKey(dateKey);
+  if (getAppLanguage() === 'en') {
+    return `${EN_MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
+  }
   return `${d.getDate()} ${UK_MONTHS_SHORT[d.getMonth()]}`;
 }
 
@@ -116,10 +164,16 @@ export function pluralUk(n: number, forms: [string, string, string]): string {
 }
 
 export function formatDaysUk(days: number): string {
+  if (getAppLanguage() === 'en') {
+    return `${days} ${pluralEn(days, 'day', 'days')}`;
+  }
   return `${days} ${pluralUk(days, ['день', 'дні', 'днів'])}`;
 }
 
 export function formatTimesPerDayUk(times: number): string {
+  if (getAppLanguage() === 'en') {
+    return `${times} ${pluralEn(times, 'time', 'times')}/day`;
+  }
   return `${times} ${pluralUk(times, ['раз', 'рази', 'разів'])} на день`;
 }
 
@@ -285,10 +339,7 @@ export function inflectUkrainianUnit(quantity: number, rawUnit?: string): string
 }
 
 export function getFormDisplayLabel(form: MedicationForm, customForm?: string): string {
-  if (form === 'other' && customForm?.trim()) {
-    return customForm.trim();
-  }
-  return MEDICATION_FORMS[form]?.label || 'Інше';
+  return getLocalizedFormLabel(form, customForm);
 }
 
 export function formatDosageUk(
@@ -297,12 +348,20 @@ export function formatDosageUk(
   strength?: string,
   customForm?: string
 ): string {
+  const isEn = getAppLanguage() === 'en';
   const meta = MEDICATION_FORMS[form] || MEDICATION_FORMS.other;
-  const amountStr = Number.isInteger(amount) ? String(amount) : String(amount).replace('.', ',');
-  const unitWord =
-    form === 'other' && customForm?.trim()
-      ? inflectUkrainianUnit(amount, customForm.trim())
-      : pluralUk(amount, meta.forms);
+  const amountStr = Number.isInteger(amount)
+    ? String(amount)
+    : isEn
+    ? String(amount)
+    : String(amount).replace('.', ',');
+  const unitWord = isEn
+    ? form === 'other' && customForm?.trim()
+      ? formatEnglishUnit(amount, customForm.trim())
+      : getEnglishFormUnit(form, amount)
+    : form === 'other' && customForm?.trim()
+    ? inflectUkrainianUnit(amount, customForm.trim())
+    : pluralUk(amount, meta.forms);
   const base = `${amountStr} ${unitWord}`;
   return strength?.trim() ? `${base} (${strength.trim()})` : base;
 }
@@ -789,10 +848,16 @@ export function formatCountdownToTime(scheduledTime: string, now: Date = new Dat
   const targetMins = h * 60 + m;
   const nowMins = now.getHours() * 60 + now.getMinutes();
   const diff = targetMins - nowMins;
+  const isEn = getAppLanguage() === 'en';
 
-  if (diff <= 0) return 'Зараз';
+  if (diff <= 0) return isEn ? 'Now' : 'Зараз';
   const hours = Math.floor(diff / 60);
   const mins = diff % 60;
+  if (isEn) {
+    if (hours === 0) return `in ${mins} min`;
+    if (mins === 0) return `in ${hours} hr`;
+    return `in ${hours} hr ${mins} min`;
+  }
   if (hours === 0) return `через ${mins} хв`;
   if (mins === 0) return `через ${hours} год`;
   return `через ${hours} год ${mins} хв`;
@@ -800,13 +865,14 @@ export function formatCountdownToTime(scheduledTime: string, now: Date = new Dat
 
 export function generateMedicationICS(medications: Medication[], profiles: Profile[]): string {
   const profileMap = new Map(profiles.map((p) => [p.id, p]));
+  const isEn = getAppLanguage() === 'en';
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Vchasno//Medication Reminder//UK',
+    `PRODID:-//Tabletky//Medication Reminder//${isEn ? 'EN' : 'UK'}`,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'X-WR-CALNAME:Таблетки — Прийом ліків',
+    `X-WR-CALNAME:${tr('Таблетки — Прийом ліків', 'Tabletky — Medication Schedule')}`,
   ];
 
   const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
@@ -815,7 +881,7 @@ export function generateMedicationICS(medications: Medication[], profiles: Profi
     if (!med.active || isMedicationArchived(med)) continue;
     const profile = profileMap.get(med.profileId);
     const dosage = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
-    const meal = med.mealTiming !== 'any' ? ` (${MEAL_TIMING_LABELS[med.mealTiming]})` : '';
+    const meal = med.mealTiming !== 'any' ? ` (${getMealTimingLabel(med.mealTiming)})` : '';
     const startParts = med.startDate.split('-');
     const ymd = `${startParts[0]}${startParts[1]}${startParts[2]}`;
 
@@ -836,10 +902,13 @@ export function generateMedicationICS(medications: Medication[], profiles: Profi
           endDateObj.getMinutes()
         ).padStart(2, '0')}00`;
 
-      const summary = `${med.name} — ${dosage}${profile ? ` (${profile.name})` : ''}`;
-      const description = `Прийом ліків: ${med.name}. Дозування: ${dosage}${meal}.${
-        med.notes ? ` Примітка: ${med.notes}` : ''
-      }`;
+      const profileLabel = profile ? getProfileDisplayName(profile) : '';
+      const summary = `${med.name} — ${dosage}${profileLabel ? ` (${profileLabel})` : ''}`;
+      const description = isEn
+        ? `Medication: ${med.name}. Dosage: ${dosage}${meal}.${med.notes ? ` Note: ${med.notes}` : ''}`
+        : `Прийом ліків: ${med.name}. Дозування: ${dosage}${meal}.${
+            med.notes ? ` Примітка: ${med.notes}` : ''
+          }`;
       const rrule =
         med.durationDays !== null
           ? `RRULE:FREQ=DAILY;COUNT=${med.durationDays}`
@@ -868,7 +937,11 @@ export function generateMedicationICS(medications: Medication[], profiles: Profi
   return lines.join('\r\n');
 }
 
-export function downloadICSFile(medications: Medication[], profiles: Profile[], filename = 'tabletky-liky.ics'): void {
+export function downloadICSFile(
+  medications: Medication[],
+  profiles: Profile[],
+  filename = tr('tabletky-liky.ics', 'tabletky-schedule.ics')
+): void {
   const content = generateMedicationICS(medications, profiles);
   const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);

@@ -3,6 +3,13 @@ import { AlertTriangle, Camera, ImagePlus, Plus, Trash2, X } from 'lucide-react'
 import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useBottomSheetDrag } from '../hooks/useBottomSheetDrag';
 import {
+  getCategoryDisplayLabel,
+  getEnglishFormUnit,
+  getLocalizedFormLabel,
+  getLocalizedFormShortUnit,
+  useI18n,
+} from '../i18n';
+import {
   AfterOpeningUnit,
   CabinetItem,
   DEFAULT_CABINET_CATEGORIES,
@@ -35,7 +42,8 @@ interface CabinetItemModalProps {
   onSave: (data: Omit<CabinetItem, 'id' | 'createdAt'>, editingId?: string) => void;
 }
 
-const UNIT_PRESETS = ['таблеток', 'капсул', 'мл', 'саше', 'шт.', 'уп.', 'крапель'];
+const UNIT_PRESETS_UK = ['таблеток', 'капсул', 'мл', 'саше', 'шт.', 'уп.', 'крапель'];
+const UNIT_PRESETS_EN = ['tablets', 'capsules', 'ml', 'sachets', 'pcs', 'packs', 'drops'];
 
 export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
   isOpen,
@@ -47,12 +55,13 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const { lang, isEn, t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [name, setName] = useState('');
   const [purpose, setPurpose] = useState('');
   const [quantityStr, setQuantityStr] = useState('20');
-  const [unit, setUnit] = useState('таблеток');
+  const [unit, setUnit] = useState(isEn ? 'tablets' : 'таблеток');
   const [form, setForm] = useState<MedicationForm | undefined>(undefined);
   const [customForm, setCustomForm] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
@@ -79,11 +88,13 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
     setPendingConfirm(null);
     setShowNewCategoryInput(false);
     setNewCategoryName('');
+    const defaultTabletUnit = isEn ? 'tablets' : 'таблеток';
+    const defaultFallbackUnit = isEn ? 'pcs' : 'шт.';
     if (editingItem) {
       setName(editingItem.name);
       setPurpose(editingItem.purpose || '');
       setQuantityStr(String(editingItem.quantity));
-      setUnit(editingItem.unit || 'шт.');
+      setUnit(editingItem.unit || defaultFallbackUnit);
       setForm(editingItem.form);
       setCustomForm(editingItem.customForm || '');
       setExpiryDate(editingItem.expiryDate || '');
@@ -108,10 +119,10 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
         setUnit(
           prefill.form === 'other' && prefill.customForm?.trim()
             ? prefill.customForm.trim()
-            : MEDICATION_FORMS[prefill.form].shortUnit
+            : getLocalizedFormShortUnit(prefill.form, lang)
         );
       } else {
-        setUnit('таблеток');
+        setUnit(defaultTabletUnit);
       }
       setExpiryDate('');
       setAfterOpeningStr('');
@@ -125,7 +136,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
       setName('');
       setPurpose('');
       setQuantityStr('20');
-      setUnit('таблеток');
+      setUnit(defaultTabletUnit);
       setForm('tablet');
       setCustomForm('');
       setExpiryDate('');
@@ -137,12 +148,14 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
       setCategory('');
       setPhotos([]);
     }
-  }, [isOpen, editingItem, prefill]);
+  }, [isOpen, editingItem, prefill, isEn, lang]);
 
   useBodyScrollLock(isOpen);
   const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({ isOpen, onClose });
 
   if (!isOpen) return null;
+
+  const unitPresets = isEn ? UNIT_PRESETS_EN : UNIT_PRESETS_UK;
 
   const handlePhotoFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -163,7 +176,11 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
       }
       setPhotos((prev) => [...prev, ...compressed].slice(0, 3));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не вдалося обробити фото.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Не вдалося обробити фото.', 'Failed to process the photo.')
+      );
     } finally {
       setUploadingPhoto(false);
     }
@@ -177,7 +194,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
     e.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError('Вкажіть назву препарату.');
+      setError(t('Вкажіть назву препарату.', 'Enter a medication name.'));
       return;
     }
 
@@ -193,7 +210,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
         name: trimmedName,
         purpose: purpose.trim(),
         quantity,
-        unit: unit.trim() || 'шт.',
+        unit: unit.trim() || (isEn ? 'pcs' : 'шт.'),
         form,
         customForm: form === 'other' && customForm.trim() ? customForm.trim() : undefined,
         expiryDate: expiryDate.trim() || undefined,
@@ -241,7 +258,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Закрити вікно"
+              aria-label={t('Закрити вікно', 'Close dialog')}
               className="py-1.5 px-6 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 transition"
             >
               <span className="w-10 h-1.5 rounded-full bg-slate-300 block" />
@@ -251,13 +268,15 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
           {/* Header */}
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
             <h2 id="cabinet-form-title" className="text-lg font-bold text-slate-900">
-              {editingItem ? 'Редагувати препарат в аптечці' : 'Додати ліки в аптечку'}
+              {editingItem
+                ? t('Редагувати препарат в аптечці', 'Edit cabinet medication')
+                : t('Додати ліки в аптечку', 'Add to medicine cabinet')}
             </h2>
             <button
               type="button"
               data-no-sheet-drag="true"
               onClick={onClose}
-              aria-label="Закрити"
+              aria-label={t('Закрити', 'Close')}
               className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition"
             >
               <X className="w-5 h-5" />
@@ -277,10 +296,10 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
             </div>
           )}
 
-          {/* 1. Назва */}
+          {/* 1. Name */}
           <div className="space-y-1.5">
             <label htmlFor="cab-name" className="block text-sm font-semibold text-slate-800">
-              Назва препарату *
+              {t('Назва препарату *', 'Medication name *')}
             </label>
             <input
               id="cab-name"
@@ -290,29 +309,37 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                 setName(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder="Наприклад: Нурофен, Парацетамол, Атоксіл"
+              placeholder={t(
+                'Наприклад: Нурофен, Парацетамол, Атоксіл',
+                'e.g. Ibuprofen, Acetaminophen, Vitamin D3'
+              )}
               className="w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/20 transition"
             />
           </div>
 
-          {/* 2. Призначення */}
+          {/* 2. Purpose */}
           <div className="space-y-1.5">
             <label htmlFor="cab-purpose" className="block text-sm font-semibold text-slate-800">
-              Призначення
+              {t('Призначення', 'Purpose')}
             </label>
             <input
               id="cab-purpose"
               type="text"
               value={purpose}
               onChange={(e) => setPurpose(e.target.value)}
-              placeholder="Наприклад: Від температури та болю, від алергії, для горла"
+              placeholder={t(
+                'Наприклад: Від температури та болю, від алергії, для горла',
+                'e.g. Fever & pain relief, allergy, sore throat'
+              )}
               className="w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/20 transition"
             />
           </div>
 
-          {/* 3. Кількість та одиниця + форма */}
+          {/* 3. Quantity, unit & form */}
           <div className="space-y-2">
-            <label className="block text-sm font-semibold text-slate-800">Кількість</label>
+            <label className="block text-sm font-semibold text-slate-800">
+              {t('Кількість', 'Quantity')}
+            </label>
             <div className="grid grid-cols-2 gap-3">
               <input
                 type="number"
@@ -321,7 +348,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                 max={10000}
                 value={quantityStr}
                 onChange={(e) => setQuantityStr(e.target.value)}
-                aria-label="Кількість"
+                aria-label={t('Кількість', 'Quantity')}
                 placeholder="20"
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-base font-bold text-slate-900 tabular-nums focus:bg-white focus:border-[#0D7A72] focus:outline-none"
               />
@@ -329,13 +356,13 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                 type="text"
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
-                aria-label="Одиниця виміру"
-                placeholder="таблеток, мл, саше..."
+                aria-label={t('Одиниця виміру', 'Unit')}
+                placeholder={t('таблеток, мл, саше...', 'tablets, ml, sachets...')}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none"
               />
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {UNIT_PRESETS.map((preset) => (
+              {unitPresets.map((preset) => (
                 <button
                   key={preset}
                   type="button"
@@ -360,7 +387,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                   onClick={() => {
                     setForm(f.id);
                     if (f.id !== 'other') {
-                      setUnit(f.forms[2]);
+                      setUnit(isEn ? getEnglishFormUnit(f.id, 2) : f.forms[2]);
                     }
                   }}
                   className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
@@ -369,7 +396,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                       : 'bg-white text-slate-500 border border-slate-200 hover:border-slate-300'
                   }`}
                 >
-                  {f.label}
+                  {getLocalizedFormLabel(f.id, undefined, lang)}
                 </button>
               ))}
             </div>
@@ -381,17 +408,20 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                   setCustomForm(e.target.value);
                   if (e.target.value.trim()) setUnit(e.target.value.trim());
                 }}
-                placeholder="Вкажіть форму (наприклад: пластир, свічки)"
+                placeholder={t(
+                  'Вкажіть форму (наприклад: пластир, свічки)',
+                  'Specify form (e.g. patch, suppositories)'
+                )}
                 className="w-full min-h-[42px] px-3 rounded-xl bg-white border border-[#0D7A72]/40 text-xs text-slate-900 focus:border-[#0D7A72] focus:outline-none"
               />
             )}
           </div>
 
-          {/* 4. Термін споживання до & після розпечатування */}
+          {/* 4. Expiration date & after opening */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label htmlFor="cab-expiry" className="block text-sm font-semibold text-slate-800">
-                Термін споживання до
+                {t('Термін споживання до', 'Expiration date')}
               </label>
               <input
                 id="cab-expiry"
@@ -407,7 +437,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                 htmlFor="cab-after-open"
                 className="block text-sm font-semibold text-slate-800"
               >
-                Після розпечатування
+                {t('Після розпечатування', 'After opening')}
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -417,7 +447,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                   max={3650}
                   value={afterOpeningStr}
                   onChange={(e) => setAfterOpeningStr(e.target.value)}
-                  placeholder="Напр. 30"
+                  placeholder={t('Напр. 30', 'e.g. 30')}
                   className="w-24 min-h-[48px] px-3 rounded-xl bg-slate-50 border border-slate-200 font-mono text-sm font-bold text-slate-900 tabular-nums focus:bg-white focus:border-[#0D7A72] focus:outline-none"
                 />
                 <div className="flex-1 grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100">
@@ -430,7 +460,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                         : 'text-slate-600'
                     }`}
                   >
-                    Днів
+                    {t('Днів', 'Days')}
                   </button>
                   <button
                     type="button"
@@ -441,12 +471,15 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                         : 'text-slate-600'
                     }`}
                   >
-                    Місяців
+                    {t('Місяців', 'Months')}
                   </button>
                 </div>
               </div>
               <p className="text-[11px] text-slate-500">
-                Якщо заповнено, у списку з&apos;явиться галочка «Розпаковано».
+                {t(
+                  'Якщо заповнено, у списку з’явиться галочка «Розпаковано».',
+                  'If set, an "Opened" toggle will appear on the item card.'
+                )}
               </p>
             </div>
           </div>
@@ -454,7 +487,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
           {afterOpeningStr.trim() && Number(afterOpeningStr) > 0 && editingItem?.openedAt && (
             <div className="space-y-1.5">
               <label htmlFor="cab-opened-at" className="block text-xs font-semibold text-slate-700">
-                Дата розпаковки
+                {t('Дата розпаковки', 'Opening date')}
               </label>
               <input
                 id="cab-opened-at"
@@ -466,17 +499,19 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
             </div>
           )}
 
-          {/* 5. Категорія */}
+          {/* 5. Category */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <label className="block text-sm font-semibold text-slate-800">Категорія</label>
+              <label className="block text-sm font-semibold text-slate-800">
+                {t('Категорія', 'Category')}
+              </label>
               <button
                 type="button"
                 onClick={() => setShowNewCategoryInput((prev) => !prev)}
                 className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Своя категорія</span>
+                <span>{t('Своя категорія', 'Custom category')}</span>
               </button>
             </div>
 
@@ -492,7 +527,10 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                       handleCreateCustomCategory();
                     }
                   }}
-                  placeholder="Напр.: Вітаміни, Від алергії, Для шлунку..."
+                  placeholder={t(
+                    'Напр.: Вітаміни, Від алергії, Для шлунку...',
+                    'e.g. Vitamins, Allergy, Stomach...'
+                  )}
                   maxLength={60}
                   autoFocus
                   className="flex-1 min-h-[42px] px-3 rounded-xl bg-white border border-[#0D7A72]/50 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0D7A72] focus:outline-none"
@@ -503,7 +541,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                   disabled={!newCategoryName.trim()}
                   className="min-h-[42px] px-3.5 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] disabled:opacity-50 transition whitespace-nowrap"
                 >
-                  Додати
+                  {t('Додати', 'Add')}
                 </button>
               </div>
             )}
@@ -518,12 +556,13 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                     : 'bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300'
                 }`}
               >
-                Без категорії
+                {t('Без категорії', 'Uncategorized')}
               </button>
 
               {categories.map((cat) => {
                 const selected = category.toLocaleLowerCase('uk') === cat.toLocaleLowerCase('uk');
                 const isCustom = !defaultCategorySet.has(cat.toLocaleLowerCase('uk'));
+                const displayCat = getCategoryDisplayLabel(cat, lang);
 
                 return (
                   <div key={cat} className="inline-flex items-center">
@@ -538,7 +577,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                           : 'bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300'
                       }`}
                     >
-                      {cat}
+                      {displayCat}
                     </button>
                     {isCustom && (
                       <button
@@ -550,7 +589,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                             wasSelected: selected,
                           })
                         }
-                        aria-label={`Видалити категорію ${cat}`}
+                        aria-label={t(`Видалити категорію ${displayCat}`, `Delete category ${displayCat}`)}
                         className={`min-h-[40px] px-2 rounded-r-xl border-y border-r transition flex items-center justify-center ${
                           selected
                             ? 'bg-[#0A645D] border-[#0A645D] text-white/90 hover:text-white'
@@ -566,45 +605,56 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
             </div>
           </div>
 
-          {/* 6. Застереження (буде виділено червоним у списку) */}
+          {/* 6. Warnings */}
           <div className="space-y-1.5">
             <label
               htmlFor="cab-warnings"
               className="flex items-center gap-1.5 text-sm font-semibold text-rose-700"
             >
               <AlertTriangle className="w-4 h-4" />
-              <span>Застереження (виділяється червоним у списку)</span>
+              <span>
+                {t(
+                  'Застереження (виділяється червоним у списку)',
+                  'Warnings (highlighted in red in the list)'
+                )}
+              </span>
             </label>
             <textarea
               id="cab-warnings"
               rows={2}
               value={warnings}
               onChange={(e) => setWarnings(e.target.value)}
-              placeholder="Наприклад: Не давати дітям до 12 років, викликає сонливість, не поєднувати з алкоголем"
+              placeholder={t(
+                'Наприклад: Не давати дітям до 12 років, викликає сонливість, не поєднувати з алкоголем',
+                'e.g. Not for children under 12, may cause drowsiness, avoid alcohol'
+              )}
               className="w-full px-3.5 py-2.5 rounded-xl bg-rose-50/40 border border-rose-200 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/15 transition resize-none"
             />
           </div>
 
-          {/* 7. Примітки */}
+          {/* 7. Notes */}
           <div className="space-y-1.5">
             <label htmlFor="cab-notes" className="block text-sm font-semibold text-slate-800">
-              Примітки
+              {t('Примітки', 'Notes')}
             </label>
             <textarea
               id="cab-notes"
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Наприклад: Зберігати в холодильнику, призначив лікар 02.11"
+              placeholder={t(
+                'Наприклад: Зберігати в холодильнику, призначив лікар 02.11',
+                'e.g. Keep refrigerated, prescribed by doctor on Nov 2'
+              )}
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none transition resize-none"
             />
           </div>
 
-          {/* 8. Фото рецепта або препарату (до 3 фото) */}
+          {/* 8. Photos (up to 3) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="block text-sm font-semibold text-slate-800">
-                Фото рецепта або препарату
+                {t('Фото рецепта або препарату', 'Prescription or medication photos')}
               </label>
               <span className="text-xs text-slate-500 tabular-nums">{photos.length} / 3</span>
             </div>
@@ -626,14 +676,14 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                 >
                   <img
                     src={src}
-                    alt={`Фото ${idx + 1}`}
+                    alt={t(`Фото ${idx + 1}`, `Photo ${idx + 1}`)}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
                   <button
                     type="button"
                     onClick={() => setPendingConfirm({ kind: 'delete-photo', index: idx })}
-                    aria-label="Видалити фото"
+                    aria-label={t('Видалити фото', 'Delete photo')}
                     className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-slate-900/70 text-white flex items-center justify-center hover:bg-rose-600 transition"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -654,13 +704,16 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
                     <ImagePlus className="w-5 h-5" />
                   )}
                   <span className="text-[11px] font-semibold">
-                    {uploadingPhoto ? 'Стискаємо...' : 'Додати фото'}
+                    {uploadingPhoto ? t('Стискаємо...', 'Compressing...') : t('Додати фото', 'Add photo')}
                   </span>
                 </button>
               )}
             </div>
             <p className="text-[11px] text-slate-500">
-              Максимум 3 фото — автоматично оптимізуються під екран телефону, щоб займати мало пам&apos;яті.
+              {t(
+                'Максимум 3 фото — автоматично оптимізуються під екран телефону, щоб займати мало пам’яті.',
+                'Up to 3 photos — automatically compressed to save storage space.'
+              )}
             </p>
           </div>
         </form>
@@ -672,14 +725,16 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
             onClick={onClose}
             className="min-h-[48px] px-4 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition"
           >
-            Скасувати
+            {t('Скасувати', 'Cancel')}
           </button>
           <button
             type="submit"
             form="cabinet-item-form"
             className="flex-1 min-h-[48px] px-5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition"
           >
-            {editingItem ? 'Зберегти зміни' : 'Зберегти в аптечку'}
+            {editingItem
+              ? t('Зберегти зміни', 'Save changes')
+              : t('Зберегти в аптечку', 'Save to cabinet')}
           </button>
         </div>
       </div>
@@ -688,19 +743,28 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
         isOpen={Boolean(pendingConfirm)}
         title={
           pendingConfirm?.kind === 'delete-category'
-            ? `Видалити категорію «${pendingConfirm.category}»?`
+            ? t(
+                `Видалити категорію «${pendingConfirm.category}»?`,
+                `Delete category "${getCategoryDisplayLabel(pendingConfirm.category, lang)}"?`
+              )
             : pendingConfirm?.kind === 'delete-photo'
-            ? 'Видалити це фото?'
+            ? t('Видалити це фото?', 'Delete this photo?')
             : ''
         }
         message={
           pendingConfirm?.kind === 'delete-category'
-            ? 'Препарати з цієї категорії залишаться в аптечці без категорії. Ви точно хочете це зробити?'
+            ? t(
+                'Препарати з цієї категорії залишаться в аптечці без категорії. Ви точно хочете це зробити?',
+                'Medications in this category will remain in the cabinet without a category. Are you sure?'
+              )
             : pendingConfirm?.kind === 'delete-photo'
-            ? 'Фото буде прибрано з картки препарату. Ви точно хочете це зробити?'
+            ? t(
+                'Фото буде прибрано з картки препарату. Ви точно хочете це зробити?',
+                'This photo will be removed from the medication card. Are you sure?'
+              )
             : undefined
         }
-        confirmLabel="Так, видалити"
+        confirmLabel={t('Так, видалити', 'Yes, delete')}
         onConfirm={() => {
           if (!pendingConfirm) return;
           if (pendingConfirm.kind === 'delete-category') {

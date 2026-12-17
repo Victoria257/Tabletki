@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { CabinetChangeEvent, CabinetItem, DoseLog } from '../types/medication';
 import { AppBackupData, parseAndValidateBackupJSON } from './backup';
 import { isNativeAndroidApp, sendNativeLocalLanPair } from './nativeNotifications';
@@ -51,7 +52,7 @@ export function loadPairedWindowsDevice(): PairedWindowsDevice | null {
       deviceName:
         typeof parsed.deviceName === 'string' && parsed.deviceName
           ? parsed.deviceName
-          : 'Комп’ютер Windows',
+          : tr('Комп’ютер Windows', 'Windows PC'),
       pairedAt:
         typeof parsed.pairedAt === 'string' ? parsed.pairedAt : new Date().toISOString(),
       lastSyncedAt:
@@ -198,7 +199,7 @@ export function buildWindowsSyncQRString(
 export function parseWindowsQR(rawText: string): ParsedWindowsQR {
   const text = rawText.trim();
   if (!text) {
-    throw new Error('Порожній QR-код.');
+    throw new Error(tr('Порожній QR-код.', 'Empty QR code.'));
   }
 
   // 1. Custom URI scheme: tabletky://pair?... or tabletky://sync?...
@@ -207,7 +208,9 @@ export function parseWindowsQR(rawText: string): ParsedWindowsQR {
     const kind: 'pair' | 'sync' = lower.startsWith('tabletky://sync') ? 'sync' : 'pair';
     const queryIdx = text.indexOf('?');
     if (queryIdx === -1) {
-      throw new Error('QR-код не містить параметрів підключення.');
+      throw new Error(
+        tr('QR-код не містить параметрів підключення.', 'QR code is missing connection parameters.')
+      );
     }
     const params = new URLSearchParams(text.slice(queryIdx + 1));
     const token = (params.get('t') || params.get('token') || '').trim();
@@ -229,10 +232,20 @@ export function parseWindowsQR(rawText: string): ParsedWindowsQR {
     const embeddedLogs = rawDoses ? decodeCompactDoseLogs(rawDoses) : undefined;
 
     if (kind === 'pair' && (urls.length === 0 || !token)) {
-      throw new Error('У QR-коді відсутня адреса комп’ютера або одноразовий ключ.');
+      throw new Error(
+        tr(
+          'У QR-коді відсутня адреса комп’ютера або одноразовий ключ.',
+          'QR code is missing PC address or one-time token.'
+        )
+      );
     }
     if (kind === 'sync' && urls.length === 0 && !embeddedLogs) {
-      throw new Error('У QR-коді синхронізації немає даних про прийоми.');
+      throw new Error(
+        tr(
+          'У QR-коді синхронізації немає даних про прийоми.',
+          'Sync QR code does not contain dose data.'
+        )
+      );
     }
 
     return {
@@ -293,7 +306,10 @@ export function parseWindowsQR(rawText: string): ParsedWindowsQR {
   }
 
   throw new Error(
-    'Це не QR-код віджета «Таблетки» для Windows. Відкрийте віджет на комп’ютері та відскануйте код із нього.'
+    tr(
+      'Це не QR-код віджета «Таблетки» для Windows. Відкрийте віджет на комп’ютері та відскануйте код із нього.',
+      'This is not a Tabletky Windows Widget QR code. Open the widget on your PC and scan its QR code.'
+    )
   );
 }
 
@@ -342,7 +358,10 @@ async function postToWindowsLan(
     };
   }
 
-  let lastError = 'Не вдалося з’єднатися з комп’ютером у локальній мережі.';
+  let lastError = tr(
+    'Не вдалося з’єднатися з комп’ютером у локальній мережі.',
+    'Could not connect to the PC on the local network.'
+  );
   let lastStatus: number | undefined;
 
   for (const baseUrl of urls) {
@@ -379,19 +398,32 @@ async function postToWindowsLan(
       if (response.status === 401 || response.status === 403) {
         lastError =
           path === '/api/sync'
-            ? 'Ключ синхронізації застарів або дані на ПК було очищено. Відскануйте QR-код з віджета ще раз.'
-            : 'Ключ QR-коду застарів або віджет уже активовано. Натисніть «Оновити QR» на комп’ютері.';
+            ? tr(
+                'Ключ синхронізації застарів або дані на ПК було очищено. Відскануйте QR-код з віджета ще раз.',
+                'Sync token expired or PC data was cleared. Scan the widget QR code again.'
+              )
+            : tr(
+                'Ключ QR-коду застарів або віджет уже активовано. Натисніть «Оновити QR» на комп’ютері.',
+                'QR token expired or widget is already active. Click "Refresh QR" on your PC.'
+              );
         return { ok: false, status: response.status, error: lastError };
       }
 
-      lastError = `Комп’ютер повернув помилку (${response.status}).`;
+      lastError = tr(
+        `Комп’ютер повернув помилку (${response.status}).`,
+        `PC returned an error (${response.status}).`
+      );
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
-        lastError =
-          'Час очікування вийшов. Перевірте, чи телефон і комп’ютер підключені до одного Wi-Fi.';
+        lastError = tr(
+          'Час очікування вийшов. Перевірте, чи телефон і комп’ютер підключені до одного Wi-Fi.',
+          'Connection timed out. Make sure your phone and PC are on the same Wi-Fi.'
+        );
       } else if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
-        lastError =
-          'Браузер заблокував локальне підключення з HTTPS-сторінки. Використовуйте Android-додаток або скануйте QR-код синхронізації.';
+        lastError = tr(
+          'Браузер заблокував локальне підключення з HTTPS-сторінки. Використовуйте Android-додаток або скануйте QR-код синхронізації.',
+          'Browser blocked local network access from HTTPS. Use the Android app or scan the sync QR code.'
+        );
       }
     } finally {
       window.clearTimeout(timer);
@@ -411,7 +443,8 @@ export async function sendBackupToWindowsWidget(
   });
 
   if (res.ok && res.url) {
-    const deviceName = res.deviceName || pairInfo.deviceName || 'Комп’ютер Windows';
+    const deviceName =
+      res.deviceName || pairInfo.deviceName || tr('Комп’ютер Windows', 'Windows PC');
     const syncToken =
       typeof res.json?.syncToken === 'string' ? res.json.syncToken : '';
     if (syncToken) {
@@ -429,7 +462,10 @@ export async function sendBackupToWindowsWidget(
 
   throw new Error(
     res.error ||
-      'Не вдалося підключитися до комп’ютера через Wi-Fi. Переконайтеся, що телефон і ПК в одній мережі Wi-Fi, а Windows Firewall не блокує віджет.'
+      tr(
+        'Не вдалося підключитися до комп’ютера через Wi-Fi. Переконайтеся, що телефон і ПК в одній мережі Wi-Fi, а Windows Firewall не блокує віджет.',
+        'Could not connect to your PC over Wi-Fi. Ensure both devices are on the same Wi-Fi and Windows Firewall allows the widget.'
+      )
   );
 }
 
@@ -470,8 +506,13 @@ export async function syncWithWindowsWidget(params: {
       ok: false,
       authFailed,
       addedOrUpdatedCount: 0,
-      deviceName: deviceName || 'Комп’ютер Windows',
-      error: pullRes.error || 'Не вдалося отримати дані з комп’ютера по Wi-Fi.',
+      deviceName: deviceName || tr('Комп’ютер Windows', 'Windows PC'),
+      error:
+        pullRes.error ||
+        tr(
+          'Не вдалося отримати дані з комп’ютера по Wi-Fi.',
+          'Could not fetch data from PC over Wi-Fi.'
+        ),
     };
   }
 
@@ -482,8 +523,11 @@ export async function syncWithWindowsWidget(params: {
     return {
       ok: false,
       addedOrUpdatedCount: 0,
-      deviceName: pullRes.deviceName || deviceName || 'Комп’ютер Windows',
-      error: 'Отримано пошкоджені дані синхронізації з комп’ютера.',
+      deviceName: pullRes.deviceName || deviceName || tr('Комп’ютер Windows', 'Windows PC'),
+      error: tr(
+        'Отримано пошкоджені дані синхронізації з комп’ютера.',
+        'Received corrupted sync data from PC.'
+      ),
     };
   }
 
@@ -504,7 +548,10 @@ export async function syncWithWindowsWidget(params: {
   });
 
   const resolvedName =
-    pushRes.deviceName || pullRes.deviceName || deviceName || 'Комп’ютер Windows';
+    pushRes.deviceName ||
+    pullRes.deviceName ||
+    deviceName ||
+    tr('Комп’ютер Windows', 'Windows PC');
   const existingPaired = loadPairedWindowsDevice();
   savePairedWindowsDevice({
     urls: orderedUrls,

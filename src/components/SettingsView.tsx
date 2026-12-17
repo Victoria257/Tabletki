@@ -5,10 +5,12 @@ import {
   ChevronRight,
   FileJson,
   FileSpreadsheet,
+  Languages,
   LayoutGrid,
   SlidersHorizontal,
   Users,
 } from 'lucide-react';
+import { useI18n } from '../i18n';
 import {
   CabinetChangeEvent,
   CabinetItem,
@@ -75,16 +77,17 @@ type SettingsSection = 'notifications' | 'family' | 'widget' | 'report' | 'backu
 const SECTION_META: Record<
   SettingsSection,
   {
-    title: string;
+    titleUk: string;
+    titleEn: string;
     icon: typeof Bell;
   }
 > = {
-  notifications: { title: 'Сповіщення', icon: Bell },
-  family: { title: 'Родина', icon: Users },
-  widget: { title: 'Віджет', icon: LayoutGrid },
-  report: { title: 'Звіт про ліки', icon: FileSpreadsheet },
-  backup: { title: 'Дані / Бекап', icon: FileJson },
-  other: { title: 'Інші налаштування', icon: SlidersHorizontal },
+  notifications: { titleUk: 'Сповіщення', titleEn: 'Notifications', icon: Bell },
+  family: { titleUk: 'Родина', titleEn: 'Family', icon: Users },
+  widget: { titleUk: 'Віджет', titleEn: 'Widget', icon: LayoutGrid },
+  report: { titleUk: 'Звіт про ліки', titleEn: 'Medication report', icon: FileSpreadsheet },
+  backup: { titleUk: 'Дані / Бекап', titleEn: 'Data & Backup', icon: FileJson },
+  other: { titleUk: 'Інші налаштування', titleEn: 'Other settings', icon: SlidersHorizontal },
 };
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -121,6 +124,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onClearPairedWindowsDevice,
   onDismissWinSyncBanner,
 }) => {
+  const { lang, isEn, t } = useI18n();
   const [activeSection, setActiveSection] = useState<SettingsSection | null>(null);
 
   useEffect(() => {
@@ -145,40 +149,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }[] = [
     {
       id: 'notifications',
-      title: 'Сповіщення',
+      title: t('Сповіщення', 'Notifications'),
       subtitle: settings.enabled
-        ? 'Нагадування увімкнено · звук, мелодія та вібрація'
-        : 'Нагадування вимкнено · налаштувати звук і дозволи',
+        ? t(
+            'Нагадування увімкнено · звук, мелодія та вібрація',
+            'Reminders enabled · sound, melody & vibration'
+          )
+        : t(
+            'Нагадування вимкнено · налаштувати звук і дозволи',
+            'Reminders off · configure sound & permissions'
+          ),
       icon: Bell,
     },
     {
       id: 'family',
-      title: 'Родина',
-      subtitle: `Профілів: ${profiles.length} · фото та окремі розклади`,
+      title: t('Родина', 'Family'),
+      subtitle: isEn
+        ? `Profiles: ${profiles.length} · photos & separate schedules`
+        : `Профілів: ${profiles.length} · фото та окремі розклади`,
       icon: Users,
     },
     {
       id: 'widget',
-      title: 'Віджет',
-      subtitle: `Шрифт віджету: ${widgetPercent}% та передогляд на екрані`,
+      title: t('Віджет', 'Widget'),
+      subtitle: isEn
+        ? `Widget font: ${widgetPercent}% · Android & Windows PC`
+        : `Шрифт віджету: ${widgetPercent}% · Android та Windows ПК`,
       icon: LayoutGrid,
     },
     {
       id: 'report',
-      title: 'Звіт про ліки',
-      subtitle: 'Вибірка за датами для лікаря у форматі PDF або Excel',
+      title: t('Звіт про ліки', 'Medication report'),
+      subtitle: t(
+        'Вибірка за датами для лікаря у форматі PDF або Excel',
+        'Date range report for your doctor in PDF or Excel'
+      ),
       icon: FileSpreadsheet,
     },
     {
       id: 'backup',
-      title: 'Дані / Бекап',
-      subtitle: `Спільна аптечка (${activeCabinetCount}), Excel та резервні копії`,
+      title: t('Дані / Бекап', 'Data & Backup'),
+      subtitle: isEn
+        ? `Shared cabinet (${activeCabinetCount}), Excel & backups`
+        : `Спільна аптечка (${activeCabinetCount}), Excel та резервні копії`,
       icon: FileJson,
     },
     {
       id: 'other',
-      title: 'Інші налаштування',
-      subtitle: `Шрифт у додатку: ${settings.largeFont ? 'великий' : 'звичайний'} · приватність та інтерфейс`,
+      title: t('Інші налаштування', 'Other settings'),
+      subtitle: isEn
+        ? `App font: ${settings.largeFont ? 'large' : 'standard'} · language & privacy`
+        : `Шрифт у додатку: ${settings.largeFont ? 'великий' : 'звичайний'} · мова та приватність`,
       icon: SlidersHorizontal,
     },
   ];
@@ -189,15 +210,68 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="space-y-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Налаштування
+            {t('Налаштування', 'Settings')}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Оберіть потрібний розділ для керування додатком.
+            {t(
+              'Оберіть потрібний розділ для керування додатком.',
+              'Choose a section to manage the app.'
+            )}
           </p>
         </div>
 
+        {/* Quick Language Switcher */}
+        <div className="rounded-2xl bg-white border border-slate-200/80 px-4 py-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
+              <Languages className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900 leading-snug">
+                {t('Мова додатку та віджетів', 'App & widgets language')}
+              </p>
+              <p className="text-xs text-slate-500 leading-snug">
+                {t('Українська / English', 'Ukrainian / English')}
+              </p>
+            </div>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label={t('Мова інтерфейсу', 'Interface language')}
+            className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 shrink-0"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={lang === 'uk'}
+              onClick={() => onUpdateSettings({ language: 'uk' })}
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                lang === 'uk'
+                  ? 'bg-[#0D7A72] text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Українська
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={lang === 'en'}
+              onClick={() => onUpdateSettings({ language: 'en' })}
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                lang === 'en'
+                  ? 'bg-[#0D7A72] text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              English
+            </button>
+          </div>
+        </div>
+
         <nav
-          aria-label="Список розділів налаштувань"
+          aria-label={t('Список розділів налаштувань', 'Settings sections')}
           className="rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100 overflow-hidden shadow-xs"
         >
           {listItems.map((item) => {
@@ -239,10 +313,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={() => setActiveSection(null)}
-          className="min-h-[42px] px-3 py-2 -ml-1 rounded-xl bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50 hover:text-slate-900 active:scale-[0.98] transition inline-flex items-center gap-1.5 text-sm font-semibold shadow-2xs shrink-0"
+          className="min-h-[42px] px-3 py-2 -ml-1 rounded-xl bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50 hover:text-slate-900 active:scale-[0.98] transition inline-flex items-center gap-1.5 text-sm font-semibold shadow-2xs shrink-0 whitespace-nowrap"
         >
           <ChevronLeft className="w-4 h-4 shrink-0" />
-          <span>Налаштування</span>
+          <span>{t('Налаштування', 'Settings')}</span>
         </button>
 
         <div className="flex items-center gap-2 min-w-0">
@@ -250,7 +324,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <CurrentIcon className="w-4 h-4" />
           </div>
           <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 truncate">
-            {currentMeta.title}
+            {isEn ? currentMeta.titleEn : currentMeta.titleUk}
           </h1>
         </div>
       </div>

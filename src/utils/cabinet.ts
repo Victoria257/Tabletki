@@ -1,5 +1,12 @@
 import * as XLSX from 'xlsx';
 import {
+  formatEnglishUnit,
+  getAppLanguage,
+  getCategoryDisplayLabel,
+  pluralEn,
+  tr,
+} from '../i18n';
+import {
   CabinetAudience,
   CabinetCategory,
   CabinetChangeEvent,
@@ -76,6 +83,9 @@ export function getAfterOpeningLabel(item: Pick<CabinetItem, 'afterOpeningValue'
   const val = item.afterOpeningValue;
   const unit = item.afterOpeningUnit || 'days';
   if (unit === 'months') {
+    if (getAppLanguage() === 'en') {
+      return `${val} ${pluralEn(val, 'month', 'months')}`;
+    }
     const abs = Math.abs(val) % 100;
     const last = abs % 10;
     const word = abs > 10 && abs < 20 ? 'місяців' : last === 1 ? 'місяць' : last >= 2 && last <= 4 ? 'місяці' : 'місяців';
@@ -172,28 +182,45 @@ export function getExpiryMilestones(item: CabinetItem): CabinetExpiryMilestone[]
   const eff = info.effectiveExpiryDate;
   const datePretty = formatFullDateDot(eff);
   const sourceHint =
-    info.source === 'after_opening' ? ' (після розпакування)' : '';
+    info.source === 'after_opening'
+      ? tr(' (після розпакування)', ' (after opening)')
+      : '';
 
   return [
     {
       kind: '1m',
       triggerDate: addMonthsToDateKey(eff, -1),
-      title: `Аптечка: ${item.name} — залишився 1 місяць`,
-      body: `Термін придатності закінчується ${datePretty}${sourceHint}.`,
+      title: tr(
+        `Аптечка: ${item.name} — залишився 1 місяць`,
+        `Cabinet: ${item.name} — 1 month left`
+      ),
+      body: tr(
+        `Термін придатності закінчується ${datePretty}${sourceHint}.`,
+        `Expires on ${datePretty}${sourceHint}.`
+      ),
       severity: 'warning',
     },
     {
       kind: '1w',
       triggerDate: addDays(eff, -7),
-      title: `Аптечка: ${item.name} — залишився 1 тиждень`,
-      body: `Термін придатності до ${datePretty}${sourceHint}.`,
+      title: tr(
+        `Аптечка: ${item.name} — залишився 1 тиждень`,
+        `Cabinet: ${item.name} — 1 week left`
+      ),
+      body: tr(
+        `Термін придатності до ${datePretty}${sourceHint}.`,
+        `Expires on ${datePretty}${sourceHint}.`
+      ),
       severity: 'warning',
     },
     {
       kind: 'expired',
       triggerDate: addDays(eff, 1),
-      title: `Протерміновано: ${item.name}`,
-      body: `Термін придатності минув (${datePretty}${sourceHint}). Ці ліки потрібно утилізувати.`,
+      title: tr(`Протерміновано: ${item.name}`, `Expired: ${item.name}`),
+      body: tr(
+        `Термін придатності минув (${datePretty}${sourceHint}). Ці ліки потрібно утилізувати.`,
+        `Expired (${datePretty}${sourceHint}). Please dispose of this medication.`
+      ),
       severity: 'danger',
     },
   ];
@@ -284,32 +311,51 @@ export function mergeCabinetCategories(
 }
 
 export function formatQuantityWithUnit(quantity: number, unit?: string): string {
+  const isEn = getAppLanguage() === 'en';
   const qStr = Number.isInteger(quantity)
     ? String(quantity)
+    : isEn
+    ? String(Math.round(quantity * 100) / 100)
     : String(Math.round(quantity * 100) / 100).replace('.', ',');
-  return `${qStr} ${inflectUkrainianUnit(quantity, unit)}`;
+  return isEn
+    ? `${qStr} ${formatEnglishUnit(quantity, unit)}`
+    : `${qStr} ${inflectUkrainianUnit(quantity, unit)}`;
 }
 
 export function formatExpiryCountdownLabel(info: EffectiveExpiryInfo): string | null {
   if (!info.effectiveExpiryDate || info.daysLeft === null) return null;
   if (info.isExpired) {
-    return 'Протерміновано · Потрібно утилізувати';
+    return tr('Протерміновано · Потрібно утилізувати', 'Expired · Dispose');
   }
   if (info.daysLeft === 0) {
-    return 'Останній день придатності';
+    return tr('Останній день придатності', 'Expires today');
   }
   if (info.daysLeft === 1) {
-    return 'Залишився 1 день';
+    return tr('Залишився 1 день', '1 day left');
   }
   if (info.daysLeft <= 14) {
-    return `Залишилось ${formatDaysUk(info.daysLeft)}`;
+    return tr(
+      `Залишилось ${formatDaysUk(info.daysLeft)}`,
+      `${formatDaysUk(info.daysLeft)} left`
+    );
   }
   if (info.daysLeft <= 92) {
     const months = Math.round(info.daysLeft / 30);
-    if (months >= 2) return `До ${formatShortDate(info.effectiveExpiryDate)} (~${months} міс.)`;
-    return `До ${formatShortDate(info.effectiveExpiryDate)} (${formatDaysUk(info.daysLeft)})`;
+    if (months >= 2) {
+      return tr(
+        `До ${formatShortDate(info.effectiveExpiryDate)} (~${months} міс.)`,
+        `Until ${formatShortDate(info.effectiveExpiryDate)} (~${months} mo)`
+      );
+    }
+    return tr(
+      `До ${formatShortDate(info.effectiveExpiryDate)} (${formatDaysUk(info.daysLeft)})`,
+      `Until ${formatShortDate(info.effectiveExpiryDate)} (${formatDaysUk(info.daysLeft)})`
+    );
   }
-  return `Придатний до ${formatFullDateDot(info.effectiveExpiryDate)}`;
+  return tr(
+    `Придатний до ${formatFullDateDot(info.effectiveExpiryDate)}`,
+    `Valid until ${formatFullDateDot(info.effectiveExpiryDate)}`
+  );
 }
 
 /**
@@ -318,10 +364,12 @@ export function formatExpiryCountdownLabel(info: EffectiveExpiryInfo): string | 
 export async function compressCabinetPhoto(file: File, maxDimension = 840): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Не вдалося прочитати фото.'));
+    reader.onerror = () =>
+      reject(new Error(tr('Не вдалося прочитати фото.', 'Failed to read photo.')));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('Непідтримуваний формат зображення.'));
+      img.onerror = () =>
+        reject(new Error(tr('Непідтримуваний формат зображення.', 'Unsupported image format.')));
       img.onload = () => {
         let { width, height } = img;
         if (width > maxDimension || height > maxDimension) {
@@ -338,7 +386,7 @@ export async function compressCabinetPhoto(file: File, maxDimension = 840): Prom
         canvas.height = Math.max(1, height);
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          reject(new Error('Помилка обробки зображення.'));
+          reject(new Error(tr('Помилка обробки зображення.', 'Failed to process image.')));
           return;
         }
         ctx.fillStyle = '#FFFFFF';
@@ -360,44 +408,60 @@ export function formatCabinetShareText(
   items: CabinetItem[],
   filterTitle?: string
 ): string {
-  const header = filterTitle && filterTitle !== 'Усі категорії' && filterTitle !== 'Усі'
-    ? `Аптечка (${filterTitle}) — ${items.length} поз.`
-    : `Домашня аптечка — ${items.length} поз.`;
+  const isAll =
+    !filterTitle ||
+    filterTitle === 'Усі категорії' ||
+    filterTitle === 'Усі' ||
+    filterTitle === 'All categories' ||
+    filterTitle === 'All';
+  const header = !isAll
+    ? tr(
+        `Аптечка (${filterTitle}) — ${items.length} поз.`,
+        `Medicine Cabinet (${filterTitle}) — ${items.length} ${pluralEn(items.length, 'item', 'items')}`
+      )
+    : tr(
+        `Домашня аптечка — ${items.length} поз.`,
+        `Home Medicine Cabinet — ${items.length} ${pluralEn(items.length, 'item', 'items')}`
+      );
 
   if (items.length === 0) {
-    return `${header}\nСписок порожній.`;
+    return `${header}\n${tr('Список порожній.', 'The list is empty.')}`;
   }
 
   const lines: string[] = [header, ''];
   items.forEach((item, index) => {
     const expiry = getEffectiveExpiryInfo(item);
-    const category = getCabinetItemCategory(item);
+    const rawCategory = getCabinetItemCategory(item);
+    const category = rawCategory ? getCategoryDisplayLabel(rawCategory) : '';
     const parts: string[] = [`${index + 1}. ${item.name}`];
     if (item.purpose.trim()) {
       parts[0] += ` — ${item.purpose.trim()}`;
     }
     const details: string[] = [
-      `Кількість: ${formatQuantityWithUnit(item.quantity, item.unit)}`,
+      `${tr('Кількість', 'Quantity')}: ${formatQuantityWithUnit(item.quantity, item.unit)}`,
     ];
     if (category) {
-      details.push(`Категорія: ${category}`);
+      details.push(`${tr('Категорія', 'Category')}: ${category}`);
     }
     if (expiry.effectiveExpiryDate) {
       details.push(
         expiry.isExpired
-          ? `ПРОТЕРМІНОВАНО (до ${formatFullDateDot(expiry.effectiveExpiryDate)})`
-          : `До: ${formatFullDateDot(expiry.effectiveExpiryDate)}`
+          ? tr(
+              `ПРОТЕРМІНОВАНО (до ${formatFullDateDot(expiry.effectiveExpiryDate)})`,
+              `EXPIRED (exp. ${formatFullDateDot(expiry.effectiveExpiryDate)})`
+            )
+          : `${tr('До', 'Exp.')}: ${formatFullDateDot(expiry.effectiveExpiryDate)}`
       );
     }
     if (item.openedAt) {
-      details.push(`Розпаковано: ${formatFullDateDot(item.openedAt)}`);
+      details.push(`${tr('Розпаковано', 'Opened')}: ${formatFullDateDot(item.openedAt)}`);
     }
     parts.push(`   ${details.join(' · ')}`);
     if (item.warnings?.trim()) {
-      parts.push(`   УВАГА: ${item.warnings.trim()}`);
+      parts.push(`   ${tr('УВАГА', 'WARNING')}: ${item.warnings.trim()}`);
     }
     if (item.notes?.trim()) {
-      parts.push(`   Примітка: ${item.notes.trim()}`);
+      parts.push(`   ${tr('Примітка', 'Note')}: ${item.notes.trim()}`);
     }
     lines.push(parts.join('\n'));
   });
@@ -411,47 +475,70 @@ export function formatCabinetShareText(
  */
 export function buildCabinetXlsxWorkbook(items: CabinetItem[]): XLSX.WorkBook {
   const todayKey = getTodayKey();
+  const isEn = getAppLanguage() === 'en';
 
-  const headers = [
-    '№',
-    'Назва препарату',
-    'Призначення',
-    'Кількість',
-    'Категорія',
-    'Дійсний до (раніший)',
-    'Статус терміну',
-    'Термін на упаковці',
-    'Після розпечатування',
-    'Застереження',
-    'Примітки',
-  ];
+  const headers = isEn
+    ? [
+        '#',
+        'Medication Name',
+        'Purpose',
+        'Quantity',
+        'Category',
+        'Valid Until (Earlier)',
+        'Expiry Status',
+        'Package Expiry',
+        'After Opening',
+        'Warnings',
+        'Notes',
+      ]
+    : [
+        '№',
+        'Назва препарату',
+        'Призначення',
+        'Кількість',
+        'Категорія',
+        'Дійсний до (раніший)',
+        'Статус терміну',
+        'Термін на упаковці',
+        'Після розпечатування',
+        'Застереження',
+        'Примітки',
+      ];
 
   const rows: (string | number)[][] = [headers];
 
   items.forEach((item, idx) => {
     const expiry = getEffectiveExpiryInfo(item, todayKey);
-    const category = getCabinetItemCategory(item) || '—';
+    const rawCat = getCabinetItemCategory(item);
+    const category = rawCat ? getCategoryDisplayLabel(rawCat) : '—';
     const qty = formatQuantityWithUnit(item.quantity, item.unit);
     const generalExp = expiry.generalExpiryDate
       ? formatFullDateDot(expiry.generalExpiryDate)
       : '—';
     const afterOpenRule = getAfterOpeningLabel(item);
     const openedInfo = item.openedAt
-      ? `Розпаковано ${formatFullDateDot(item.openedAt)}${
-          expiry.afterOpeningExpiryDate
-            ? ` (до ${formatFullDateDot(expiry.afterOpeningExpiryDate)})`
-            : ''
-        }`
+      ? tr(
+          `Розпаковано ${formatFullDateDot(item.openedAt)}${
+            expiry.afterOpeningExpiryDate
+              ? ` (до ${formatFullDateDot(expiry.afterOpeningExpiryDate)})`
+              : ''
+          }`,
+          `Opened ${formatFullDateDot(item.openedAt)}${
+            expiry.afterOpeningExpiryDate
+              ? ` (until ${formatFullDateDot(expiry.afterOpeningExpiryDate)})`
+              : ''
+          }`
+        )
       : afterOpenRule
-      ? `Після відкриття: ${afterOpenRule}`
+      ? tr(`Після відкриття: ${afterOpenRule}`, `After opening: ${afterOpenRule}`)
       : '—';
     const effectiveExp = expiry.effectiveExpiryDate
       ? formatFullDateDot(expiry.effectiveExpiryDate)
       : '—';
     const expiryStatus = expiry.effectiveExpiryDate
       ? expiry.isExpired
-        ? 'ПРОТЕРМІНОВАНО (утилізувати)'
-        : formatExpiryCountdownLabel(expiry) || 'Придатний'
+        ? tr('ПРОТЕРМІНОВАНО (утилізувати)', 'EXPIRED (dispose)')
+        : formatExpiryCountdownLabel(expiry) || tr('Придатний', 'Valid')
       : '—';
 
     rows.push([
@@ -464,7 +551,7 @@ export function buildCabinetXlsxWorkbook(items: CabinetItem[]): XLSX.WorkBook {
       expiryStatus,
       generalExp,
       openedInfo,
-      item.warnings ? `УВАГА: ${item.warnings}` : '—',
+      item.warnings ? `${tr('УВАГА', 'WARNING')}: ${item.warnings}` : '—',
       item.notes || '—',
     ]);
   });
@@ -485,7 +572,7 @@ export function buildCabinetXlsxWorkbook(items: CabinetItem[]): XLSX.WorkBook {
   ];
 
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Аптечка');
+  XLSX.utils.book_append_sheet(workbook, worksheet, tr('Аптечка', 'Cabinet'));
   return workbook;
 }
 
@@ -494,13 +581,18 @@ export async function shareCabinetExcelFile(
   filterTitle?: string
 ): Promise<{ shared: boolean; filename: string; location?: string }> {
   const workbook = buildCabinetXlsxWorkbook(items);
-  const filename = `Аптечка-${getTodayKey()}.xlsx`;
+  const filename = tr(`Аптечка-${getTodayKey()}.xlsx`, `Medicine-Cabinet-${getTodayKey()}.xlsx`);
   const mimeType =
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  const title =
-    filterTitle && filterTitle !== 'Усі категорії' && filterTitle !== 'Усі'
-      ? `Домашня аптечка (${filterTitle})`
-      : 'Домашня аптечка';
+  const isAll =
+    !filterTitle ||
+    filterTitle === 'Усі категорії' ||
+    filterTitle === 'Усі' ||
+    filterTitle === 'All categories' ||
+    filterTitle === 'All';
+  const title = !isAll
+    ? tr(`Домашня аптечка (${filterTitle})`, `Medicine Cabinet (${filterTitle})`)
+    : tr('Домашня аптечка', 'Home Medicine Cabinet');
 
   if (isNativeAndroidApp()) {
     const base64Data = XLSX.write(workbook, {
@@ -549,7 +641,7 @@ export async function shareCabinetExcelFile(
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  return { shared: false, filename, location: 'Завантаження (Downloads)' };
+  return { shared: false, filename, location: tr('Завантаження (Downloads)', 'Downloads') };
 }
 
 // --- Separate Cabinet JSON Export / Import ---
@@ -710,7 +802,10 @@ export async function downloadCabinetBackupJSON(
 ): Promise<{ filename: string; location: string }> {
   const payload = createCabinetBackupPayload(items, changelog);
   const json = JSON.stringify(payload, null, 2);
-  const filename = `Таблетки-аптечка-${getTodayKey()}.txt`;
+  const filename = tr(
+    `Таблетки-аптечка-${getTodayKey()}.txt`,
+    `Tabletky-cabinet-${getTodayKey()}.txt`
+  );
 
   if (isNativeAndroidApp()) {
     return await saveNativeBackupFile(filename, json, 'text/plain');
@@ -725,7 +820,7 @@ export async function downloadCabinetBackupJSON(
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  return { filename, location: 'Завантаження (Downloads)' };
+  return { filename, location: tr('Завантаження (Downloads)', 'Downloads') };
 }
 
 export async function shareCabinetBackupFile(
@@ -734,8 +829,14 @@ export async function shareCabinetBackupFile(
 ): Promise<boolean> {
   const payload = createCabinetBackupPayload(items, changelog);
   const json = JSON.stringify(payload, null, 2);
-  const filename = `Таблетки-аптечка-${getTodayKey()}.txt`;
-  const title = `Копія аптечки «Таблетки» (${getTodayKey()})`;
+  const filename = tr(
+    `Таблетки-аптечка-${getTodayKey()}.txt`,
+    `Tabletky-cabinet-${getTodayKey()}.txt`
+  );
+  const title = tr(
+    `Копія аптечки «Таблетки» (${getTodayKey()})`,
+    `Tabletky Cabinet Backup (${getTodayKey()})`
+  );
 
   if (isNativeAndroidApp()) {
     return await shareNativeFile({
@@ -771,11 +872,13 @@ export function parseAndValidateCabinetJSON(rawText: string): {
   try {
     parsed = JSON.parse(rawText);
   } catch {
-    throw new Error('Файл пошкоджено або це не коректний JSON.');
+    throw new Error(
+      tr('Файл пошкоджено або це не коректний JSON.', 'The file is damaged or not valid JSON.')
+    );
   }
 
   if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Невірний формат файлу аптечки.');
+    throw new Error(tr('Невірний формат файлу аптечки.', 'Invalid cabinet file format.'));
   }
 
   const obj = parsed as Record<string, unknown>;
@@ -786,13 +889,17 @@ export function parseAndValidateCabinetJSON(rawText: string): {
     : null;
 
   if (!rawList) {
-    throw new Error('У файлі не знайдено списку ліків аптечки.');
+    throw new Error(
+      tr('У файлі не знайдено списку ліків аптечки.', 'No cabinet medications list found in file.')
+    );
   }
 
   const items = sanitizeCabinetItems(rawList);
   const changelog = sanitizeCabinetChangelog(obj.changelog ?? obj.cabinetChangelog);
   if (items.length === 0 && changelog.length === 0) {
-    throw new Error('У файлі не знайдено жодного коректного препарату.');
+    throw new Error(
+      tr('У файлі не знайдено жодного коректного препарату.', 'No valid medication found in file.')
+    );
   }
 
   return {

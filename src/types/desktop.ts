@@ -29,6 +29,7 @@ export interface TabletkyDesktopBridge {
   clearAllData: () => Promise<DesktopPairingState>;
   getAlwaysOnTop: () => Promise<boolean>;
   setAlwaysOnTop: (flag: boolean) => Promise<boolean>;
+  setLanguage?: (lang: 'uk' | 'en') => Promise<'uk' | 'en'>;
   minimizeWindow: () => Promise<void>;
   hideToTray: () => Promise<void>;
   showDesktopNotification: (payload: {

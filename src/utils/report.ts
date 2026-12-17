@@ -1,7 +1,13 @@
 import * as XLSX from 'xlsx';
 import {
+  formatEnglishUnit,
+  getAppLanguage,
+  getMealTimingLabel,
+  pluralEn,
+  tr,
+} from '../i18n';
+import {
   DoseLog,
-  MEAL_TIMING_LABELS,
   Medication,
   MedicationForm,
   Profile,
@@ -85,7 +91,17 @@ const UK_WEEKDAYS_FULL = [
   'субота',
 ];
 
-const COMPACT_FORM_UNITS: Record<MedicationForm, string> = {
+const EN_WEEKDAYS_FULL = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
+const COMPACT_FORM_UNITS_UK: Record<MedicationForm, string> = {
   tablet: 'табл.',
   capsule: 'капс.',
   syrup: 'мл',
@@ -94,6 +110,17 @@ const COMPACT_FORM_UNITS: Record<MedicationForm, string> = {
   spray: 'вприск.',
   ointment: 'нанес.',
   other: 'од.',
+};
+
+const COMPACT_FORM_UNITS_EN: Record<MedicationForm, string> = {
+  tablet: 'tab.',
+  capsule: 'cap.',
+  syrup: 'ml',
+  drops: 'drops',
+  powder: 'sachet',
+  spray: 'sprays',
+  ointment: 'appl.',
+  other: 'units',
 };
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
@@ -111,18 +138,28 @@ function formatCompactDose(
   form: MedicationForm,
   customForm?: string
 ): string {
+  const isEn = getAppLanguage() === 'en';
   const numStr = Number.isInteger(amount)
     ? String(amount)
+    : isEn
+    ? String(Math.round(amount * 100) / 100)
     : String(Math.round(amount * 100) / 100).replace('.', ',');
   const unit =
     form === 'other' && customForm?.trim()
-      ? customForm.trim()
-      : COMPACT_FORM_UNITS[form] || 'од.';
+      ? isEn
+        ? formatEnglishUnit(amount, customForm.trim())
+        : customForm.trim()
+      : isEn
+      ? COMPACT_FORM_UNITS_EN[form] || 'units'
+      : COMPACT_FORM_UNITS_UK[form] || 'од.';
   return `${numStr} ${unit}`;
 }
 
 function formatMissedLabel(missedCount: number): string {
   if (missedCount <= 0) return '';
+  if (getAppLanguage() === 'en') {
+    return `missed ${missedCount} ${pluralEn(missedCount, 'dose', 'doses')}`;
+  }
   return `пропущено ${missedCount} ${pluralUk(missedCount, ['прийом', 'прийоми', 'прийомів'])}`;
 }
 
@@ -260,9 +297,12 @@ export function buildMedicationReportData(params: {
         let courseDayLabel = '';
         if (med.durationDays !== null && med.durationDays > 1 && dayNum >= 1) {
           const clampedDay = Math.min(dayNum, med.durationDays);
-          courseDayLabel = `${clampedDay}/${med.durationDays} день прийому`;
+          courseDayLabel = tr(
+            `${clampedDay}/${med.durationDays} день прийому`,
+            `Day ${clampedDay}/${med.durationDays}`
+          );
         } else if (med.durationDays === null && dayNum >= 1) {
-          courseDayLabel = `${dayNum} день прийому`;
+          courseDayLabel = tr(`${dayNum} день прийому`, `Day ${dayNum}`);
         }
 
         const titleLine = courseDayLabel ? `${medName} (${courseDayLabel})` : medName;
@@ -275,9 +315,12 @@ export function buildMedicationReportData(params: {
         );
         const mealPart =
           med.mealTiming !== 'any'
-            ? ` ${MEAL_TIMING_LABELS[med.mealTiming].toLocaleLowerCase('uk')}`
+            ? ` ${getMealTimingLabel(med.mealTiming).toLocaleLowerCase(getAppLanguage() === 'en' ? 'en' : 'uk')}`
             : '';
-        const regimenText = `${doseCompact} ${perDay}р/день${mealPart}`;
+        const regimenText = tr(
+          `${doseCompact} ${perDay}р/день${mealPart}`,
+          `${doseCompact} ${perDay}x/day${mealPart}`
+        );
 
         const missedLabel = formatMissedLabel(entry.missedCount);
         const sortedTaken = [...entry.takenTimes].sort((a, b) => a.localeCompare(b));
@@ -285,13 +328,19 @@ export function buildMedicationReportData(params: {
 
         let timesLine = '';
         if (sortedTaken.length > 0 && sortedUpcoming.length > 0) {
-          timesLine = `${sortedTaken.join(', ')} (ще заплановано: ${sortedUpcoming.join(', ')})`;
+          timesLine = tr(
+            `${sortedTaken.join(', ')} (ще заплановано: ${sortedUpcoming.join(', ')})`,
+            `${sortedTaken.join(', ')} (upcoming: ${sortedUpcoming.join(', ')})`
+          );
         } else if (sortedTaken.length > 0) {
           timesLine = sortedTaken.join(', ');
         } else if (entry.missedCount > 0) {
-          timesLine = 'Не прийнято';
+          timesLine = tr('Не прийнято', 'Not taken');
         } else if (sortedUpcoming.length > 0) {
-          timesLine = `Заплановано: ${sortedUpcoming.join(', ')}`;
+          timesLine = tr(
+            `Заплановано: ${sortedUpcoming.join(', ')}`,
+            `Scheduled: ${sortedUpcoming.join(', ')}`
+          );
         } else {
           timesLine = '—';
         }
@@ -314,12 +363,15 @@ export function buildMedicationReportData(params: {
         if (a.earliestTime !== b.earliestTime) {
           return a.earliestTime.localeCompare(b.earliestTime);
         }
-        return a.medName.localeCompare(b.medName, 'uk');
+        return a.medName.localeCompare(b.medName, getAppLanguage() === 'en' ? 'en' : 'uk');
       });
 
     const dateObj = parseDateKey(dateKey);
     const dateLabel = formatFullDateDot(dateKey);
-    const weekdayLabel = UK_WEEKDAYS_FULL[dateObj.getDay()];
+    const weekdayLabel =
+      getAppLanguage() === 'en'
+        ? EN_WEEKDAYS_FULL[dateObj.getDay()]
+        : UK_WEEKDAYS_FULL[dateObj.getDay()];
 
     days.push({
       dateKey,
@@ -335,24 +387,27 @@ export function buildMedicationReportData(params: {
       const medName = med.strength ? `${med.name} ${med.strength}` : med.name;
       const dosageLabel = formatDosageUk(med.dosageAmount, med.form, undefined, med.customForm);
       const mealNote =
-        med.mealTiming !== 'any' ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}` : '';
+        med.mealTiming !== 'any' ? ` · ${getMealTimingLabel(med.mealTiming)}` : '';
       const scheduleLabel = `${med.scheduleTimes.join(', ')}${mealNote}`;
 
-      let periodLabel = `з ${formatFullDateDot(med.startDate)}`;
+      let periodLabel = tr(`з ${formatFullDateDot(med.startDate)}`, `from ${formatFullDateDot(med.startDate)}`);
       if (med.durationDays === null) {
-        periodLabel += ' · Постійно';
+        periodLabel += tr(' · Постійно', ' · Ongoing');
       } else if (med.durationDays === 1) {
-        periodLabel = `${formatFullDateDot(med.startDate)} · Разово`;
+        periodLabel = tr(
+          `${formatFullDateDot(med.startDate)} · Разово`,
+          `${formatFullDateDot(med.startDate)} · Single day`
+        );
       } else {
         const endDate = addDays(med.startDate, Math.max(0, med.durationDays - 1));
         periodLabel += ` — ${formatFullDateDot(endDate)}`;
       }
 
-      let statusNote = 'Активний';
+      let statusNote = tr('Активний', 'Active');
       if (isMedicationArchived(med, todayKey)) {
-        statusNote = 'Завершено';
+        statusNote = tr('Завершено', 'Completed');
       } else if (!med.active) {
-        statusNote = 'На паузі';
+        statusNote = tr('На паузі', 'Paused');
       }
 
       return {
@@ -367,13 +422,16 @@ export function buildMedicationReportData(params: {
         notes: med.notes?.trim() || '—',
       };
     })
-    .sort((a, b) => a.medName.localeCompare(b.medName, 'uk'));
+    .sort((a, b) => a.medName.localeCompare(b.medName, getAppLanguage() === 'en' ? 'en' : 'uk'));
 
   const completedTotal = takenCount + missedCount;
   const adherencePercent =
     completedTotal > 0 ? Math.round((takenCount / completedTotal) * 100) : null;
 
-  const generatedAtLabel = `${formatFullDateDot(todayKey)} о ${getCurrentTimeHHMM(now)}`;
+  const generatedAtLabel = tr(
+    `${formatFullDateDot(todayKey)} о ${getCurrentTimeHHMM(now)}`,
+    `${formatFullDateDot(todayKey)} at ${getCurrentTimeHHMM(now)}`
+  );
 
   return {
     fromDate: rawFrom,
@@ -392,26 +450,45 @@ export function buildMedicationReportData(params: {
 export function buildMedicationReportXlsxWorkbook(
   report: MedicationReportData
 ): XLSX.WorkBook {
+  const isEn = getAppLanguage() === 'en';
   const periodStr = `${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)}`;
   const adherenceStr =
     report.adherencePercent !== null ? `${report.adherencePercent}%` : '—';
 
   // Sheet 1: Day-by-day doctor report without profile labels
-  const dailyRows: (string | number)[][] = [
-    ['Звіт про прийом ліків'],
-    ['Період:', periodStr],
-    ['Сформовано:', report.generatedAtLabel],
-    [
-      'Підсумок:',
-      `Препаратів: ${report.totalCourses} · Прийнято: ${report.takenCount} · Пропущено: ${report.missedCount} · Дотримання: ${adherenceStr}`,
-    ],
-    ['Примітка:', 'Вказано фактичний час прийому ліків'],
-    [],
-    ['Дата / Препарат', 'Режим прийому', 'Пропуски', 'Фактичний час прийому'],
-  ];
+  const dailyRows: (string | number)[][] = isEn
+    ? [
+        ['Medication Intake Report'],
+        ['Period:', periodStr],
+        ['Generated:', report.generatedAtLabel],
+        [
+          'Summary:',
+          `Medications: ${report.totalCourses} · Taken: ${report.takenCount} · Missed: ${report.missedCount} · Adherence: ${adherenceStr}`,
+        ],
+        ['Note:', 'Actual intake times are shown'],
+        [],
+        ['Date / Medication', 'Regimen', 'Missed', 'Actual Intake Time'],
+      ]
+    : [
+        ['Звіт про прийом ліків'],
+        ['Період:', periodStr],
+        ['Сформовано:', report.generatedAtLabel],
+        [
+          'Підсумок:',
+          `Препаратів: ${report.totalCourses} · Прийнято: ${report.takenCount} · Пропущено: ${report.missedCount} · Дотримання: ${adherenceStr}`,
+        ],
+        ['Примітка:', 'Вказано фактичний час прийому ліків'],
+        [],
+        ['Дата / Препарат', 'Режим прийому', 'Пропуски', 'Фактичний час прийому'],
+      ];
 
   if (report.days.length === 0) {
-    dailyRows.push(['За обраний період записів про прийом ліків не знайдено.']);
+    dailyRows.push([
+      tr(
+        'За обраний період записів про прийом ліків не знайдено.',
+        'No medication intake records found for the selected period.'
+      ),
+    ]);
   } else {
     report.days.forEach((day) => {
       dailyRows.push([day.headerText]);
@@ -432,17 +509,29 @@ export function buildMedicationReportXlsxWorkbook(
 
   // Sheet 2: Compact courses reference without profile column
   const summaryRows: (string | number)[][] = [
-    [
-      '№',
-      'Препарат',
-      'Разова доза',
-      'Режим прийому',
-      'Період курсу',
-      'Статус курсу',
-      'Прийнято',
-      'Пропущено',
-      'Примітка',
-    ],
+    isEn
+      ? [
+          '#',
+          'Medication',
+          'Single Dose',
+          'Regimen',
+          'Course Period',
+          'Status',
+          'Taken',
+          'Missed',
+          'Notes',
+        ]
+      : [
+          '№',
+          'Препарат',
+          'Разова доза',
+          'Режим прийому',
+          'Період курсу',
+          'Статус курсу',
+          'Прийнято',
+          'Пропущено',
+          'Примітка',
+        ],
   ];
 
   report.courseSummaries.forEach((c, idx) => {
@@ -473,8 +562,8 @@ export function buildMedicationReportXlsxWorkbook(
   ];
 
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, dailySheet, 'Звіт по днях');
-  XLSX.utils.book_append_sheet(workbook, summarySheet, 'Зведення по курсах');
+  XLSX.utils.book_append_sheet(workbook, dailySheet, tr('Звіт по днях', 'Daily Log'));
+  XLSX.utils.book_append_sheet(workbook, summarySheet, tr('Зведення по курсах', 'Courses Summary'));
   return workbook;
 }
 
@@ -553,7 +642,9 @@ export async function buildMedicationReportPdfBytes(
     canvas.height = PAGE_H;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      throw new Error('Не вдалося ініціалізувати генератор PDF.');
+      throw new Error(
+        tr('Не вдалося ініціалізувати генератор PDF.', 'Failed to initialize PDF generator.')
+      );
     }
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, PAGE_W, PAGE_H);
@@ -570,13 +661,22 @@ export async function buildMedicationReportPdfBytes(
   drawRoundedRect(ctx, MARGIN, y, CONTENT_W, 114, 18, '#0D7A72');
   ctx.fillStyle = '#FFFFFF';
   ctx.font = `700 32px ${FONT_FAMILY}`;
-  ctx.fillText('Звіт про прийом ліків', MARGIN + 28, y + 46);
+  ctx.fillText(
+    tr('Звіт про прийом ліків', 'Medication Intake Report'),
+    MARGIN + 28,
+    y + 46
+  );
 
   ctx.fillStyle = '#D9F2EE';
   ctx.font = `500 18px ${FONT_FAMILY}`;
-  const periodStr = `Період: ${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)}   ·   Препаратів: ${report.totalCourses}   ·   Прийнято: ${report.takenCount}   ·   Пропущено: ${report.missedCount}${
-    report.adherencePercent !== null ? `   ·   Дотримання: ${report.adherencePercent}%` : ''
-  }`;
+  const periodStr = tr(
+    `Період: ${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)}   ·   Препаратів: ${report.totalCourses}   ·   Прийнято: ${report.takenCount}   ·   Пропущено: ${report.missedCount}${
+      report.adherencePercent !== null ? `   ·   Дотримання: ${report.adherencePercent}%` : ''
+    }`,
+    `Period: ${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)}   ·   Meds: ${report.totalCourses}   ·   Taken: ${report.takenCount}   ·   Missed: ${report.missedCount}${
+      report.adherencePercent !== null ? `   ·   Adherence: ${report.adherencePercent}%` : ''
+    }`
+  );
   ctx.fillText(periodStr, MARGIN + 28, y + 84);
 
   y = pageMeta.colStartY;
@@ -607,7 +707,10 @@ export async function buildMedicationReportPdfBytes(
     ctx.fillStyle = '#64748B';
     ctx.font = `500 20px ${FONT_FAMILY}`;
     ctx.fillText(
-      'За обраний період записів про прийом ліків не знайдено.',
+      tr(
+        'За обраний період записів про прийом ліків не знайдено.',
+        'No medication intake records found for the selected period.'
+      ),
       MARGIN + 24,
       y + 44
     );
@@ -618,7 +721,7 @@ export async function buildMedicationReportPdfBytes(
       ctx.fillStyle = '#0D7A72';
       ctx.font = `700 18px ${FONT_FAMILY}`;
       ctx.fillText(
-        continued ? `${headerText} (продовження)` : headerText,
+        continued ? `${headerText} (${tr('продовження', 'cont.')})` : headerText,
         colX + 14,
         y + 26
       );
@@ -746,11 +849,17 @@ export async function buildMedicationReportPdfBytes(
       pageCtx.fillStyle = '#64748B';
       pageCtx.font = `400 14px ${FONT_FAMILY}`;
       pageCtx.fillText(
-        `Звіт про прийом ліків · ${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)} · Вказано фактичний час прийому`,
+        tr(
+          `Звіт про прийом ліків · ${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)} · Вказано фактичний час прийому`,
+          `Medication Intake Report · ${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)} · Actual intake times`
+        ),
         MARGIN,
         PAGE_H - 26
       );
-      const pageNumLabel = `Сторінка ${idx + 1} з ${totalPages}`;
+      const pageNumLabel = tr(
+        `Сторінка ${idx + 1} з ${totalPages}`,
+        `Page ${idx + 1} of ${totalPages}`
+      );
       const numWidth = pageCtx.measureText(pageNumLabel).width;
       pageCtx.fillText(pageNumLabel, MARGIN + CONTENT_W - numWidth, PAGE_H - 26);
     }
@@ -817,7 +926,7 @@ async function deliverBinaryReport(params: {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  return { shared: false, filename, location: 'Завантаження (Downloads)' };
+  return { shared: false, filename, location: tr('Завантаження (Downloads)', 'Downloads') };
 }
 
 export async function exportMedicationReport(params: {
@@ -827,14 +936,17 @@ export async function exportMedicationReport(params: {
 }): Promise<{ shared: boolean; filename: string; location?: string }> {
   const { report, format, mode } = params;
   const dateSuffix = `${report.fromDate}_${report.toDate}`;
-  const title = `Звіт про прийом ліків (${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)})`;
+  const title = tr(
+    `Звіт про прийом ліків (${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)})`,
+    `Medication Intake Report (${formatFullDateDot(report.fromDate)} — ${formatFullDateDot(report.toDate)})`
+  );
 
   if (format === 'excel') {
     const workbook = buildMedicationReportXlsxWorkbook(report);
     const out = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
     return deliverBinaryReport({
       bytes: new Uint8Array(out),
-      filename: `Таблетки-звіт-${dateSuffix}.xlsx`,
+      filename: tr(`Таблетки-звіт-${dateSuffix}.xlsx`, `Tabletky-report-${dateSuffix}.xlsx`),
       mimeType:
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       title,
@@ -845,7 +957,7 @@ export async function exportMedicationReport(params: {
   const pdfBytes = await buildMedicationReportPdfBytes(report);
   return deliverBinaryReport({
     bytes: pdfBytes,
-    filename: `Таблетки-звіт-${dateSuffix}.pdf`,
+    filename: tr(`Таблетки-звіт-${dateSuffix}.pdf`, `Tabletky-report-${dateSuffix}.pdf`),
     mimeType: 'application/pdf',
     title,
     mode,

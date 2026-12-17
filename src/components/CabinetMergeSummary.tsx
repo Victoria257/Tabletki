@@ -5,6 +5,7 @@ import {
   GitMerge,
   Share2,
 } from 'lucide-react';
+import { pluralEn, useI18n } from '../i18n';
 import { CabinetSmartMergePlan } from '../utils/cabinetSync';
 
 interface CabinetMergePreviewProps {
@@ -20,6 +21,7 @@ export const CabinetMergePreview: React.FC<CabinetMergePreviewProps> = ({
   onReplaceAll,
   onCancel,
 }) => {
+  const { t } = useI18n();
   const maxVisible = 6;
   const visibleIncoming = plan.incomingChanges.slice(0, maxVisible);
   const extraIncoming = plan.incomingChanges.length - visibleIncoming.length;
@@ -34,10 +36,15 @@ export const CabinetMergePreview: React.FC<CabinetMergePreviewProps> = ({
         </div>
         <div className="min-w-0 flex-1">
           <p className="font-bold text-slate-900 text-sm">
-            Розумне оновлення аптечки
+            {t('Розумне оновлення аптечки', 'Smart cabinet sync')}
           </p>
           <p className="text-slate-600 mt-0.5 leading-relaxed">
-            У файлі препаратів: <strong>{plan.totalIncomingCount}</strong>. Витрати обох телефонів врахуються автоматично без дублів.
+            {t('У файлі препаратів: ', 'Medications in file: ')}
+            <strong>{plan.totalIncomingCount}</strong>.{' '}
+            {t(
+              'Витрати обох телефонів врахуються автоматично без дублів.',
+              'Usage from both devices will be merged automatically without duplicates.'
+            )}
           </p>
         </div>
       </div>
@@ -45,7 +52,10 @@ export const CabinetMergePreview: React.FC<CabinetMergePreviewProps> = ({
       {/* Incoming changes summary */}
       <div className="rounded-xl bg-white border border-slate-200/80 p-3 space-y-1.5">
         <p className="font-bold text-slate-800">
-          Що зміниться на цьому телефоні ({plan.incomingChanges.length}):
+          {t(
+            `Що зміниться на цьому телефоні (${plan.incomingChanges.length}):`,
+            `What will change on this device (${plan.incomingChanges.length}):`
+          )}
         </p>
         {plan.hasIncomingChanges ? (
           <ul className="space-y-1 text-slate-700 leading-snug">
@@ -57,13 +67,19 @@ export const CabinetMergePreview: React.FC<CabinetMergePreviewProps> = ({
             ))}
             {extraIncoming > 0 && (
               <li className="text-slate-500 font-medium pl-3">
-                ...і ще {extraIncoming} змін(и)
+                {t(
+                  `...і ще ${extraIncoming} змін(и)`,
+                  `...and ${extraIncoming} more ${pluralEn(extraIncoming, 'change', 'changes')}`
+                )}
               </li>
             )}
           </ul>
         ) : (
           <p className="text-emerald-700 font-medium">
-            Усі препарати з файлу вже актуальні на цьому телефоні.
+            {t(
+              'Усі препарати з файлу вже актуальні на цьому телефоні.',
+              'All medications from the file are already up to date on this device.'
+            )}
           </p>
         )}
       </div>
@@ -74,7 +90,10 @@ export const CabinetMergePreview: React.FC<CabinetMergePreviewProps> = ({
           <p className="font-bold text-amber-900 flex items-center gap-1.5">
             <ArrowLeftRight className="w-3.5 h-3.5 shrink-0 text-amber-700" />
             <span>
-              Знайдено ваші зміни на цьому телефоні ({plan.localOnlyChanges.length}):
+              {t(
+                `Знайдено ваші зміни на цьому телефоні (${plan.localOnlyChanges.length}):`,
+                `Found your local changes on this device (${plan.localOnlyChanges.length}):`
+              )}
             </span>
           </p>
           <ul className="space-y-1 text-amber-900/90 leading-snug">
@@ -86,12 +105,18 @@ export const CabinetMergePreview: React.FC<CabinetMergePreviewProps> = ({
             ))}
             {extraLocal > 0 && (
               <li className="text-amber-800 font-medium pl-3">
-                ...і ще {extraLocal} змін(и)
+                {t(
+                  `...і ще ${extraLocal} змін(и)`,
+                  `...and ${extraLocal} more ${pluralEn(extraLocal, 'change', 'changes')}`
+                )}
               </li>
             )}
           </ul>
           <p className="text-[11px] text-amber-800 pt-0.5 leading-relaxed">
-            Після об&apos;єднання запропонуємо надіслати оновлену аптечку назад на перший телефон, щоб там теж збереглись ці зміни.
+            {t(
+              'Після об’єднання запропонуємо надіслати оновлену аптечку назад на перший телефон, щоб там теж збереглись ці зміни.',
+              'After merging, we will offer to send the updated cabinet back to the first device so those changes stay in sync too.'
+            )}
           </p>
         </div>
       )}
@@ -104,21 +129,21 @@ export const CabinetMergePreview: React.FC<CabinetMergePreviewProps> = ({
           className="min-h-[44px] flex-1 px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center justify-center gap-1.5"
         >
           <GitMerge className="w-3.5 h-3.5" />
-          <span>Об&apos;єднати розумно</span>
+          <span>{t("Об'єднати розумно", 'Smart merge')}</span>
         </button>
         <button
           type="button"
           onClick={onReplaceAll}
           className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-amber-800 text-xs font-semibold hover:bg-amber-50 transition"
         >
-          Замінити повністю
+          {t('Замінити повністю', 'Replace all')}
         </button>
         <button
           type="button"
           onClick={onCancel}
           className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
         >
-          Скасувати
+          {t('Скасувати', 'Cancel')}
         </button>
       </div>
     </div>
@@ -136,6 +161,7 @@ export const CabinetSendBackOffer: React.FC<CabinetSendBackOfferProps> = ({
   onSendBack,
   onDismiss,
 }) => {
+  const { t } = useI18n();
   const visible = localOnlyChanges.slice(0, 5);
   const extra = localOnlyChanges.length - visible.length;
 
@@ -147,10 +173,13 @@ export const CabinetSendBackOffer: React.FC<CabinetSendBackOfferProps> = ({
         </div>
         <div className="min-w-0 flex-1">
           <p className="font-bold text-slate-900 text-sm">
-            Надіслати зміни на перший телефон?
+            {t('Надіслати зміни на перший телефон?', 'Send changes back to the first device?')}
           </p>
           <p className="text-slate-700 mt-0.5 leading-relaxed">
-            Аптечку успішно об&apos;єднано! На цьому телефоні були ваші зміни, яких немає у відправника — перешліть оновлений файл назад, щоб на обох телефонах були однакові залишки:
+            {t(
+              'Аптечку успішно об’єднано! На цьому телефоні були ваші зміни, яких немає у відправника — перешліть оновлений файл назад, щоб на обох телефонах були однакові залишки:',
+              'Cabinet merged successfully! This device had local changes that the sender did not have — send the updated file back so both devices have matching stock:'
+            )}
           </p>
         </div>
       </div>
@@ -164,7 +193,10 @@ export const CabinetSendBackOffer: React.FC<CabinetSendBackOfferProps> = ({
         ))}
         {extra > 0 && (
           <li className="text-slate-500 font-medium pl-3">
-            ...і ще {extra} змін(и)
+            {t(
+              `...і ще ${extra} змін(и)`,
+              `...and ${extra} more ${pluralEn(extra, 'change', 'changes')}`
+            )}
           </li>
         )}
       </ul>
@@ -176,14 +208,14 @@ export const CabinetSendBackOffer: React.FC<CabinetSendBackOfferProps> = ({
           className="min-h-[44px] flex-1 px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition inline-flex items-center justify-center gap-1.5"
         >
           <Share2 className="w-4 h-4" />
-          <span>Надіслати оновлену аптечку назад</span>
+          <span>{t('Надіслати оновлену аптечку назад', 'Send updated cabinet back')}</span>
         </button>
         <button
           type="button"
           onClick={onDismiss}
           className="min-h-[42px] px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
         >
-          Пізніше
+          {t('Пізніше', 'Later')}
         </button>
       </div>
     </div>

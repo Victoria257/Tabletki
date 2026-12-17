@@ -307,7 +307,8 @@ public final class TabletkyAlarmHelper {
         int alarmId = alarm.optInt("id", (int) (System.currentTimeMillis() & 0x7fffffff));
         String doseKey = alarm.optString("doseKey", "");
         int trayId = getTrayNotificationId(doseKey, alarmId);
-        String title = alarm.optString("title", "Час прийому ліків");
+        boolean isEn = "en".equals(alarm.optString("language", "uk"));
+        String title = alarm.optString("title", isEn ? "Time to take medication" : "Час прийому ліків");
         String body = alarm.optString("body", "");
         String melody = normalizeMelody(alarm.optString("melody", "bell"));
         boolean soundEnabled = alarm.optBoolean("soundEnabled", true);
@@ -319,13 +320,13 @@ public final class TabletkyAlarmHelper {
 
         if (hideMedName && !isCabinetAlert) {
             if (isTest) {
-                title = "Тестове нагадування";
-            } else if (title.startsWith("Повторне")) {
-                title = "Повторне нагадування про прийом";
-            } else if (title.startsWith("Нагадування")) {
-                title = "Нагадування про прийом";
+                title = isEn ? "Test reminder" : "Тестове нагадування";
+            } else if (title.startsWith("Повторне") || title.startsWith("Follow-up")) {
+                title = isEn ? "Follow-up medication reminder" : "Повторне нагадування про прийом";
+            } else if (title.startsWith("Нагадування") || title.startsWith("Reminder")) {
+                title = isEn ? "Medication reminder" : "Нагадування про прийом";
             } else {
-                title = "Час прийому ліків";
+                title = isEn ? "Time to take medication" : "Час прийому ліків";
             }
         }
 
@@ -366,12 +367,20 @@ public final class TabletkyAlarmHelper {
 
         // Action buttons use PendingIntent.getBroadcast so clicking them NEVER launches/opens the app!
         if (!isTest && !isCabinetAlert) {
-            builder.addAction(buildSilentAction(context, trayId, "taken", "Прийнято", alarm));
-            builder.addAction(buildSilentAction(context, trayId, "snooze_10", "Через 10 хв", alarm));
+            builder.addAction(
+                buildSilentAction(context, trayId, "taken", isEn ? "Taken" : "Прийнято", alarm)
+            );
+            builder.addAction(
+                buildSilentAction(context, trayId, "snooze_10", isEn ? "In 10 min" : "Через 10 хв", alarm)
+            );
             if (afterOneHourSnooze) {
-                builder.addAction(buildSilentAction(context, trayId, "skip", "Пропустити", alarm));
+                builder.addAction(
+                    buildSilentAction(context, trayId, "skip", isEn ? "Skip" : "Пропустити", alarm)
+                );
             } else {
-                builder.addAction(buildSilentAction(context, trayId, "snooze_60", "Через 1 год", alarm));
+                builder.addAction(
+                    buildSilentAction(context, trayId, "snooze_60", isEn ? "In 1 hr" : "Через 1 год", alarm)
+                );
             }
         }
 
@@ -478,11 +487,12 @@ public final class TabletkyAlarmHelper {
                 copy.put("triggerAtMs", baseSnoozeMs + extraOffsetsMin[i] * 60_000L);
                 copy.put("afterOneHourSnooze", afterOneHourSnooze);
                 boolean hideMedName = copy.optBoolean("hideMedName", false);
+                boolean isEn = "en".equals(copy.optString("language", "uk"));
                 String medName = copy.optString("medName", "");
                 if (hideMedName) {
-                    copy.put("title", "Нагадування про прийом");
+                    copy.put("title", isEn ? "Medication reminder" : "Нагадування про прийом");
                 } else if (!medName.isEmpty()) {
-                    copy.put("title", "Нагадування: " + medName);
+                    copy.put("title", (isEn ? "Reminder: " : "Нагадування: ") + medName);
                 }
                 scheduleAlarm(context, copy);
             } catch (Exception ignored) {}

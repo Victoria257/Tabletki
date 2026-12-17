@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('tabletkyDesktop', {
   setAlwaysOnTop: (flag) => ipcRenderer.invoke('tabletky:set-always-on-top', Boolean(flag)),
   minimizeWindow: () => ipcRenderer.invoke('tabletky:minimize'),
   hideToTray: () => ipcRenderer.invoke('tabletky:hide-to-tray'),
+  setLanguage: (lang) => ipcRenderer.invoke('tabletky:set-language', lang === 'en' ? 'en' : 'uk'),
   showDesktopNotification: (payload) => ipcRenderer.invoke('tabletky:show-notification', payload),
   onPairedData: (callback) => {
     const listener = (_event, data) => callback(data);

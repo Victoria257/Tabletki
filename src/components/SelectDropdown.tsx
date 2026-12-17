@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 export interface SelectDropdownOption {
   value: string;
@@ -39,12 +40,15 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
   ariaLabel,
   value,
   options,
-  placeholder = 'Оберіть варіант',
+  placeholder,
   onChange,
   className = '',
   buttonClassName = '',
-  emptyText = 'Список порожній',
+  emptyText,
 }) => {
+  const { t } = useI18n();
+  const resolvedPlaceholder = placeholder ?? t('Оберіть варіант', 'Select an option');
+  const resolvedEmptyText = emptyText ?? t('Список порожній', 'List is empty');
   const [isOpen, setIsOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<MenuPosition | null>(null);
   const [scrollMetrics, setScrollMetrics] = useState<ScrollMetrics>({
@@ -240,7 +244,7 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
         } ${buttonClassName}`}
       >
         <span className={`truncate ${selectedOption ? 'text-slate-900' : 'text-slate-400'}`}>
-          {selectedOption ? selectedOption.label : placeholder}
+          {selectedOption ? selectedOption.label : resolvedPlaceholder}
         </span>
         <ChevronDown
           className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
@@ -268,7 +272,7 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
             <div
               ref={scrollRef}
               role="listbox"
-              aria-label={ariaLabel || placeholder}
+              aria-label={ariaLabel || resolvedPlaceholder}
               onScroll={updateScrollMetrics}
               style={{ maxHeight: `${menuPos.maxHeight}px` }}
               className={`overflow-y-auto overscroll-contain touch-auto no-scrollbar py-1.5 pl-1.5 space-y-0.5 ${
@@ -276,7 +280,7 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
               }`}
             >
               {options.length === 0 ? (
-                <div className="px-3 py-3 text-xs text-slate-500 text-center">{emptyText}</div>
+                <div className="px-3 py-3 text-xs text-slate-500 text-center">{resolvedEmptyText}</div>
               ) : (
                 options.map((opt) => {
                   const isSelected = opt.value === value;

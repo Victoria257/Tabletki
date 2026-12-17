@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getAppLanguage,
+  getMealTimingLabel,
+  getProfileDisplayName,
+  isValidLanguage,
+  setAppLanguage,
+  tr,
+  useI18n,
+} from '../i18n';
+import {
   ActiveAlert,
   CabinetAlert,
   CabinetChangeEvent,
@@ -7,7 +16,6 @@ import {
   DEFAULT_CABINET_CATEGORIES,
   DoseLog,
   DoseLogStatus,
-  MEAL_TIMING_LABELS,
   Medication,
   NotificationSettings,
   Profile,
@@ -159,6 +167,7 @@ export function useMedicationStore() {
       ? stored.widgetFontScale
       : 1;
     const widgetFontScale = Math.round(Math.max(0.85, Math.min(1.25, rawScale)) * 100) / 100;
+    const language = isValidLanguage(stored.language) ? stored.language : getAppLanguage();
     return {
       enabled: typeof stored.enabled === 'boolean' ? stored.enabled : true,
       soundEnabled: typeof stored.soundEnabled === 'boolean' ? stored.soundEnabled : true,
@@ -168,8 +177,17 @@ export function useMedicationStore() {
       hideMedNameInTray: Boolean(stored.hideMedNameInTray),
       largeFont: Boolean(stored.largeFont),
       widgetFontScale,
+      language,
     };
   });
+
+  const { lang } = useI18n();
+
+  useEffect(() => {
+    if (notificationSettings.language && notificationSettings.language !== getAppLanguage()) {
+      setAppLanguage(notificationSettings.language);
+    }
+  }, [notificationSettings.language]);
 
   const [permission, setPermission] = useState<NotificationPermissionState>(() =>
     getNotificationPermission()
@@ -377,8 +395,12 @@ export function useMedicationStore() {
             itemName: item.name,
             kind: 'expired',
             severity: 'danger',
-            title: `${item.name} — протерміновано`,
-            body: 'Термін придатності минув. Потрібно утилізувати.',
+            title: tr(`${item.name} — протерміновано`, `${item.name} — expired`, lang),
+            body: tr(
+              'Термін придатності минув. Потрібно утилізувати.',
+              'This medication has expired and should be disposed of.',
+              lang
+            ),
           });
         } else if (expiryInfo.daysLeft <= 7) {
           alerts.push({
@@ -387,11 +409,23 @@ export function useMedicationStore() {
             itemName: item.name,
             kind: 'expiry_1w',
             severity: 'warning',
-            title: `${item.name} — залишився тиждень або менше`,
+            title: tr(
+              `${item.name} — залишився тиждень або менше`,
+              `${item.name} — 1 week or less left`,
+              lang
+            ),
             body:
               expiryInfo.daysLeft === 0
-                ? 'Термін придатності закінчується сьогодні.'
-                : `До кінця терміну дії залишилось ${formatDaysUk(expiryInfo.daysLeft)}.`,
+                ? tr(
+                    'Термін придатності закінчується сьогодні.',
+                    'Expires today.',
+                    lang
+                  )
+                : tr(
+                    `До кінця терміну дії залишилось ${formatDaysUk(expiryInfo.daysLeft)}.`,
+                    `Expires in ${formatDaysUk(expiryInfo.daysLeft)}.`,
+                    lang
+                  ),
           });
         } else if (expiryInfo.daysLeft <= 31) {
           alerts.push({
@@ -400,8 +434,16 @@ export function useMedicationStore() {
             itemName: item.name,
             kind: 'expiry_1m',
             severity: 'warning',
-            title: `${item.name} — залишився 1 місяць або менше`,
-            body: `До кінця терміну дії залишилось ${formatDaysUk(expiryInfo.daysLeft)}.`,
+            title: tr(
+              `${item.name} — залишився 1 місяць або менше`,
+              `${item.name} — 1 month or less left`,
+              lang
+            ),
+            body: tr(
+              `До кінця терміну дії залишилось ${formatDaysUk(expiryInfo.daysLeft)}.`,
+              `Expires in ${formatDaysUk(expiryInfo.daysLeft)}.`,
+              lang
+            ),
           });
         }
       }
@@ -415,8 +457,12 @@ export function useMedicationStore() {
             itemName: item.name,
             kind: 'low_stock',
             severity: 'danger',
-            title: `${item.name} — закінчилися в аптечці`,
-            body: 'Запас в аптечці вичерпано (0). Поповніть препарат.',
+            title: tr(`${item.name} — закінчилися в аптечці`, `${item.name} — out of stock`, lang),
+            body: tr(
+              'Запас в аптечці вичерпано (0). Поповніть препарат.',
+              'Medicine cabinet stock is empty (0). Time to restock.',
+              lang
+            ),
           });
         } else {
           const threshold = stockInfo.lowStockMilestone;
@@ -426,8 +472,16 @@ export function useMedicationStore() {
             itemName: item.name,
             kind: 'low_stock',
             severity: threshold === 1 ? 'danger' : 'warning',
-            title: `${item.name} — залишилось на ${formatDaysUk(threshold)}`,
-            body: `Ліки майже закінчилися: за поточним курсом їх вистачить орієнтовно на ${formatDaysUk(threshold)}.`,
+            title: tr(
+              `${item.name} — залишилось на ${formatDaysUk(threshold)}`,
+              `${item.name} — ${formatDaysUk(threshold)} of supply left`,
+              lang
+            ),
+            body: tr(
+              `Ліки майже закінчилися: за поточним курсом їх вистачить орієнтовно на ${formatDaysUk(threshold)}.`,
+              `Running low: at the current regimen, stock will last about ${formatDaysUk(threshold)}.`,
+              lang
+            ),
           });
         }
       }
@@ -435,7 +489,7 @@ export function useMedicationStore() {
 
     const rank = { danger: 0, warning: 1, info: 2 };
     return alerts.sort((a, b) => rank[a.severity] - rank[b.severity]);
-  }, [cabinetItems, medications, todayKey]);
+  }, [cabinetItems, medications, todayKey, lang]);
 
   // Fire cabinet expiry & low-stock notifications when milestones are reached today
   useEffect(() => {
@@ -461,15 +515,21 @@ export function useMedicationStore() {
         const key = `cab_stock_${item.id}_${threshold}_${todayKey}`;
         dispatchCabinetAlertOnce(
           key,
-          `Закінчуються ліки: ${item.name}`,
-          `Препарату в аптечці залишилось на ${formatDaysUk(threshold)} (залишок: ${formatQuantityWithUnit(item.quantity, item.unit)}).`
+          tr(`Закінчуються ліки: ${item.name}`, `Running low: ${item.name}`),
+          tr(
+            `Препарату в аптечці залишилось на ${formatDaysUk(threshold)} (залишок: ${formatQuantityWithUnit(item.quantity, item.unit)}).`,
+            `About ${formatDaysUk(threshold)} of supply left in cabinet (${formatQuantityWithUnit(item.quantity, item.unit)} remaining).`
+          )
         );
       } else if (stockInfo.lowStockMilestone === 0) {
         const key = `cab_stock_${item.id}_0_${todayKey}`;
         dispatchCabinetAlertOnce(
           key,
-          `Закінчилися ліки: ${item.name}`,
-          `В аптечці більше не залишилось препарату «${item.name}».`
+          tr(`Закінчилися ліки: ${item.name}`, `Out of stock: ${item.name}`),
+          tr(
+            `В аптечці більше не залишилось препарату «${item.name}».`,
+            `There is no "${item.name}" left in your medicine cabinet.`
+          )
         );
       }
     }
@@ -490,16 +550,16 @@ export function useMedicationStore() {
       const doseKey = makeDoseKey(med.id, date, slotKeyTime);
       const dosageText = formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm);
       const mealPart =
-        med.mealTiming !== 'any' ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}` : '';
+        med.mealTiming !== 'any' ? ` · ${getMealTimingLabel(med.mealTiming)}` : '';
       const hideMedName = Boolean(notificationSettings.hideMedNameInTray);
       const title = hideMedName
         ? isTest
-          ? 'Тестове нагадування'
-          : 'Час прийому ліків'
+          ? tr('Тестове нагадування', 'Test reminder')
+          : tr('Час прийому ліків', 'Time to take medication')
         : isTest
-        ? `Тестове нагадування: ${med.name}`
-        : `Час прийому: ${med.name}`;
-      const body = `${profile.name} · ${dosageText}${mealPart}`;
+        ? tr(`Тестове нагадування: ${med.name}`, `Test reminder: ${med.name}`)
+        : tr(`Час прийому: ${med.name}`, `Time to take: ${med.name}`);
+      const body = `${getProfileDisplayName(profile)} · ${dosageText}${mealPart}`;
 
       setActiveAlert({
         id: `${doseKey}_${Date.now()}`,
@@ -1277,14 +1337,16 @@ export function useMedicationStore() {
       if (isNativeAndroidApp()) {
         const med = medications.find((m) => m.id === medicationId);
         const profile = med ? profiles.find((p) => p.id === med.profileId) : undefined;
-        const medName = med?.name || fallbackMeta?.medName || 'Ліки';
-        const profileName = profile?.name || fallbackMeta?.profileName || '';
+        const medName = med?.name || fallbackMeta?.medName || tr('Ліки', 'Medication');
+        const profileName = profile
+          ? getProfileDisplayName(profile)
+          : fallbackMeta?.profileName || '';
         const dosageText = med
           ? formatDosageUk(med.dosageAmount, med.form, med.strength, med.customForm)
           : fallbackMeta?.dosageText || '';
         const mealPart = med
           ? med.mealTiming !== 'any'
-            ? ` · ${MEAL_TIMING_LABELS[med.mealTiming]}`
+            ? ` · ${getMealTimingLabel(med.mealTiming)}`
             : ''
           : fallbackMeta?.mealPart || '';
 
@@ -1303,6 +1365,7 @@ export function useMedicationStore() {
           vibrationEnabled: notificationSettings.vibrationEnabled,
           melody: notificationSettings.melody,
           hideMedName: Boolean(notificationSettings.hideMedNameInTray),
+          language: notificationSettings.language || getAppLanguage(),
         });
       }
     },
@@ -1313,6 +1376,7 @@ export function useMedicationStore() {
       notificationSettings.vibrationEnabled,
       notificationSettings.melody,
       notificationSettings.hideMedNameInTray,
+      notificationSettings.language,
     ]
   );
 
@@ -1461,10 +1525,10 @@ export function useMedicationStore() {
         name:
           typeof extra.medName === 'string' && extra.medName.trim()
             ? extra.medName.trim()
-            : 'Вітамін D3',
+            : tr('Вітамін D3', 'Vitamin D3'),
         form: 'tablet',
         dosageAmount: 1,
-        strength: '2000 МО',
+        strength: tr('2000 МО', '2000 IU'),
         timesPerDay: 1,
         scheduleTimes: [scheduledTime],
         durationDays: 14,
@@ -1584,6 +1648,9 @@ export function useMedicationStore() {
   }, []);
 
   const updateNotificationSettings = useCallback((updates: Partial<NotificationSettings>) => {
+    if (updates.language && isValidLanguage(updates.language)) {
+      setAppLanguage(updates.language);
+    }
     setNotificationSettings((prev) => ({ ...prev, ...updates }));
   }, []);
 
@@ -1600,6 +1667,9 @@ export function useMedicationStore() {
       setCabinetChangelog([]);
     }
     if (backup.notificationSettings) {
+      if (backup.notificationSettings.language && isValidLanguage(backup.notificationSettings.language)) {
+        setAppLanguage(backup.notificationSettings.language);
+      }
       setNotificationSettings(backup.notificationSettings);
     }
     setSnoozed([]);
@@ -1612,10 +1682,10 @@ export function useMedicationStore() {
       const sampleMed: Medication = medications[0] || {
         id: 'test-med',
         profileId: profiles[0]?.id || 'profile-self',
-        name: 'Вітамін D3',
+        name: tr('Вітамін D3', 'Vitamin D3'),
         form: 'tablet',
         dosageAmount: 1,
-        strength: '2000 МО',
+        strength: tr('2000 МО', '2000 IU'),
         timesPerDay: 1,
         scheduleTimes: [getCurrentTimeHHMM()],
         durationDays: 14,

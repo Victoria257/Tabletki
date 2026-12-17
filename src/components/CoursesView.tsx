@@ -11,9 +11,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  getMealTimingLabel,
+  getProfileDisplayName,
+  useI18n,
+} from '../i18n';
+import {
   CabinetItem,
   DoseLog,
-  MEAL_TIMING_LABELS,
   Medication,
   PROFILE_COLOR_STYLES,
   Profile,
@@ -64,6 +68,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   onRepeatCourse,
   onDeleteMedication,
 }) => {
+  const { lang, isEn, t } = useI18n();
   const [sectionTab, setSectionTab] = useState<CoursesTab>('active');
   const [pendingDelete, setPendingDelete] = useState<{
     med: Medication;
@@ -148,7 +153,9 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
                 {profile && !isSelfOnlyList && (
                   <>
-                    <span className="font-semibold text-slate-700">{profile.name}</span>
+                    <span className="font-semibold text-slate-700">
+                      {getProfileDisplayName(profile, lang)}
+                    </span>
                     <span aria-hidden="true">·</span>
                   </>
                 )}
@@ -162,7 +169,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           <button
             type="button"
             onClick={() => onEditMedication(med)}
-            aria-label={`Редагувати ${med.name}`}
+            aria-label={isEn ? `Edit ${med.name}` : `Редагувати ${med.name}`}
             className="min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition shrink-0"
           >
             <Pencil className="w-4 h-4" />
@@ -174,7 +181,9 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           {med.scheduleMode === 'interval' && med.intervalHours ? (
             <>
               <span className="font-medium text-slate-800">
-                Кожні {String(med.intervalHours).replace('.', ',')} год
+                {isEn
+                  ? `Every ${med.intervalHours} hr`
+                  : `Кожні ${String(med.intervalHours).replace('.', ',')} год`}
               </span>
               <span aria-hidden="true">·</span>
               <span className="font-mono text-slate-800 tabular-nums">
@@ -184,8 +193,13 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           ) : med.scheduleMode === 'after_med' && med.afterMedicationId ? (
             <>
               <span className="font-medium text-slate-800">
-                Через {med.afterMinutes ?? 30} хв після «
-                {medMap.get(med.afterMedicationId)?.name || 'препарату'}»
+                {isEn
+                  ? `${med.afterMinutes ?? 30} min after "${
+                      medMap.get(med.afterMedicationId)?.name || 'medication'
+                    }"`
+                  : `Через ${med.afterMinutes ?? 30} хв після «${
+                      medMap.get(med.afterMedicationId)?.name || 'препарату'
+                    }»`}
               </span>
               <span aria-hidden="true">·</span>
               <span className="font-mono text-slate-800 tabular-nums">
@@ -204,15 +218,20 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           {med.mealTiming !== 'any' && (
             <>
               <span aria-hidden="true">·</span>
-              <span>{MEAL_TIMING_LABELS[med.mealTiming]}</span>
+              <span>{getMealTimingLabel(med.mealTiming, lang)}</span>
             </>
           )}
         </div>
 
         {med.minIntervalHours && (
           <p className="text-xs text-[#0D7A72] font-medium">
-            Між прийомами не менше {String(med.minIntervalHours).replace('.', ',')} год
-            {med.autoShiftOnDelay !== false ? ' (автозсув при запізненні)' : ''}
+            {isEn
+              ? `At least ${med.minIntervalHours} hr between doses${
+                  med.autoShiftOnDelay !== false ? ' (auto-shift on delay)' : ''
+                }`
+              : `Між прийомами не менше ${String(med.minIntervalHours).replace('.', ',')} год${
+                  med.autoShiftOnDelay !== false ? ' (автозсув при запізненні)' : ''
+                }`}
           </p>
         )}
 
@@ -221,11 +240,17 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>
               {!med.active
-                ? 'На паузі'
+                ? t('На паузі', 'Paused')
                 : med.durationDays === null
-                ? `Постійний прийом з ${formatShortDate(med.startDate)}`
+                ? isEn
+                  ? `Ongoing since ${formatShortDate(med.startDate)}`
+                  : `Постійний прийом з ${formatShortDate(med.startDate)}`
                 : progress.isNotStarted
-                ? `Почнеться ${formatShortDate(med.startDate)} · ${formatDaysUk(med.durationDays)}`
+                ? isEn
+                  ? `Starts ${formatShortDate(med.startDate)} · ${formatDaysUk(med.durationDays)}`
+                  : `Почнеться ${formatShortDate(med.startDate)} · ${formatDaysUk(med.durationDays)}`
+                : isEn
+                ? `Day ${progress.currentDay} of ${progress.totalDays}`
                 : `День ${progress.currentDay} з ${progress.totalDays}`}
             </span>
             {progress.endDate && (
@@ -252,7 +277,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
               <span className="inline-flex items-center gap-1 font-semibold text-[#0D7A72]">
                 <BriefcaseMedical className="w-3.5 h-3.5" />
-                З аптечки: {formatQuantityWithUnit(cab.quantity, cab.unit)}
+                {t('З аптечки:', 'From cabinet:')} {formatQuantityWithUnit(cab.quantity, cab.unit)}
               </span>
               {stock.wholeDaysRemaining !== null && (
                 <>
@@ -265,7 +290,9 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     }
                   >
                     {stock.lowStockMilestone === 0
-                      ? 'запас закінчився'
+                      ? t('запас закінчився', 'out of stock')
+                      : isEn
+                      ? `enough for ~${formatDaysUk(Math.max(1, stock.wholeDaysRemaining))}`
                       : `вистачить на ~${formatDaysUk(Math.max(1, stock.wholeDaysRemaining))}`}
                   </span>
                 </>
@@ -284,7 +311,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] active:scale-[0.98] transition inline-flex items-center gap-1.5"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Завершено</span>
+            <span>{t('Завершено', 'Complete')}</span>
           </button>
 
           <button
@@ -295,12 +322,12 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             {med.active ? (
               <>
                 <Pause className="w-3.5 h-3.5" />
-                <span>На паузу</span>
+                <span>{t('На паузу', 'Pause')}</span>
               </>
             ) : (
               <>
                 <Play className="w-3.5 h-3.5" />
-                <span>Відновити</span>
+                <span>{t('Відновити', 'Resume')}</span>
               </>
             )}
           </button>
@@ -311,7 +338,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             className="min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Видалити</span>
+            <span>{t('Видалити', 'Delete')}</span>
           </button>
         </div>
       </div>
@@ -344,7 +371,9 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
                 {profile && !isSelfOnlyList && (
                   <>
-                    <span className="font-semibold text-slate-700">{profile.name}</span>
+                    <span className="font-semibold text-slate-700">
+                      {getProfileDisplayName(profile, lang)}
+                    </span>
                     <span aria-hidden="true">·</span>
                   </>
                 )}
@@ -361,7 +390,9 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              {stats.reason === 'manual' ? 'Завершено вручну' : 'Курс закінчився'}
+              {stats.reason === 'manual'
+                ? t('Завершено вручну', 'Completed manually')
+                : t('Курс закінчився', 'Course finished')}
             </span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">
@@ -380,17 +411,21 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             <span>{formatTimesPerDayUk(med.timesPerDay)}</span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">
-              Прийнято:{' '}
+              {t('Прийнято:', 'Taken:')}{' '}
               <strong className="font-semibold text-slate-700">
                 {stats.plannedTotal !== null
-                  ? `${stats.takenCount} з ${stats.plannedTotal}`
+                  ? isEn
+                    ? `${stats.takenCount} of ${stats.plannedTotal}`
+                    : `${stats.takenCount} з ${stats.plannedTotal}`
                   : stats.takenCount}
               </strong>
             </span>
             {stats.skippedCount > 0 && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="tabular-nums">Пропущено: {stats.skippedCount}</span>
+                <span className="tabular-nums">
+                  {t('Пропущено:', 'Skipped:')} {stats.skippedCount}
+                </span>
               </>
             )}
           </div>
@@ -410,7 +445,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold hover:bg-slate-200 transition inline-flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Повторити курс</span>
+            <span>{t('Повторити курс', 'Repeat course')}</span>
           </button>
 
           <button
@@ -419,7 +454,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             className="min-h-[40px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition inline-flex items-center gap-1.5 ml-auto"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Видалити</span>
+            <span>{t('Видалити', 'Delete')}</span>
           </button>
         </div>
       </div>
@@ -430,10 +465,10 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     <div className="space-y-5">
       <div>
         <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-          Усі ліки та архів
+          {t('Усі ліки та архів', 'All medications & archive')}
         </h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Активні курси та історія завершених прийомів.
+          {t('Активні курси та історія завершених прийомів.', 'Active courses and history of completed treatments.')}
         </p>
       </div>
 
@@ -448,7 +483,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <span>Активні</span>
+          <span>{t('Активні', 'Active')}</span>
           <span className="text-xs font-mono text-slate-500 tabular-nums">
             {activeTotalCount}
           </span>
@@ -467,7 +502,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           }`}
         >
           <Archive className="w-4 h-4" />
-          <span>Архів</span>
+          <span>{t('Архів', 'Archive')}</span>
           <span className="text-xs font-mono text-slate-500 tabular-nums">
             {archivedCourses.length}
           </span>
@@ -478,7 +513,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       {recentlyArchivedName && sectionTab === 'active' && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#E6F4F2] border border-[#0D7A72]/20 px-4 py-3 text-xs">
           <span className="text-slate-800">
-            <strong className="font-semibold">{recentlyArchivedName}</strong> перенесено в архів.
+            <strong className="font-semibold">{recentlyArchivedName}</strong>{' '}
+            {t('перенесено в архів.', 'moved to archive.')}
           </span>
           <button
             type="button"
@@ -488,7 +524,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             }}
             className="font-semibold text-[#0D7A72] hover:underline whitespace-nowrap shrink-0"
           >
-            Відкрити архів
+            {t('Відкрити архів', 'Open archive')}
           </button>
         </div>
       )}
@@ -510,7 +546,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     : 'bg-white text-slate-700 border border-slate-200/80'
                 }`}
               >
-                Усі ({pool.length})
+                {t('Усі', 'All')} ({pool.length})
               </button>
               {profiles.map((p) => {
                 const count = pool.filter((m) => m.profileId === p.id).length;
@@ -525,7 +561,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                         : 'bg-white text-slate-700 border border-slate-200/80'
                     }`}
                   >
-                    {p.name} ({count})
+                    {getProfileDisplayName(p, lang)} ({count})
                   </button>
                 );
               })}
@@ -537,9 +573,14 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       {sectionTab === 'active' ? (
         activeTotalCount === 0 ? (
           <div className="rounded-2xl bg-white border border-slate-200/80 p-8 text-center">
-            <p className="text-base font-bold text-slate-900">Немає активних курсів</p>
+            <p className="text-base font-bold text-slate-900">
+              {t('Немає активних курсів', 'No active courses')}
+            </p>
             <p className="text-sm text-slate-500 mt-1">
-              Додайте препарат, щоб отримувати нагадування за розкладом, або повторіть курс з архіву.
+              {t(
+                'Додайте препарат, щоб отримувати нагадування за розкладом, або повторіть курс з архіву.',
+                'Add a medication to receive scheduled reminders, or repeat a course from the archive.'
+              )}
             </p>
             <button
               type="button"
@@ -549,7 +590,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               className="mt-4 inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] transition"
             >
               <Plus className="w-4 h-4" />
-              <span>Додати ліки</span>
+              <span>{t('Додати ліки', 'Add medication')}</span>
             </button>
           </div>
         ) : (
@@ -557,7 +598,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             {activeCourses.length > 0 && (
               <section className="space-y-2">
                 <h2 className="text-sm font-semibold text-slate-600 px-1">
-                  Активні курси ({activeCourses.length})
+                  {t('Активні курси', 'Active courses')} ({activeCourses.length})
                 </h2>
                 <div className="rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100">
                   {activeCourses.map(renderActiveCard)}
@@ -568,7 +609,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             {pausedCourses.length > 0 && (
               <section className="space-y-2">
                 <h2 className="text-sm font-semibold text-slate-600 px-1">
-                  На паузі ({pausedCourses.length})
+                  {t('На паузі', 'Paused')} ({pausedCourses.length})
                 </h2>
                 <div className="rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100 opacity-90">
                   {pausedCourses.map(renderActiveCard)}
@@ -582,15 +623,20 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
             <Archive className="w-6 h-6" />
           </div>
-          <p className="text-base font-bold text-slate-900 mt-4">Архів прийому порожній</p>
+          <p className="text-base font-bold text-slate-900 mt-4">
+            {t('Архів прийому порожній', 'Archive is empty')}
+          </p>
           <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto leading-relaxed">
-            Ліки потрапляють сюди автоматично після закінчення курсу або коли ви натискаєте «Завершено».
+            {t(
+              'Ліки потрапляють сюди автоматично після закінчення курсу або коли ви натискаєте «Завершено».',
+              'Medications move here automatically when a course ends or when you tap "Complete".'
+            )}
           </p>
         </div>
       ) : (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-slate-600 px-1">
-            Завершені курси ({archivedCourses.length})
+            {t('Завершені курси', 'Completed courses')} ({archivedCourses.length})
           </h2>
           <div className="rounded-2xl bg-white border border-slate-200/80 divide-y divide-slate-100">
             {archivedCourses.map(renderArchivedCard)}
@@ -603,16 +649,26 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
         title={
           pendingDelete
             ? pendingDelete.isArchive
-              ? `Видалити «${pendingDelete.med.name}» з архіву?`
+              ? isEn
+                ? `Delete "${pendingDelete.med.name}" from archive?`
+                : `Видалити «${pendingDelete.med.name}» з архіву?`
+              : isEn
+              ? `Delete course "${pendingDelete.med.name}"?`
               : `Видалити курс «${pendingDelete.med.name}»?`
             : ''
         }
         message={
           pendingDelete?.isArchive
-            ? 'Історія цього курсу буде видалена назавжди. Ви точно хочете це зробити?'
-            : 'Нагадування та історія прийомів цього препарату будуть видалені. Ви точно хочете це зробити?'
+            ? t(
+                'Історія цього курсу буде видалена назавжди. Ви точно хочете це зробити?',
+                'History for this course will be permanently deleted. Are you sure?'
+              )
+            : t(
+                'Нагадування та історія прийомів цього препарату будуть видалені. Ви точно хочете це зробити?',
+                'Reminders and dose history for this medication will be deleted. Are you sure?'
+              )
         }
-        confirmLabel="Так, видалити"
+        confirmLabel={t('Так, видалити', 'Yes, delete')}
         onConfirm={() => {
           if (pendingDelete) {
             onDeleteMedication(pendingDelete.med.id);

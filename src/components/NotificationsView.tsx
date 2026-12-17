@@ -11,6 +11,7 @@ import {
   Vibrate,
   Volume2,
 } from 'lucide-react';
+import { getAppBrandName, getMelodyMeta, useI18n } from '../i18n';
 import {
   NotificationMelodyId,
   NotificationSettings,
@@ -49,6 +50,9 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   onTestNow,
   onTestDelayed,
 }) => {
+  const { lang, isEn, t } = useI18n();
+  const brandName = getAppBrandName(lang);
+
   return (
     <div className="space-y-5">
       <SoundCheckBanner
@@ -70,27 +74,29 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
               <BellRing className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">Системні сповіщення</h2>
+              <h2 className="text-base font-bold text-slate-900">
+                {t('Системні сповіщення', 'System notifications')}
+              </h2>
               <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold">
                 {permission === 'granted' ? (
                   <span className="inline-flex items-center gap-1 text-emerald-700">
                     <CheckCircle2 className="w-4 h-4" />
-                    Дозволено на цьому пристрої
+                    {t('Дозволено на цьому пристрої', 'Allowed on this device')}
                   </span>
                 ) : permission === 'denied' ? (
                   <span className="inline-flex items-center gap-1 text-amber-700">
                     <AlertCircle className="w-4 h-4" />
-                    Заблоковано в налаштуваннях пристрою
+                    {t('Заблоковано в налаштуваннях пристрою', 'Blocked in device settings')}
                   </span>
                 ) : permission === 'unsupported' ? (
                   <span className="inline-flex items-center gap-1 text-slate-600">
                     <AlertCircle className="w-4 h-4" />
-                    Використовуються внутрішні сповіщення додатку
+                    {t('Використовуються внутрішні сповіщення додатку', 'Using in-app alerts')}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[#0D7A72]">
                     <Bell className="w-4 h-4" />
-                    Потрібен дозвіл для сповіщень
+                    {t('Потрібен дозвіл для сповіщень', 'Notification permission needed')}
                   </span>
                 )}
               </div>
@@ -104,13 +110,16 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             onClick={onEnableNotifications}
             className="w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition"
           >
-            Дозволити сповіщення на телефон
+            {t('Дозволити сповіщення на телефон', 'Allow phone notifications')}
           </button>
         )}
 
         {permission === 'denied' && (
           <p className="text-xs text-slate-600 leading-relaxed">
-            Щоб увімкнути системні сповіщення, дозвольте їх для додатку «Таблетки» у налаштуваннях телефону або браузера.
+            {t(
+              `Щоб увімкнути системні сповіщення, дозвольте їх для додатку «${brandName}» у налаштуваннях телефону або браузера.`,
+              `To enable system notifications, allow them for ${brandName} in your phone or browser settings.`
+            )}
           </p>
         )}
 
@@ -121,7 +130,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             onClick={onTestNow}
             className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-xs font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition"
           >
-            Перевірити сповіщення зараз
+            {t('Перевірити сповіщення зараз', 'Test notification now')}
           </button>
 
           <button
@@ -131,15 +140,23 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold hover:bg-slate-200 disabled:opacity-60 transition tabular-nums"
           >
             {scheduledTestCountdown !== null
-              ? `Спрацює через ${scheduledTestCountdown} с...`
-              : 'Тест через 5 секунд'}
+              ? isEn
+                ? `Triggers in ${scheduledTestCountdown}s...`
+                : `Спрацює через ${scheduledTestCountdown} с...`
+              : t('Тест через 5 секунд', 'Test in 5 seconds')}
           </button>
         </div>
 
         <p className="text-xs text-slate-500 leading-relaxed">
           {isNativeAndroidApp()
-            ? 'Увімкнено нативні офлайн-сповіщення Android: будильники приходять зі звуком та вібрацією навіть коли додаток згорнутий або закритий.'
-            : 'У браузері звук та сповіщення працюють, коли додаток відкритий або згорнутий у фоні. Для офлайн-сповіщень при закритому додатку використовуйте Android-версію (.apk).'}
+            ? t(
+                'Увімкнено нативні офлайн-сповіщення Android: будильники приходять зі звуком та вібрацією навіть коли додаток згорнутий або закритий.',
+                'Native Android offline alarms are active: reminders ring with sound and vibration even when the app is minimized or closed.'
+              )
+            : t(
+                'У браузері звук та сповіщення працюють, коли додаток відкритий або згорнутий у фоні. Для офлайн-сповіщень при закритому додатку використовуйте Android-версію (.apk).',
+                'In the browser, sound and notifications work while the app is open or in the background. For offline alarms when closed, use the Android version (.apk).'
+              )}
         </p>
       </div>
 
@@ -151,8 +168,12 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
               <Bell className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-slate-900">Нагадування за розкладом</p>
-              <p className="text-xs text-slate-500">Автоматично нагадувати у вказаний час</p>
+              <p className="text-sm font-semibold text-slate-900">
+                {t('Нагадування за розкладом', 'Scheduled reminders')}
+              </p>
+              <p className="text-xs text-slate-500">
+                {t('Автоматично нагадувати у вказаний час', 'Automatically remind at scheduled times')}
+              </p>
             </div>
           </div>
           <button
@@ -179,8 +200,12 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                 <Volume2 className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-slate-900">Звуковий сигнал</p>
-                <p className="text-xs text-slate-500">Коротка мелодія під час нагадування</p>
+                <p className="text-sm font-semibold text-slate-900">
+                  {t('Звуковий сигнал', 'Sound alert')}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {t('Коротка мелодія під час нагадування', 'Short chime when a reminder fires')}
+                </p>
               </div>
             </div>
             <button
@@ -204,12 +229,22 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             <div className="pt-3 border-t border-slate-100 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
                 <Music className="w-3.5 h-3.5 text-[#0D7A72]" />
-                <span>Мелодія нагадування (натисніть, щоб прослухати)</span>
+                <span>
+                  {t(
+                    'Мелодія нагадування (натисніть, щоб прослухати)',
+                    'Reminder melody (tap to preview)'
+                  )}
+                </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Мелодія нагадування">
+              <div
+                className="grid grid-cols-1 gap-2"
+                role="radiogroup"
+                aria-label={t('Мелодія нагадування', 'Reminder melody')}
+              >
                 {REMINDER_MELODIES.map((melody) => {
                   const isSelected = (settings.melody || 'bell') === melody.id;
+                  const meta = getMelodyMeta(melody.id, lang);
                   const handleSelect = (id: NotificationMelodyId) => {
                     unlockNotificationAudio();
                     onUpdateSettings({ melody: id });
@@ -242,10 +277,10 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                         </span>
                         <span className="min-w-0">
                           <span className="block text-sm font-semibold text-slate-900 truncate">
-                            {melody.label}
+                            {meta.label}
                           </span>
                           <span className="block text-xs text-slate-500 truncate">
-                            {melody.description}
+                            {meta.description}
                           </span>
                         </span>
                       </button>
@@ -253,7 +288,9 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSelect(melody.id)}
-                        aria-label={`Прослухати мелодію ${melody.label}`}
+                        aria-label={
+                          isEn ? `Preview melody ${meta.label}` : `Прослухати мелодію ${meta.label}`
+                        }
                         className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center transition shrink-0 ${
                           isSelected
                             ? 'bg-[#16A34A] text-white hover:bg-[#15803D]'
@@ -276,8 +313,12 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
               <Vibrate className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-slate-900">Вібрація телефону</p>
-              <p className="text-xs text-slate-500">Тактильний відгук на Android-смартфонах</p>
+              <p className="text-sm font-semibold text-slate-900">
+                {t('Вібрація телефону', 'Phone vibration')}
+              </p>
+              <p className="text-xs text-slate-500">
+                {t('Тактильний відгук на Android-смартфонах', 'Haptic feedback on Android phones')}
+              </p>
             </div>
           </div>
           <button
@@ -304,10 +345,16 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             </div>
             <div>
               <p className="text-sm font-semibold text-slate-900">
-                Прибрати назву ліків у повідомленні в треї
+                {t(
+                  'Прибрати назву ліків у повідомленні в треї',
+                  'Hide medication name in notification tray'
+                )}
               </p>
               <p className="text-xs text-slate-500">
-                У шторці буде лише нагадування без назви — препарат видно після натискання
+                {t(
+                  'У шторці буде лише нагадування без назви — препарат видно після натискання',
+                  'Shows only a generic reminder in the shade — medication name appears after tapping'
+                )}
               </p>
             </div>
           </div>

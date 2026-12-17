@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { NotificationMelodyId } from '../types/medication';
 import {
   DEFAULT_MELODY_ID,
@@ -268,8 +269,8 @@ export async function dispatchPhoneNotification(
     actions: payload.data?.isTest
       ? undefined
       : [
-          { action: 'taken', title: 'Прийнято' },
-          { action: 'snooze_10', title: 'Через 10 хв' },
+          { action: 'taken', title: tr('Прийнято', 'Taken') },
+          { action: 'snooze_10', title: tr('Через 10 хв', 'In 10 min') },
         ],
   };
 

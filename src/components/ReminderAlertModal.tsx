@@ -1,10 +1,8 @@
 import React from 'react';
 import { BellRing, Check, Clock, SkipForward, X } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
-import {
-  ActiveAlert,
-  MEAL_TIMING_LABELS,
-} from '../types/medication';
+import { getMealTimingLabel, getProfileDisplayName, useI18n } from '../i18n';
+import { ActiveAlert } from '../types/medication';
 import { formatDosageUk } from '../utils/schedule';
 import { MedicationFormIcon } from './MedicationFormIcon';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -28,6 +26,7 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
   onSkip,
   onDismiss,
 }) => {
+  const { lang, isEn, t } = useI18n();
   useBodyScrollLock(Boolean(alert));
 
   if (!alert) return null;
@@ -55,10 +54,10 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
             <div>
               <p className="text-xs font-semibold text-[#0D7A72]">
                 {alert.isTest
-                  ? 'Тестове нагадування'
+                  ? t('Тестове нагадування', 'Test reminder')
                   : alert.afterOneHourSnooze
-                  ? 'Повторне нагадування (через 1 год)'
-                  : 'Час прийому ліків'}
+                  ? t('Повторне нагадування (через 1 год)', 'Follow-up reminder (1 hr later)')
+                  : t('Час прийому ліків', 'Time to take medication')}
               </p>
               <p className="font-mono text-2xl font-bold text-slate-900 tabular-nums leading-tight">
                 {alert.scheduledTime}
@@ -69,7 +68,7 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
           <button
             type="button"
             onClick={onDismiss}
-            aria-label="Закрити та відкласти на 10 хвилин"
+            aria-label={t('Закрити та відкласти на 10 хвилин', 'Close and snooze for 10 minutes')}
             className="min-w-[44px] min-h-[44px] -mr-2 -mt-1 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition"
           >
             <X className="w-5 h-5" />
@@ -96,8 +95,10 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
                 (alert.profile.relation === 'self' || alert.profile.id === 'profile-self')
               ) && (
                 <p className="text-xs text-slate-600">
-                  Кому:{' '}
-                  <strong className="font-semibold text-slate-900">{alert.profile.name}</strong>
+                  {t('Кому:', 'For:')}{' '}
+                  <strong className="font-semibold text-slate-900">
+                    {getProfileDisplayName(alert.profile, lang)}
+                  </strong>
                 </p>
               )}
             </div>
@@ -108,14 +109,17 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
             {alert.medication.mealTiming !== 'any' && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>{MEAL_TIMING_LABELS[alert.medication.mealTiming]}</span>
+                <span>{getMealTimingLabel(alert.medication.mealTiming, lang)}</span>
               </>
             )}
           </div>
 
           {alert.medication.minIntervalHours && (
             <p className="text-xs text-[#0D7A72] font-medium pt-0.5">
-              Між прийомами не менше {String(alert.medication.minIntervalHours).replace('.', ',')} год
+              {t(
+                `Між прийомами не менше ${String(alert.medication.minIntervalHours).replace('.', ',')} год`,
+                `At least ${alert.medication.minIntervalHours} hr between doses`
+              )}
             </p>
           )}
 
@@ -132,7 +136,9 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
             className="w-full min-h-[52px] rounded-xl bg-[#16A34A] text-white text-base font-semibold hover:bg-[#15803D] active:scale-[0.98] transition flex items-center justify-center gap-2"
           >
             <Check className="w-5 h-5" />
-            <span>{alert.isTest ? 'Чудово, працює' : 'Прийнято'}</span>
+            <span>
+              {alert.isTest ? t('Чудово, працює', 'Great, it works') : t('Прийнято', 'Taken')}
+            </span>
           </button>
 
           {!alert.isTest && (
@@ -144,7 +150,7 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
                   className="min-h-[48px] rounded-xl bg-slate-100 text-slate-800 text-sm font-semibold hover:bg-slate-200 transition flex items-center justify-center gap-1.5"
                 >
                   <Clock className="w-4 h-4" />
-                  <span>Через 10 хв</span>
+                  <span>{isEn ? 'In 10 min' : 'Через 10 хв'}</span>
                 </button>
 
                 {alert.afterOneHourSnooze ? (
@@ -154,7 +160,7 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
                     className="min-h-[48px] rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50 transition flex items-center justify-center gap-1.5"
                   >
                     <SkipForward className="w-4 h-4" />
-                    <span>Пропустити</span>
+                    <span>{t('Пропустити', 'Skip')}</span>
                   </button>
                 ) : (
                   <button
@@ -163,13 +169,16 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
                     className="min-h-[48px] rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition flex items-center justify-center gap-1.5"
                   >
                     <Clock className="w-4 h-4" />
-                    <span>Через 1 год</span>
+                    <span>{isEn ? 'In 1 hr' : 'Через 1 год'}</span>
                   </button>
                 )}
               </div>
 
               <p className="text-center text-[11px] text-slate-400">
-                Якщо закрити без вибору — нагадування повториться через 10 хв
+                {t(
+                  'Якщо закрити без вибору — нагадування повториться через 10 хв',
+                  'If closed without choosing — reminder will repeat in 10 min'
+                )}
               </p>
             </>
           )}

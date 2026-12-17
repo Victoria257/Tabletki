@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Minus, Plus, RotateCw, X } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useI18n } from '../i18n';
 
 interface AvatarCropperModalProps {
   imageSrc: string | null;
@@ -18,6 +19,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
   onCancel,
   onConfirm,
 }) => {
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -261,12 +263,12 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
       <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain touch-auto bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl">
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
           <h3 id="avatar-cropper-title" className="text-base font-bold text-slate-900">
-            Обрізка фото профілю
+            {t('Обрізка фото профілю', 'Crop profile photo')}
           </h3>
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Скасувати обрізку"
+            aria-label={t('Скасувати обрізку', 'Cancel crop')}
             className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition"
           >
             <X className="w-5 h-5" />
@@ -276,12 +278,18 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
         <div className="p-5 space-y-4">
           {loadError ? (
             <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-center text-xs text-rose-700 font-medium">
-              Не вдалося відкрити зображення. Оберіть інше фото у форматі JPG, PNG або WebP.
+              {t(
+                'Не вдалося відкрити зображення. Оберіть інше фото у форматі JPG, PNG або WebP.',
+                'Failed to open the image. Choose another JPG, PNG, or WebP photo.'
+              )}
             </div>
           ) : (
             <>
               <p className="text-xs text-slate-500 text-center">
-                Пересувайте фото пальцем і змінюйте масштаб, щоб налаштувати кадр у колі.
+                {t(
+                  'Пересувайте фото пальцем і змінюйте масштаб, щоб налаштувати кадр у колі.',
+                  'Drag the photo and adjust zoom to frame it inside the circle.'
+                )}
               </p>
 
               {/* Interactive Touch & Mouse Crop Viewport */}
@@ -309,7 +317,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
                     type="button"
                     onClick={() => applyZoom(zoom - 0.25)}
                     disabled={zoom <= MIN_ZOOM}
-                    aria-label="Зменшити масштаб"
+                    aria-label={t('Зменшити масштаб', 'Zoom out')}
                     className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 disabled:opacity-40 transition shrink-0"
                   >
                     <Minus className="w-4 h-4" />
@@ -322,7 +330,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
                     step={0.02}
                     value={zoom}
                     onChange={(e) => applyZoom(parseFloat(e.target.value))}
-                    aria-label="Масштаб фото"
+                    aria-label={t('Масштаб фото', 'Photo zoom')}
                     className="flex-1 accent-[#0D7A72] h-2 cursor-pointer"
                   />
 
@@ -330,7 +338,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
                     type="button"
                     onClick={() => applyZoom(zoom + 0.25)}
                     disabled={zoom >= MAX_ZOOM}
-                    aria-label="Збільшити масштаб"
+                    aria-label={t('Збільшити масштаб', 'Zoom in')}
                     className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 disabled:opacity-40 transition shrink-0"
                   >
                     <Plus className="w-4 h-4" />
@@ -339,7 +347,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
                   <button
                     type="button"
                     onClick={handleRotate}
-                    aria-label="Повернути фото на 90 градусів"
+                    aria-label={t('Повернути фото на 90 градусів', 'Rotate photo 90 degrees')}
                     className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 transition shrink-0"
                   >
                     <RotateCw className="w-4 h-4" />
@@ -356,7 +364,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
               onClick={onCancel}
               className="min-h-[48px] px-4 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition"
             >
-              Скасувати
+              {t('Скасувати', 'Cancel')}
             </button>
             <button
               type="button"
@@ -365,7 +373,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
               className="flex-1 min-h-[48px] px-5 rounded-xl bg-[#16A34A] text-white text-sm font-semibold hover:bg-[#15803D] disabled:opacity-50 active:scale-[0.98] transition inline-flex items-center justify-center gap-2"
             >
               <Check className="w-4 h-4" />
-              <span>Готово</span>
+              <span>{t('Готово', 'Done')}</span>
             </button>
           </div>
         </div>

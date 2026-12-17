@@ -19,10 +19,15 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getMealTimingLabel,
+  getPeriodLabel,
+  getProfileDisplayName,
+  useI18n,
+} from '../i18n';
+import {
   CabinetAlert,
   DoseLog,
   DoseLogStatus,
-  MEAL_TIMING_LABELS,
   Medication,
   NotificationSettings,
   Profile,
@@ -37,7 +42,6 @@ import {
   formatWeekdayShort,
   getTodayKey,
   getWeekStripDates,
-  PERIOD_LABELS,
   ScheduledDose,
   TimePeriod,
 } from '../utils/schedule';
@@ -131,6 +135,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
   onSyncWindowsDoses,
   onDismissWinSyncBanner,
 }) => {
+  const { lang, isEn, t } = useI18n();
   const [expandedDoseKey, setExpandedDoseKey] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -321,7 +326,9 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
               </p>
               <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
                 {urgentCabinetAlerts.length > 1
-                  ? `${urgentCabinetAlerts[0].body} (+ ще ${urgentCabinetAlerts.length - 1} в аптечці)`
+                  ? isEn
+                    ? `${urgentCabinetAlerts[0].body} (+ ${urgentCabinetAlerts.length - 1} more in cabinet)`
+                    : `${urgentCabinetAlerts[0].body} (+ ще ${urgentCabinetAlerts.length - 1} в аптечці)`
                   : urgentCabinetAlerts[0].body}
               </p>
             </div>
@@ -339,10 +346,13 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
             </div>
             <div>
               <p className="text-sm font-semibold text-slate-900">
-                Увімкніть сповіщення на телефон
+                {t('Увімкніть сповіщення на телефон', 'Enable phone notifications')}
               </p>
               <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                Щоб вчасно отримувати нагадування зі звуком та вібрацією про кожен прийом.
+                {t(
+                  'Щоб вчасно отримувати нагадування зі звуком та вібрацією про кожен прийом.',
+                  'Receive timely reminders with sound and vibration for every dose.'
+                )}
               </p>
             </div>
           </div>
@@ -351,7 +361,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
             onClick={onRequestNotifications}
             className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition whitespace-nowrap shrink-0"
           >
-            Дозволити
+            {t('Дозволити', 'Allow')}
           </button>
         </div>
       )}
@@ -367,7 +377,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
               : 'bg-white text-slate-700 border border-slate-200/80 hover:border-slate-300'
           }`}
         >
-          Уся родина
+          {t('Уся родина', 'Whole family')}
         </button>
 
         {profiles.map((profile) => {
@@ -384,7 +394,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
               }`}
             >
               <ProfileAvatar profile={profile} size="sm" inverted={isActive} />
-              <span>{profile.name}</span>
+              <span>{getProfileDisplayName(profile, lang)}</span>
             </button>
           );
         })}
@@ -392,11 +402,11 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
         <button
           type="button"
           onClick={onOpenAddProfile}
-          aria-label="Додати члена родини"
+          aria-label={t('Додати члена родини', 'Add family member')}
           className="min-h-[44px] px-3.5 py-2 rounded-xl text-sm font-medium text-slate-600 bg-white border border-dashed border-slate-300 hover:border-[#0D7A72] hover:text-[#0D7A72] transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <UserPlus className="w-4 h-4" />
-          <span>Ще комусь</span>
+          <span>{t('Ще комусь', 'Add person')}</span>
         </button>
       </div>
 
@@ -412,7 +422,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
             className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-[#0D7A72] bg-[#E6F4F2]/80 hover:bg-[#E6F4F2] active:scale-[0.98] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <CalendarDays className="w-4 h-4" />
-            <span>Календар</span>
+            <span>{t('Календар', 'Calendar')}</span>
           </button>
         </div>
 
@@ -483,15 +493,19 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
               </div>
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-500">Виконання за день</p>
+              <p className="text-xs font-medium text-slate-500">
+                {t('Виконання за день', 'Daily progress')}
+              </p>
               <p className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
-                {takenCount} з {totalCount}
+                {isEn ? `${takenCount} of ${totalCount}` : `${takenCount} з ${totalCount}`}
               </p>
               <p className="text-xs text-slate-500 mt-0.5 truncate">
                 {totalCount === 0
-                  ? 'Немає запланованих прийомів'
+                  ? t('Немає запланованих прийомів', 'No doses scheduled')
                   : takenCount === totalCount
-                  ? 'Усі ліки на цей день прийнято'
+                  ? t('Усі ліки на цей день прийнято', 'All medications taken for this day')
+                  : isEn
+                  ? `${totalCount - takenCount} remaining`
                   : `Залишилось ${totalCount - takenCount}`}
               </p>
             </div>
@@ -500,7 +514,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
           <button
             type="button"
             onClick={() => setQuickAddOpen((prev) => !prev)}
-            aria-label="Додати ліки або разову дозу"
+            aria-label={t('Додати ліки або разову дозу', 'Add medication or single dose')}
             aria-expanded={quickAddOpen}
             className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0D7A72] text-white hover:bg-[#0A645D] active:scale-[0.96] flex items-center justify-center transition shrink-0 shadow-xs"
           >
@@ -513,7 +527,8 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
             <div className="flex items-center gap-1.5 min-w-0 text-xs text-slate-600">
               <Monitor className="w-3.5 h-3.5 text-[#0D7A72] shrink-0" />
               <span className="truncate">
-                Віджет ПК: <strong className="text-slate-800">{pairedWindowsDevice.deviceName}</strong>
+                {t('Віджет ПК:', 'PC widget:')}{' '}
+                <strong className="text-slate-800">{pairedWindowsDevice.deviceName}</strong>
               </span>
             </div>
             <button
@@ -523,7 +538,11 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
               className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] active:scale-[0.98] disabled:opacity-60 transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${winSyncBusy ? 'animate-spin' : ''}`} />
-              <span>{winSyncBusy ? 'Синхронізація...' : 'Синхронізувати прийоми'}</span>
+              <span>
+                {winSyncBusy
+                  ? t('Синхронізація...', 'Syncing...')
+                  : t('Синхронізувати прийоми', 'Sync doses')}
+              </span>
             </button>
           </div>
         )}
@@ -543,7 +562,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
             <button
               type="button"
               onClick={onDismissWinSyncBanner}
-              aria-label="Закрити повідомлення"
+              aria-label={t('Закрити повідомлення', 'Dismiss message')}
               className="text-slate-500 hover:text-slate-800 shrink-0"
             >
               <X className="w-3.5 h-3.5" />
@@ -565,7 +584,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
               className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition flex items-center justify-center gap-1.5"
             >
               <Pill className="w-4 h-4" />
-              <span>Додати курс ліків</span>
+              <span>{t('Додати курс ліків', 'Add medication course')}</span>
             </button>
 
             <button
@@ -580,7 +599,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
               className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold hover:bg-slate-200 transition flex items-center justify-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
-              <span>Додати разову дозу</span>
+              <span>{t('Додати разову дозу', 'Add single dose')}</span>
             </button>
           </div>
         )}
@@ -593,10 +612,13 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
             <Bell className="w-6 h-6" />
           </div>
           <h2 className="text-lg font-bold text-slate-900 mt-4">
-            На цей день прийомів не заплановано
+            {t('На цей день прийомів не заплановано', 'No doses scheduled for this day')}
           </h2>
           <p className="text-sm text-slate-500 mt-1.5 max-w-sm mx-auto leading-relaxed">
-            Додайте ліки для себе, дитини чи близьких — оберіть форму, кількість штук, частоту на день та тривалість курсу.
+            {t(
+              'Додайте ліки для себе, дитини чи близьких — оберіть форму, кількість штук, частоту на день та тривалість курсу.',
+              'Add medications for yourself, your child, or loved ones — choose form, dosage, daily frequency, and course duration.'
+            )}
           </p>
           <button
             type="button"
@@ -609,7 +631,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
             className="mt-5 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition"
           >
             <Plus className="w-4 h-4" />
-            <span>Додати ліки</span>
+            <span>{t('Додати ліки', 'Add medication')}</span>
           </button>
         </div>
       ) : (
@@ -618,11 +640,12 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
           {PERIOD_ORDER.map((period) => {
             const doses = groupedByPeriod[period];
             if (doses.length === 0) return null;
+            const periodLabel = getPeriodLabel(period, lang);
 
             return (
-              <section key={period} aria-label={PERIOD_LABELS[period]} className="space-y-2">
+              <section key={period} aria-label={periodLabel} className="space-y-2">
                 <div className="flex items-center justify-between px-1">
-                  <h2 className="text-sm font-semibold text-slate-600">{PERIOD_LABELS[period]}</h2>
+                  <h2 className="text-sm font-semibold text-slate-600">{periodLabel}</h2>
                   <span className="text-xs text-slate-400 tabular-nums">
                     {doses.filter((d) => d.state === 'taken').length} / {doses.length}
                   </span>
@@ -710,7 +733,9 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
                                 {!isSelfOnlyList && (
                                   <>
-                                    <span className="font-semibold text-slate-800">{dose.profile.name}</span>
+                                    <span className="font-semibold text-slate-800">
+                                      {getProfileDisplayName(dose.profile, lang)}
+                                    </span>
                                     <span aria-hidden="true">·</span>
                                   </>
                                 )}
@@ -718,7 +743,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                 {dose.medication.mealTiming !== 'any' && (
                                   <>
                                     <span aria-hidden="true">·</span>
-                                    <span>{MEAL_TIMING_LABELS[dose.medication.mealTiming]}</span>
+                                    <span>{getMealTimingLabel(dose.medication.mealTiming, lang)}</span>
                                   </>
                                 )}
                               </div>
@@ -728,48 +753,54 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                 {dose.state === 'taken' && (
                                   <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                                     <Check className="w-3.5 h-3.5" />
-                                    Прийнято о {formatRecordedTime(dose.log?.recordedAt)}
+                                    {isEn
+                                      ? `Taken at ${formatRecordedTime(dose.log?.recordedAt)}`
+                                      : `Прийнято о ${formatRecordedTime(dose.log?.recordedAt)}`}
                                   </span>
                                 )}
                                 {dose.state === 'skipped' && (
                                   <span className="inline-flex items-center gap-1 text-slate-500 font-medium">
                                     <SkipForward className="w-3.5 h-3.5" />
-                                    Пропущено
+                                    {t('Пропущено', 'Skipped')}
                                   </span>
                                 )}
                                 {dose.state === 'overdue' && (
                                   <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
                                     <AlertCircle className="w-3.5 h-3.5" />
-                                    Час прийому минув
+                                    {t('Час прийому минув', 'Dose overdue')}
                                   </span>
                                 )}
                                 {dose.state === 'due' && (
                                   <span className="inline-flex items-center gap-1 text-[#16A34A] font-semibold">
                                     <BellRing className="w-3.5 h-3.5" />
-                                    Час прийому зараз
+                                    {t('Час прийому зараз', 'Due now')}
                                   </span>
                                 )}
                                 {dose.shiftedFrom && (
                                   <span className="inline-flex items-center gap-1 text-[#0D7A72] font-medium">
                                     <Clock className="w-3.5 h-3.5" />
-                                    Зміщено з {dose.shiftedFrom}
+                                    {isEn ? `Shifted from ${dose.shiftedFrom}` : `Зміщено з ${dose.shiftedFrom}`}
                                   </span>
                                 )}
                                 {dose.afterMedName && (
                                   <span className="inline-flex items-center gap-1 text-slate-500">
-                                    через {dose.medication.afterMinutes ?? 30} хв після «{dose.afterMedName}»
+                                    {isEn
+                                      ? `${dose.medication.afterMinutes ?? 30} min after "${dose.afterMedName}"`
+                                      : `через ${dose.medication.afterMinutes ?? 30} хв після «${dose.afterMedName}»`}
                                     {dose.afterMedTakenTime ? ` (${dose.afterMedTakenTime})` : ''}
                                   </span>
                                 )}
                                 {dose.medication.minIntervalHours && (
                                   <span className="inline-flex items-center gap-1 text-slate-500">
-                                    інтервал ≥ {String(dose.medication.minIntervalHours).replace('.', ',')} год
+                                    {isEn
+                                      ? `interval ≥ ${dose.medication.minIntervalHours}h`
+                                      : `інтервал ≥ ${String(dose.medication.minIntervalHours).replace('.', ',')} год`}
                                   </span>
                                 )}
                                 {snoozedInfo && dose.state !== 'taken' && dose.state !== 'skipped' && (
                                   <span className="inline-flex items-center gap-1 text-slate-500">
                                     <Clock className="w-3.5 h-3.5" />
-                                    Нагадування о{' '}
+                                    {t('Нагадування о', 'Reminder at')}{' '}
                                     {`${String(new Date(snoozedInfo.snoozeUntil).getHours()).padStart(
                                       2,
                                       '0'
@@ -782,9 +813,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                             </div>
                           </button>
 
-                          {/* One-tap Complete / Undo Check Button (44x44px hitbox):
-                              Unaccepted = white background + green border + green checkmark;
-                              Taken = solid green + white checkmark */}
+                          {/* One-tap Complete / Undo Check Button (44x44px hitbox) */}
                           <button
                             type="button"
                             onClick={() => {
@@ -805,7 +834,11 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                             }}
                             aria-label={
                               dose.state === 'taken'
-                                ? `Скасувати відмітку для ${dose.medication.name}`
+                                ? isEn
+                                  ? `Undo mark for ${dose.medication.name}`
+                                  : `Скасувати відмітку для ${dose.medication.name}`
+                                : isEn
+                                ? `Take ${dose.medication.name}`
                                 : `Прийняти ${dose.medication.name}`
                             }
                             className={`min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition active:scale-[0.95] shrink-0 ${
@@ -836,7 +869,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                 className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#16A34A] text-white text-xs font-semibold hover:bg-[#15803D] transition flex items-center gap-1.5"
                               >
                                 <Check className="w-3.5 h-3.5" />
-                                Прийнято
+                                {t('Прийнято', 'Taken')}
                               </button>
                             )}
 
@@ -856,7 +889,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                   className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition flex items-center gap-1.5"
                                 >
                                   <SkipForward className="w-3.5 h-3.5" />
-                                  Пропустити
+                                  {t('Пропустити', 'Skip')}
                                 </button>
 
                                 <button
@@ -874,7 +907,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                   className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:border-slate-300 transition flex items-center gap-1.5"
                                 >
                                   <Clock className="w-3.5 h-3.5" />
-                                  Через 10 хв
+                                  {t('Через 10 хв', 'In 10 min')}
                                 </button>
 
                                 <button
@@ -892,7 +925,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                   className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:border-slate-300 transition flex items-center gap-1.5"
                                 >
                                   <Clock className="w-3.5 h-3.5" />
-                                  Через 1 год
+                                  {t('Через 1 год', 'In 1 hr')}
                                 </button>
                               </>
                             )}
@@ -911,7 +944,7 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                                 className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:border-slate-300 transition flex items-center gap-1.5"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
-                                Скасувати відмітку
+                                {t('Скасувати відмітку', 'Undo mark')}
                               </button>
                             )}
 
@@ -923,12 +956,12 @@ export const TodayScheduleView: React.FC<TodayScheduleViewProps> = ({
                               }}
                               className="min-h-[40px] px-3.5 py-2 rounded-xl text-slate-600 text-xs font-semibold hover:text-slate-900 transition ml-auto"
                             >
-                              Налаштувати курс
+                              {t('Налаштувати курс', 'Edit course')}
                             </button>
 
                             {dose.medication.notes && (
                               <p className="w-full text-xs text-slate-500 pt-1">
-                                Примітка: {dose.medication.notes}
+                                {t('Примітка:', 'Note:')} {dose.medication.notes}
                               </p>
                             )}
                           </div>

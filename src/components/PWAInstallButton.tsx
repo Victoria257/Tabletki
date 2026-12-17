@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Download, Share, Smartphone, X } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { getAppBrandName, useI18n } from '../i18n';
 
 interface PWAInstallButtonProps {
   variant?: 'primary' | 'compact';
@@ -12,6 +13,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = 'primary',
   showFallbackGuide = false,
 }) => {
+  const { lang, t } = useI18n();
+  const brand = getAppBrandName(lang);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
@@ -33,7 +36,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         }
       >
         <Download className="w-4 h-4 shrink-0" />
-        <span>Встановити на телефон</span>
+        <span>{t('Встановити на телефон', 'Install on phone')}</span>
       </button>
     );
   }
@@ -51,7 +54,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           }
         >
           <Smartphone className="w-4 h-4 shrink-0" />
-          <span>{isIOS ? 'Додати на екран iPhone' : 'Як встановити на телефон'}</span>
+          <span>
+            {isIOS
+              ? t('Додати на екран iPhone', 'Add to iPhone Home Screen')
+              : t('Як встановити на телефон', 'How to install on phone')}
+          </span>
         </button>
 
         {showGuide && (
@@ -65,12 +72,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <div className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-auto rounded-t-3xl sm:rounded-3xl bg-white p-6 shadow-2xl space-y-4">
               <div className="flex items-center justify-between">
                 <h3 id="pwa-guide-title" className="text-lg font-bold text-slate-900">
-                  Встановлення на телефон
+                  {t('Встановлення на телефон', 'Install on your phone')}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowGuide(false)}
-                  aria-label="Закрити"
+                  aria-label={t('Закрити', 'Close')}
                   className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:bg-slate-100 flex items-center justify-center"
                 >
                   <X className="w-5 h-5" />
@@ -81,20 +88,45 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <div className="rounded-2xl bg-slate-50 p-4 space-y-1.5">
                   <p className="font-bold text-slate-900 flex items-center gap-1.5">
                     <Share className="w-4 h-4 text-[#0D7A72]" />
-                    Для iPhone / iPad (Safari)
+                    {t('Для iPhone / iPad (Safari)', 'For iPhone / iPad (Safari)')}
                   </p>
-                  <p>1. Натисніть кнопку «Поділитися» внизу екрана Safari.</p>
-                  <p>2. Оберіть «На екран «Додому» та натисніть «Додати».</p>
-                  <p>3. Відкрийте «Таблетки» з домашнього екрана та дозвольте сповіщення.</p>
+                  <p>
+                    {t(
+                      '1. Натисніть кнопку «Поділитися» внизу екрана Safari.',
+                      '1. Tap the "Share" button at the bottom of Safari.'
+                    )}
+                  </p>
+                  <p>
+                    {t(
+                      '2. Оберіть «На екран «Додому» та натисніть «Додати».',
+                      '2. Choose "Add to Home Screen" and tap "Add".'
+                    )}
+                  </p>
+                  <p>
+                    {t(
+                      '3. Відкрийте «Таблетки» з домашнього екрана та дозвольте сповіщення.',
+                      `3. Open ${brand} from your Home Screen and allow notifications.`
+                    )}
+                  </p>
                 </div>
 
                 <div className="rounded-2xl bg-slate-50 p-4 space-y-1.5">
                   <p className="font-bold text-slate-900 flex items-center gap-1.5">
                     <Download className="w-4 h-4 text-[#0D7A72]" />
-                    Для Android (Chrome)
+                    {t('Для Android (Chrome)', 'For Android (Chrome)')}
                   </p>
-                  <p>1. Натисніть меню браузера (три крапки у правому верхньому куті).</p>
-                  <p>2. Оберіть «Додати на головний екран» або «Встановити додаток».</p>
+                  <p>
+                    {t(
+                      '1. Натисніть меню браузера (три крапки у правому верхньому куті).',
+                      '1. Tap the browser menu (three dots in the top-right corner).'
+                    )}
+                  </p>
+                  <p>
+                    {t(
+                      '2. Оберіть «Додати на головний екран» або «Встановити додаток».',
+                      '2. Choose "Add to Home screen" or "Install app".'
+                    )}
+                  </p>
                 </div>
               </div>
 
@@ -103,7 +135,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 onClick={() => setShowGuide(false)}
                 className="w-full min-h-[48px] rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] transition"
               >
-                Зрозуміло
+                {t('Зрозуміло', 'Got it')}
               </button>
             </div>
           </div>

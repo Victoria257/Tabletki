@@ -13,6 +13,7 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
+import { getAppBrandName, useI18n } from '../i18n';
 import {
   CabinetChangeEvent,
   CabinetItem,
@@ -43,10 +44,10 @@ interface WidgetSettingsViewProps {
 }
 
 const FONT_SCALE_PRESETS = [
-  { scale: 0.85, label: 'Дрібний', percent: '85%' },
-  { scale: 1, label: 'Стандарт', percent: '100%' },
-  { scale: 1.15, label: 'Великий', percent: '115%' },
-  { scale: 1.25, label: 'Максимум', percent: '125%' },
+  { scale: 0.85, labelUk: 'Дрібний', labelEn: 'Small', percent: '85%' },
+  { scale: 1, labelUk: 'Стандарт', labelEn: 'Default', percent: '100%' },
+  { scale: 1.15, labelUk: 'Великий', labelEn: 'Large', percent: '115%' },
+  { scale: 1.25, labelUk: 'Максимум', labelEn: 'Max', percent: '125%' },
 ];
 
 type ScaleKey = '0.85' | '0.9' | '0.95' | '1' | '1.05' | '1.1' | '1.15' | '1.2' | '1.25';
@@ -249,6 +250,8 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
   onClearPairedWindowsDevice,
   onDismissWinSyncBanner,
 }) => {
+  const { lang, isEn, t } = useI18n();
+  const brandName = getAppBrandName(lang);
   const [previewState, setPreviewState] = useState<'now' | 'overdue'>('now');
   const [winPreviewOpen, setWinPreviewOpen] = useState(false);
   const [showWinGuide, setShowWinGuide] = useState(false);
@@ -280,9 +283,14 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               <LayoutGrid className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">Шрифт віджету</h2>
+              <h2 className="text-base font-bold text-slate-900">
+                {t('Шрифт віджету', 'Widget font')}
+              </h2>
               <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                Підберіть зручний розмір тексту для віджету на головному екрані телефону.
+                {t(
+                  'Підберіть зручний розмір тексту для віджету на головному екрані телефону.',
+                  'Choose a comfortable text size for your phone home-screen widget.'
+                )}
               </p>
             </div>
           </div>
@@ -297,7 +305,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
           <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
             <span className="inline-flex items-center gap-1.5">
               <Type className="w-3.5 h-3.5 text-[#0D7A72]" />
-              <span>Розмір шрифту віджету</span>
+              <span>{t('Розмір шрифту віджету', 'Widget font size')}</span>
             </span>
             <span className="font-mono text-slate-800 tabular-nums">{currentPercent}%</span>
           </div>
@@ -312,7 +320,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               const next = Math.round(parseFloat(e.target.value) * 100) / 100;
               onUpdateSettings({ widgetFontScale: next });
             }}
-            aria-label="Розмір шрифту віджету"
+            aria-label={t('Розмір шрифту віджету', 'Widget font size')}
             className="w-full h-2.5 rounded-full accent-[#0D7A72] bg-slate-200 cursor-pointer"
           />
 
@@ -330,7 +338,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  <span>{preset.label}</span>
+                  <span>{isEn ? preset.labelEn : preset.labelUk}</span>
                   <span
                     className={`text-[10px] tabular-nums ${
                       active ? 'text-emerald-100' : 'text-slate-500'
@@ -348,7 +356,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-slate-500">
-              Передогляд на головному екрані:
+              {t('Передогляд на головному екрані:', 'Home screen preview:')}
             </p>
             <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
               <button
@@ -360,7 +368,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                Зараз
+                {t('Зараз', 'Now')}
               </button>
               <button
                 type="button"
@@ -371,7 +379,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                Прострочено
+                {t('Прострочено', 'Overdue')}
               </button>
             </div>
           </div>
@@ -380,7 +388,9 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             {/* Mock Phone Status Bar */}
             <div className="flex items-center justify-between px-1 text-[11px] font-semibold text-white/80 tabular-nums">
               <span>18:25</span>
-              <span className="text-[10px] text-white/65">Головний екран</span>
+              <span className="text-[10px] text-white/65">
+                {t('Головний екран', 'Home screen')}
+              </span>
             </div>
 
             {/* Live Widget Preview Frame */}
@@ -395,12 +405,12 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                   />
                   <div className="min-w-0">
                     <p className={`${sz.title} font-bold text-slate-900 leading-tight whitespace-nowrap`}>
-                      Таблетки
+                      {brandName}
                     </p>
                     <span
                       className={`inline-block mt-0.5 px-2 py-0.5 rounded-full bg-[#E6F4F2] text-[#0D7A72] ${sz.badge} font-bold leading-none whitespace-nowrap`}
                     >
-                      Сьогодні: 1 з 3
+                      {t('Сьогодні: 1 з 3', 'Today: 1 of 3')}
                     </span>
                   </div>
                 </div>
@@ -438,7 +448,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                       33%
                     </p>
                     <p className={`${sz.date} text-slate-500 leading-tight mt-0.5 whitespace-nowrap`}>
-                      16 груд.
+                      {t('16 груд.', 'Dec 16')}
                     </p>
                   </div>
                 </div>
@@ -449,7 +459,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               {/* Hero Card (Badge placed cleanly underneath time so it never clips) */}
               <div className="space-y-1.5">
                 <p className={`${sz.sectionLabel} font-bold text-slate-900 leading-tight`}>
-                  Наступний прийом:
+                  {t('Наступний прийом:', 'Next dose:')}
                 </p>
 
                 <div className="rounded-xl bg-white border border-slate-200/80 p-2.5 flex items-center justify-between gap-2.5 shadow-2xs">
@@ -471,15 +481,17 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                             : 'bg-[#E6F4F2] text-[#16A34A]'
                         }`}
                       >
-                        {previewState === 'overdue' ? 'Прострочено' : 'Зараз'}
+                        {previewState === 'overdue'
+                          ? t('Прострочено', 'Overdue')
+                          : t('Зараз', 'Now')}
                       </span>
                     </div>
 
                     <p className={`${sz.heroName} font-bold text-slate-900 truncate leading-tight`}>
-                      Омепразол
+                      {t('Омепразол', 'Omeprazole')}
                     </p>
                     <p className={`${sz.heroDetails} text-slate-500 leading-snug`}>
-                      1 капсула · До їжі
+                      {t('1 капсула · До їжі', '1 capsule · Before meals')}
                     </p>
                   </div>
 
@@ -488,25 +500,25 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                       className={`w-full py-1.5 px-2 rounded-lg bg-[#0D7A72] text-white ${sz.btnPrimary} font-bold flex items-center justify-center gap-1 leading-tight`}
                     >
                       <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
-                      <span>Прийняти</span>
+                      <span>{t('Прийняти', 'Take')}</span>
                     </div>
                     <p
                       className={`text-center ${sz.snoozeLabel} font-bold text-slate-500 leading-none`}
                     >
-                      Відкласти на:
+                      {t('Відкласти на:', 'Snooze for:')}
                     </p>
                     <div className="grid grid-cols-2 gap-1">
                       <div
                         className={`py-1 px-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 ${sz.btnSnooze} font-bold flex items-center justify-center gap-0.5 leading-tight`}
                       >
                         <Clock className="w-2.5 h-2.5 shrink-0 text-slate-500" />
-                        <span>10 хв</span>
+                        <span>{t('10 хв', '10 min')}</span>
                       </div>
                       <div
                         className={`py-1 px-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 ${sz.btnSnooze} font-bold flex items-center justify-center gap-0.5 leading-tight`}
                       >
                         <Clock className="w-2.5 h-2.5 shrink-0 text-slate-500" />
-                        <span>1 год</span>
+                        <span>{t('1 год', '1 hr')}</span>
                       </div>
                     </div>
                   </div>
@@ -516,7 +528,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               {/* Today's Schedule Strip Preview */}
               <div className="space-y-1">
                 <p className={`${sz.sectionLabel} font-bold text-slate-900 leading-tight`}>
-                  Розклад на сьогодні
+                  {t('Розклад на сьогодні', "Today's schedule")}
                 </p>
 
                 <div className="grid grid-cols-3 gap-1.5">
@@ -527,10 +539,10 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                     <p
                       className={`${sz.chipTitle} font-bold text-slate-800 leading-tight line-clamp-2 min-h-[2em]`}
                     >
-                      Вітамін D3
+                      {t('Вітамін D3', 'Vitamin D3')}
                     </p>
                     <p className={`${sz.chipStatus} font-bold text-emerald-700 leading-none`}>
-                      ✓ Прийнято
+                      {t('✓ Прийнято', '✓ Taken')}
                     </p>
                   </div>
 
@@ -541,14 +553,16 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                     <p
                       className={`${sz.chipTitle} font-bold text-slate-800 leading-tight line-clamp-2 min-h-[2em]`}
                     >
-                      Омепразол
+                      {t('Омепразол', 'Omeprazole')}
                     </p>
                     <p
                       className={`${sz.chipStatus} font-bold leading-none ${
                         previewState === 'overdue' ? 'text-amber-700' : 'text-[#0D7A72]'
                       }`}
                     >
-                      {previewState === 'overdue' ? 'Очікує' : 'Зараз'}
+                      {previewState === 'overdue'
+                        ? t('Очікує', 'Pending')
+                        : t('Зараз', 'Now')}
                     </p>
                   </div>
 
@@ -559,10 +573,10 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                     <p
                       className={`${sz.chipTitle} font-bold text-slate-800 leading-tight line-clamp-2 min-h-[2em]`}
                     >
-                      Магній B6
+                      {t('Магній B6', 'Magnesium B6')}
                     </p>
                     <p className={`${sz.chipStatus} font-bold text-slate-500 leading-none`}>
-                      Заплановано
+                      {t('Заплановано', 'Scheduled')}
                     </p>
                   </div>
                 </div>
@@ -573,14 +587,16 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               {/* Footer */}
               <div className="flex items-center justify-between gap-2">
                 <span className={`${sz.footer} text-slate-600 truncate`}>
-                  Залишилось: 2 прийоми
+                  {t('Залишилось: 2 прийоми', 'Remaining: 2 doses')}
                 </span>
                 <span
                   className={`${sz.footer} font-bold whitespace-nowrap ${
                     previewState === 'overdue' ? 'text-amber-700' : 'text-[#0D7A72]'
                   }`}
                 >
-                  {previewState === 'overdue' ? 'Очікує відмітки' : 'Нагадування зараз'}
+                  {previewState === 'overdue'
+                    ? t('Очікує відмітки', 'Awaiting action')
+                    : t('Нагадування зараз', 'Reminder now')}
                 </span>
               </div>
             </div>
@@ -604,10 +620,13 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Віджет для комп’ютера (Windows)
+              {t('Віджет для комп’ютера (Windows)', 'Desktop widget for Windows')}
             </h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Окремий адаптивний віджет на робочий стіл Windows без інтернету. Відскануйте QR-код із віджета — і весь розклад через домашній Wi-Fi з’явиться на ПК, а прийняті там ліки можна синхронізувати назад на телефон.
+              {t(
+                'Окремий адаптивний віджет на робочий стіл Windows без інтернету. Відскануйте QR-код із віджета — і весь розклад через домашній Wi-Fi з’явиться на ПК, а прийняті там ліки можна синхронізувати назад на телефон.',
+                'A standalone offline desktop widget for Windows. Scan the QR code on the widget to transfer your schedule over home Wi-Fi, and sync doses taken on your PC back to your phone.'
+              )}
             </p>
           </div>
         </div>
@@ -616,17 +635,20 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
           <div className="rounded-xl bg-[#F6FAF9] border border-[#0D7A72]/20 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
             <div className="min-w-0">
               <p className="font-semibold text-slate-800 truncate">
-                Підключено: {pairedWindowsDevice.deviceName}
+                {t('Підключено:', 'Connected:')} {pairedWindowsDevice.deviceName}
               </p>
               {pairedWindowsDevice.lastSyncedAt && (
                 <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                  Остання синхронізація:{' '}
-                  {new Date(pairedWindowsDevice.lastSyncedAt).toLocaleString('uk-UA', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  {t('Остання синхронізація:', 'Last sync:')}{' '}
+                  {new Date(pairedWindowsDevice.lastSyncedAt).toLocaleString(
+                    isEn ? 'en-US' : 'uk-UA',
+                    {
+                      day: '2-digit',
+                      month: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }
+                  )}
                 </p>
               )}
             </div>
@@ -636,7 +658,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-rose-700 hover:border-rose-200 text-[11px] font-semibold transition inline-flex items-center gap-1 shrink-0"
             >
               <Unlink className="w-3 h-3" />
-              <span>Відв’язати</span>
+              <span>{t('Відв’язати', 'Unlink')}</span>
             </button>
           </div>
         )}
@@ -656,7 +678,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             <button
               type="button"
               onClick={onDismissWinSyncBanner}
-              aria-label="Закрити повідомлення"
+              aria-label={t('Закрити повідомлення', 'Dismiss message')}
               className="text-slate-500 hover:text-slate-800 shrink-0"
             >
               <X className="w-3.5 h-3.5" />
@@ -672,7 +694,11 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] disabled:opacity-60 transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <RefreshCw className={`w-4 h-4 ${winSyncBusy ? 'animate-spin' : ''}`} />
-            <span>{winSyncBusy ? 'Синхронізація...' : 'Синхронізувати прийоми'}</span>
+            <span>
+              {winSyncBusy
+                ? t('Синхронізація...', 'Syncing...')
+                : t('Синхронізувати прийоми', 'Sync doses')}
+            </span>
           </button>
 
           <button
@@ -681,7 +707,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#E6F4F2] text-[#0D7A72] text-sm font-semibold hover:bg-[#d7eeea] active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <QrCode className="w-4 h-4" />
-            <span>Сканувати QR на ПК</span>
+            <span>{t('Сканувати QR на ПК', 'Scan PC QR code')}</span>
           </button>
 
           <button
@@ -690,7 +716,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             className="min-h-[46px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-semibold hover:bg-slate-200 active:scale-[0.98] transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <Monitor className="w-4 h-4" />
-            <span>Передогляд віджета ПК</span>
+            <span>{t('Передогляд віджета ПК', 'Preview PC widget')}</span>
           </button>
 
           <button
@@ -704,7 +730,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             }`}
           >
             <Info className="w-4 h-4" />
-            <span>Де взяти .exe</span>
+            <span>{t('Де взяти .exe', 'Where to get .exe')}</span>
           </button>
         </div>
 
@@ -712,26 +738,42 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
           <div className="rounded-xl bg-[#F6FAF9] border border-[#0D7A72]/20 p-3.5 text-xs text-slate-700 space-y-1.5 leading-relaxed">
             <div className="flex items-center justify-between gap-2">
               <p className="font-bold text-[#0D7A72]">
-                Як встановити віджет на Windows
+                {t('Як встановити віджет на Windows', 'How to install the Windows widget')}
               </p>
               <button
                 type="button"
                 onClick={() => setShowWinGuide(false)}
-                aria-label="Закрити підказку"
+                aria-label={t('Закрити підказку', 'Close guide')}
                 className="text-slate-500 hover:text-slate-800"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <p>
-              1. У вашому репозиторії на GitHub відкрийте вкладку <strong>Actions → Build Android APK &amp; Windows Widget</strong> і завантажте архів <strong>tabletky-windows-widget</strong> (усередині файл <strong>Tabletky-Widget-Portable.exe</strong>).
-            </p>
-            <p>
-              2. Розпакуйте та запустіть <strong>Tabletky-Widget-Portable.exe</strong> — нічого встановлювати не потрібно, одразу відкриється віджет із QR-кодом.
-            </p>
-            <p>
-              3. Переконайтеся, що телефон і комп’ютер у одному Wi-Fi, натисніть <strong>«Сканувати QR на ПК»</strong> та наведіть камеру на екран комп’ютера.
-            </p>
+            {isEn ? (
+              <>
+                <p>
+                  1. Open the <strong>Actions → Build Android APK &amp; Windows Widget</strong> tab in your GitHub repository and download <strong>tabletky-windows-widget</strong> (contains <strong>Tabletky-Widget-Portable.exe</strong>).
+                </p>
+                <p>
+                  2. Extract and run <strong>Tabletky-Widget-Portable.exe</strong> — no installation needed; the widget opens immediately with a QR code.
+                </p>
+                <p>
+                  3. Make sure your phone and PC are on the same Wi-Fi, tap <strong>“Scan PC QR code”</strong>, and point your camera at the PC screen.
+                </p>
+              </>
+            ) : (
+              <>
+                <p>
+                  1. У вашому репозиторії на GitHub відкрийте вкладку <strong>Actions → Build Android APK &amp; Windows Widget</strong> і завантажте архів <strong>tabletky-windows-widget</strong> (усередині файл <strong>Tabletky-Widget-Portable.exe</strong>).
+                </p>
+                <p>
+                  2. Розпакуйте та запустіть <strong>Tabletky-Widget-Portable.exe</strong> — нічого встановлювати не потрібно, одразу відкриється віджет із QR-кодом.
+                </p>
+                <p>
+                  3. Переконайтеся, що телефон і комп’ютер у одному Wi-Fi, натисніть <strong>«Сканувати QR на ПК»</strong> та наведіть камеру на екран комп’ютера.
+                </p>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -741,7 +783,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
           className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Передогляд віджета для Windows"
+          aria-label={t('Передогляд віджета для Windows', 'Windows widget preview')}
         >
           <div
             className="fixed inset-0"

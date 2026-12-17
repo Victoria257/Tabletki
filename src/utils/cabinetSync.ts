@@ -1,3 +1,4 @@
+import { formatEnglishUnit, getAppLanguage, tr } from '../i18n';
 import { CabinetChangeEvent, CabinetChangeKind, CabinetItem } from '../types/medication';
 
 export interface CabinetMergeChangeEntry {
@@ -34,10 +35,13 @@ function roundSignedDelta(value: number): number {
 }
 
 function formatQuantityWithUnit(quantity: number, unit: string): string {
+  const isEn = getAppLanguage() === 'en';
   const num = Number.isInteger(quantity)
     ? String(quantity)
+    : isEn
+    ? String(Math.round(quantity * 100) / 100)
     : String(Math.round(quantity * 100) / 100).replace('.', ',');
-  const trimmedUnit = unit.trim() || 'шт.';
+  const trimmedUnit = isEn ? formatEnglishUnit(quantity, unit) : unit.trim() || 'шт.';
   return `${num} ${trimmedUnit}`;
 }
 
@@ -116,19 +120,20 @@ function normalizeUnitKey(unit: string): string {
     .replace(/[.\s]+/g, '');
 
   if (!cleaned) return 'шт';
-  if (/^(шт|штук|штука|штуки)$/.test(cleaned)) return 'шт';
-  if (/^(табл|таблет|таблетка|таблетки|таблеток)$/.test(cleaned)) return 'табл';
-  if (/^(капс|капсул|капсула|капсули)$/.test(cleaned)) return 'капс';
-  if (/^(крап|крапл|крапля|краплі|крапель)$/.test(cleaned)) return 'крап';
-  if (/^(амп|ампул|ампула|ампули)$/.test(cleaned)) return 'амп';
-  if (/^(фл|флакон|флакони|флаконів)$/.test(cleaned)) return 'фл';
-  if (/^(пакет|пакетик|пакетики|пакетиків|саше)$/.test(cleaned)) return 'саше';
-  if (/^(уп|упак|упаков|упаковка|упаковки|упаковок)$/.test(cleaned)) return 'уп';
-  if (/^(свіч|свічка|свічки|свічок|суп|супозиторій)$/.test(cleaned)) return 'свіч';
-  if (/^(пласт|пластир|пластирі|пластирів)$/.test(cleaned)) return 'пласт';
-  if (/^(вприск|вприскування|вприскувань|доз|доза|дози)$/.test(cleaned)) return 'вприск';
-  if (/^(нанес|нанесення|нанесень)$/.test(cleaned)) return 'нанес';
-  if (/^(од|одиниця|одиниці|одиниць)$/.test(cleaned)) return 'од';
+  if (/^(шт|штук|штука|штуки|pc|pcs|piece|pieces)$/.test(cleaned)) return 'шт';
+  if (/^(табл|таблет|таблетка|таблетки|таблеток|tab|tabs|tablet|tablets)$/.test(cleaned)) return 'табл';
+  if (/^(капс|капсул|капсула|капсули|cap|caps|capsule|capsules)$/.test(cleaned)) return 'капс';
+  if (/^(крап|крапл|крапля|краплі|крапель|drop|drops)$/.test(cleaned)) return 'крап';
+  if (/^(амп|ампул|ампула|ампули|amp|ampoule|ampoules)$/.test(cleaned)) return 'амп';
+  if (/^(фл|флакон|флакони|флаконів|bottle|bottles)$/.test(cleaned)) return 'фл';
+  if (/^(пакет|пакетик|пакетики|пакетиків|саше|sachet|sachets|packet|packets)$/.test(cleaned)) return 'саше';
+  if (/^(уп|упак|упаков|упаковка|упаковки|упаковок|pack|packs)$/.test(cleaned)) return 'уп';
+  if (/^(свіч|свічка|свічки|свічок|суп|супозиторій|supp|suppository|suppositories)$/.test(cleaned)) return 'свіч';
+  if (/^(пласт|пластир|пластирі|пластирів|patch|patches)$/.test(cleaned)) return 'пласт';
+  if (/^(вприск|вприскування|вприскувань|доз|доза|дози|spray|sprays|dose|doses)$/.test(cleaned)) return 'вприск';
+  if (/^(нанес|нанесення|нанесень|appl|application|applications)$/.test(cleaned)) return 'нанес';
+  if (/^(од|одиниця|одиниці|одиниць|unit|units)$/.test(cleaned)) return 'од';
+  if (/^(мл|ml)$/.test(cleaned)) return 'мл';
   return cleaned;
 }
 
@@ -439,10 +444,20 @@ export function computeCabinetSmartMerge(
       if (qtyChangedFromLocal) {
         const parts: string[] = [];
         if (Math.abs(incDelta) > 0.005) {
-          parts.push(`з файлу ${formatSignedDelta(incDelta, finalItem.unit)}`);
+          parts.push(
+            tr(
+              `з файлу ${formatSignedDelta(incDelta, finalItem.unit)}`,
+              `from file ${formatSignedDelta(incDelta, finalItem.unit)}`
+            )
+          );
         }
         if (Math.abs(locDelta) > 0.005) {
-          parts.push(`ваші ${formatSignedDelta(locDelta, finalItem.unit)}`);
+          parts.push(
+            tr(
+              `ваші ${formatSignedDelta(locDelta, finalItem.unit)}`,
+              `yours ${formatSignedDelta(locDelta, finalItem.unit)}`
+            )
+          );
         }
         const detail = parts.length > 0 ? ` (${parts.join(', ')})` : '';
         incomingChanges.push({
@@ -456,8 +471,14 @@ export function computeCabinetSmartMerge(
       if (qtyChangedFromIncoming || Math.abs(locDelta) > 0.005) {
         const reason =
           Math.abs(locDelta) > 0.005
-            ? `ваші зміни ${formatSignedDelta(locDelta, finalItem.unit)} → залишок ${formatQuantityWithUnit(mergedQty, finalItem.unit)}`
-            : `залишок ${formatQuantityWithUnit(mergedQty, finalItem.unit)} (у файлі ${formatQuantityWithUnit(inc.quantity, finalItem.unit)})`;
+            ? tr(
+                `ваші зміни ${formatSignedDelta(locDelta, finalItem.unit)} → залишок ${formatQuantityWithUnit(mergedQty, finalItem.unit)}`,
+                `your changes ${formatSignedDelta(locDelta, finalItem.unit)} → stock ${formatQuantityWithUnit(mergedQty, finalItem.unit)}`
+              )
+            : tr(
+                `залишок ${formatQuantityWithUnit(mergedQty, finalItem.unit)} (у файлі ${formatQuantityWithUnit(inc.quantity, finalItem.unit)})`,
+                `stock ${formatQuantityWithUnit(mergedQty, finalItem.unit)} (in file ${formatQuantityWithUnit(inc.quantity, finalItem.unit)})`
+              );
         localOnlyChanges.push({
           itemId: finalItem.id,
           itemName: finalItem.name,
@@ -471,14 +492,20 @@ export function computeCabinetSmartMerge(
           itemId: finalItem.id,
           itemName: finalItem.name,
           kind: 'disposed',
-          summary: `${finalItem.name}: позначено як утилізований`,
+          summary: tr(
+            `${finalItem.name}: позначено як утилізований`,
+            `${finalItem.name}: marked as disposed`
+          ),
         });
       } else if (loc.disposedAt && !inc.disposedAt) {
         localOnlyChanges.push({
           itemId: finalItem.id,
           itemName: finalItem.name,
           kind: 'disposed',
-          summary: `${finalItem.name}: утилізовано на цьому телефоні`,
+          summary: tr(
+            `${finalItem.name}: утилізовано на цьому телефоні`,
+            `${finalItem.name}: disposed on this phone`
+          ),
         });
       }
 
@@ -487,14 +514,20 @@ export function computeCabinetSmartMerge(
           itemId: finalItem.id,
           itemName: finalItem.name,
           kind: 'updated',
-          summary: `${finalItem.name}: оновлено опис, термін або фото`,
+          summary: tr(
+            `${finalItem.name}: оновлено опис, термін або фото`,
+            `${finalItem.name}: updated details, expiry, or photo`
+          ),
         });
       } else if (localHasNewerMeta) {
         localOnlyChanges.push({
           itemId: finalItem.id,
           itemName: finalItem.name,
           kind: 'updated',
-          summary: `${finalItem.name}: оновлено опис, термін або фото на цьому телефоні`,
+          summary: tr(
+            `${finalItem.name}: оновлено опис, термін або фото на цьому телефоні`,
+            `${finalItem.name}: updated details, expiry, or photo on this phone`
+          ),
         });
       }
     } else {
@@ -508,7 +541,10 @@ export function computeCabinetSmartMerge(
             itemId: inc.id,
             itemName: inc.name,
             kind: 'deleted',
-            summary: `${inc.name}: видалено на цьому телефоні`,
+            summary: tr(
+              `${inc.name}: видалено на цьому телефоні`,
+              `${inc.name}: deleted on this phone`
+            ),
           });
         }
       } else {
@@ -517,7 +553,10 @@ export function computeCabinetSmartMerge(
           itemId: inc.id,
           itemName: inc.name,
           kind: 'added',
-          summary: `Новий препарат: ${inc.name} (${formatQuantityWithUnit(inc.quantity, inc.unit)})`,
+          summary: tr(
+            `Новий препарат: ${inc.name} (${formatQuantityWithUnit(inc.quantity, inc.unit)})`,
+            `New item: ${inc.name} (${formatQuantityWithUnit(inc.quantity, inc.unit)})`
+          ),
         });
       }
     }
@@ -536,7 +575,7 @@ export function computeCabinetSmartMerge(
         itemId: loc.id,
         itemName: loc.name,
         kind: 'deleted',
-        summary: `Видалено у файлі: ${loc.name}`,
+        summary: tr(`Видалено у файлі: ${loc.name}`, `Deleted in file: ${loc.name}`),
       });
     } else {
       // Keep local-only item and flag so Phone 1 receives it on sync-back
@@ -545,7 +584,10 @@ export function computeCabinetSmartMerge(
         itemId: loc.id,
         itemName: loc.name,
         kind: 'added',
-        summary: `Новий на цьому телефоні: ${loc.name} (${formatQuantityWithUnit(loc.quantity, loc.unit)})`,
+        summary: tr(
+          `Новий на цьому телефоні: ${loc.name} (${formatQuantityWithUnit(loc.quantity, loc.unit)})`,
+          `New on this phone: ${loc.name} (${formatQuantityWithUnit(loc.quantity, loc.unit)})`
+        ),
       });
     }
   }

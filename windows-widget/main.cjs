@@ -37,10 +37,32 @@ let uiPort = PREFERRED_UI_PORT;
 let pairPort = PREFERRED_PAIR_PORT;
 let alwaysOnTop = true;
 let isQuitting = false;
+let currentLanguage = 'uk';
 
 let pairingToken = generateToken();
 let syncToken = generateToken();
 let acceptingPair = true;
+
+function normalizeLanguage(lang) {
+  return lang === 'en' ? 'en' : 'uk';
+}
+
+function getWidgetWindowTitle() {
+  return currentLanguage === 'en' ? 'Tabletky — Widget' : 'Таблетки — Віджет';
+}
+
+function applyLanguage(lang) {
+  currentLanguage = normalizeLanguage(lang);
+  const title = getWidgetWindowTitle();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setTitle(title);
+  }
+  if (tray) {
+    tray.setToolTip(title);
+    updateTrayMenu();
+  }
+  return currentLanguage;
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -371,6 +393,9 @@ function startLanPairingServer() {
             }
 
             saveDataToDisk(data);
+            if (data?.notificationSettings?.language) {
+              applyLanguage(data.notificationSettings.language);
+            }
             acceptingPair = false;
             pairingToken = generateToken();
             syncToken = generateToken();
@@ -454,6 +479,9 @@ function startLanPairingServer() {
             }
 
             saveDataToDisk(data);
+            if (data?.notificationSettings?.language) {
+              applyLanguage(data.notificationSettings.language);
+            }
             acceptingPair = false;
             if (mainWindow && !mainWindow.isDestroyed()) {
               mainWindow.webContents.send('tabletky:paired-data', data);
@@ -504,9 +532,10 @@ function resolveIconPath() {
 
 function updateTrayMenu() {
   if (!tray) return;
+  const isEn = currentLanguage === 'en';
   const menu = Menu.buildFromTemplate([
     {
-      label: 'Показати віджет',
+      label: isEn ? 'Show widget' : 'Показати віджет',
       click: () => {
         if (mainWindow) {
           mainWindow.show();
@@ -515,7 +544,7 @@ function updateTrayMenu() {
       },
     },
     {
-      label: 'Поверх усіх вікон',
+      label: isEn ? 'Always on top' : 'Поверх усіх вікон',
       type: 'checkbox',
       checked: alwaysOnTop,
       click: (item) => {
@@ -527,7 +556,7 @@ function updateTrayMenu() {
     },
     { type: 'separator' },
     {
-      label: 'Закрити програму',
+      label: isEn ? 'Quit' : 'Закрити програму',
       click: () => {
         isQuitting = true;
         app.quit();
@@ -565,7 +594,7 @@ function createWindow() {
     alwaysOnTop,
     backgroundColor: '#F6FAF9',
     icon: iconPath || undefined,
-    title: 'Таблетки — Віджет',
+    title: getWidgetWindowTitle(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -597,7 +626,7 @@ function createWindow() {
       const img = nativeImage.createFromPath(iconPath);
       if (!img.isEmpty()) {
         tray = new Tray(img.resize({ width: 16, height: 16 }));
-        tray.setToolTip('Таблетки — Віджет');
+        tray.setToolTip(getWidgetWindowTitle());
         tray.on('click', () => {
           if (!mainWindow) return;
           if (mainWindow.isVisible()) {
@@ -634,6 +663,9 @@ app.whenReady()
     const existing = loadSavedDataFromDisk();
     acceptingPair = !existing;
     if (existing) {
+      if (existing?.notificationSettings?.language) {
+        currentLanguage = normalizeLanguage(existing.notificationSettings.language);
+      }
       const storedSync = loadSyncTokenFromDisk();
       if (storedSync) {
         syncToken = storedSync;
@@ -669,10 +701,15 @@ app.whenReady()
     ipcMain.handle('tabletky:save-data', (_event, data) => {
       if (data && Array.isArray(data.profiles) && Array.isArray(data.medications)) {
         saveDataToDisk(data);
+        if (data?.notificationSettings?.language) {
+          applyLanguage(data.notificationSettings.language);
+        }
         return true;
       }
       return false;
     });
+
+    ipcMain.handle('tabletky:set-language', (_event, lang) => applyLanguage(lang));
 
     ipcMain.handle('tabletky:clear-data', async () => {
       deleteDataFromDisk();
@@ -719,17 +756,18 @@ app.whenReady()
 
     ipcMain.handle('tabletky:show-notification', (_event, payload) => {
       if (!Notification.isSupported()) return false;
+      const isEn = currentLanguage === 'en';
       const iconPath = resolveIconPath();
       const opts = {
-        title: String(payload?.title || 'Час прийому ліків'),
+        title: String(payload?.title || (isEn ? 'Time to take medication' : 'Час прийому ліків')),
         body: String(payload?.body || ''),
         icon: iconPath || undefined,
         silent: false,
       };
       if (process.platform === 'darwin') {
         opts.actions = [
-          { type: 'button', text: 'Прийнято' },
-          { type: 'button', text: '+10 хв' },
+          { type: 'button', text: isEn ? 'Taken' : 'Прийнято' },
+          { type: 'button', text: isEn ? '+10 min' : '+10 хв' },
         ];
       }
       const notif = new Notification(opts);
@@ -761,7 +799,7 @@ app.whenReady()
   .catch((err) => {
     try {
       dialog.showErrorBox(
-        'Таблетки — помилка запуску',
+        currentLanguage === 'en' ? 'Tabletky — Startup Error' : 'Таблетки — помилка запуску',
         err instanceof Error ? err.message : String(err)
       );
     } catch {}

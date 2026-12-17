@@ -3,10 +3,16 @@ import { BriefcaseMedical, Clock, Link2, Minus, Plus, RefreshCw, Trash2, UserPlu
 import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useBottomSheetDrag } from '../hooks/useBottomSheetDrag';
 import {
+  getLocalizedFormLabel,
+  getLocalizedFormShortUnit,
+  getMealTimingLabel,
+  getProfileDisplayName,
+  useI18n,
+} from '../i18n';
+import {
   CabinetItem,
   MEDICATION_FORM_LIST,
   MEDICATION_FORMS,
-  MEAL_TIMING_LABELS,
   MealTiming,
   Medication,
   MedicationForm,
@@ -81,6 +87,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   onQuickAddProfile,
   onAddToCabinetFromEdit,
 }) => {
+  const { lang, isEn, t } = useI18n();
   const [profileId, setProfileId] = useState<string>(
     initialProfileId || profiles[0]?.id || 'profile-self'
   );
@@ -146,7 +153,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       const isLegacyInjection = (editingMedication.form as string) === 'injection';
       setForm(isLegacyInjection ? 'other' : editingMedication.form);
       setCustomForm(
-        editingMedication.customForm || (isLegacyInjection ? "Ін'єкція" : '')
+        editingMedication.customForm || (isLegacyInjection ? t("Ін'єкція", 'Injection') : '')
       );
       setDosageAmount(editingMedication.dosageAmount);
       setStrength(editingMedication.strength || '');
@@ -265,9 +272,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       .sort((a, b) => {
         if (a.profileId === profileId && b.profileId !== profileId) return -1;
         if (b.profileId === profileId && a.profileId !== profileId) return 1;
-        return a.name.localeCompare(b.name, 'uk');
+        return a.name.localeCompare(b.name, lang);
       });
-  }, [allMedications, editingMedication?.id, profileId]);
+  }, [allMedications, editingMedication?.id, profileId, lang]);
 
   const parsedIntervalHours = (() => {
     const n = parseFloat(intervalHoursStr.replace(',', '.'));
@@ -314,34 +321,40 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
   const cabinetOptions = useMemo(
     () => [
-      { value: '', label: "— Ввести вручну (не прив'язувати) —" },
+      {
+        value: '',
+        label: t("— Ввести вручну (не прив'язувати) —", '— Enter manually (unlinked) —'),
+      },
       ...cabinetItems.map((item) => ({
         value: item.id,
         label: item.name,
       })),
     ],
-    [cabinetItems]
+    [cabinetItems, lang]
   );
 
   const parentMedOptions = useMemo(
     () => [
-      { value: '', label: '— Оберіть ліки —' },
+      { value: '', label: t('— Оберіть ліки —', '— Select medication —') },
       ...eligibleParentMedications.map((m) => {
-        const pName = profileMap.get(m.profileId)?.name;
+        const p = profileMap.get(m.profileId);
+        const pName = p ? getProfileDisplayName(p, lang) : undefined;
         return {
           value: m.id,
           label: `${m.name}${pName ? ` (${pName})` : ''} · ${m.scheduleTimes.join(', ')}`,
         };
       }),
     ],
-    [eligibleParentMedications, profileMap]
+    [eligibleParentMedications, profileMap, lang]
   );
 
   if (!isOpen) return null;
 
   const formMeta = MEDICATION_FORMS[form] || MEDICATION_FORMS.other;
   const activeUnitLabel =
-    form === 'other' && customForm.trim() ? customForm.trim() : formMeta.shortUnit;
+    form === 'other' && customForm.trim()
+      ? customForm.trim()
+      : getLocalizedFormShortUnit(form, lang);
 
   const selectedCabinetItem = cabinetItemId
     ? cabinetItems.find((c) => c.id === cabinetItemId)
@@ -396,12 +409,22 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   const buildValidatedPayload = (): Omit<Medication, 'id' | 'createdAt' | 'active'> | null => {
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError('Вкажіть назву ліків, наприклад: Ібупрофен або Вітамін D3.');
+      setError(
+        t(
+          'Вкажіть назву ліків, наприклад: Ібупрофен або Вітамін D3.',
+          'Enter a medication name, e.g. Ibuprofen or Vitamin D3.'
+        )
+      );
       return null;
     }
     const trimmedCustomForm = customForm.trim();
     if (form === 'other' && !trimmedCustomForm) {
-      setError('Вкажіть форму ліків у полі нижче, наприклад: пластир, льодяники або розчин.');
+      setError(
+        t(
+          'Вкажіть форму ліків у полі нижче, наприклад: пластир, льодяники або розчин.',
+          'Specify the medication form below, e.g. patch, lozenges, or solution.'
+        )
+      );
       return null;
     }
 
@@ -410,19 +433,24 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
       validTimes = intervalPreviewTimes;
     } else if (scheduleMode === 'after_med') {
       if (!selectedParentMedication) {
-        setError('Оберіть препарат, після якого потрібно приймати ці ліки.');
+        setError(
+          t(
+            'Оберіть препарат, після якого потрібно приймати ці ліки.',
+            'Select the medication after which this one should be taken.'
+          )
+        );
         return null;
       }
       validTimes = afterMedPreviewTimes.length > 0 ? afterMedPreviewTimes : ['09:30'];
     } else {
       validTimes = scheduleTimes
-        .map((t) => t.trim())
-        .filter((t) => /^\d{2}:\d{2}$/.test(t))
+        .map((slot) => slot.trim())
+        .filter((slot) => /^\d{2}:\d{2}$/.test(slot))
         .sort();
     }
 
     if (validTimes.length === 0) {
-      setError('Додайте хоча б один час прийому.');
+      setError(t('Додайте хоча б один час прийому.', 'Add at least one dose time.'));
       return null;
     }
 
@@ -496,7 +524,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Закрити вікно"
+              aria-label={t('Закрити вікно', 'Close dialog')}
               className="py-1.5 px-6 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 transition"
             >
               <span className="w-10 h-1.5 rounded-full bg-slate-300 block" />
@@ -507,16 +535,16 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
             <h2 id="med-form-title" className="text-lg font-bold text-slate-900">
               {editingMedication
-                ? 'Редагувати ліки'
+                ? t('Редагувати ліки', 'Edit medication')
                 : initialSingleDose
-                ? 'Разова доза'
-                : 'Нове нагадування'}
+                ? t('Разова доза', 'Single dose')
+                : t('Нове нагадування', 'New reminder')}
             </h2>
             <button
               type="button"
               data-no-sheet-drag="true"
               onClick={onClose}
-              aria-label="Закрити"
+              aria-label={t('Закрити', 'Close')}
               className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition"
             >
               <X className="w-5 h-5" />
@@ -537,7 +565,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
             </div>
           )}
 
-          {/* 0. Обрати ліки з аптечки (якщо аптечка не порожня) */}
+          {/* 0. Pick medication from cabinet */}
           {cabinetItems.length > 0 && (
             <div className="rounded-2xl bg-[#E6F4F2]/55 border border-[#0D7A72]/20 p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -546,7 +574,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                   className="flex items-center gap-1.5 text-xs font-bold text-[#0D7A72]"
                 >
                   <BriefcaseMedical className="w-4 h-4" />
-                  <span>Обрати препарат з аптечки</span>
+                  <span>{t('Обрати препарат з аптечки', 'Pick from medicine cabinet')}</span>
                 </label>
                 {selectedCabinetItem && (
                   <button
@@ -554,14 +582,14 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     onClick={() => setCabinetItemId(undefined)}
                     className="text-[11px] font-semibold text-slate-500 hover:text-slate-800"
                   >
-                    Відв&apos;язати
+                    {t("Відв'язати", 'Unlink')}
                   </button>
                 )}
               </div>
 
               <SelectDropdown
                 id="med-cabinet-select"
-                ariaLabel="Обрати препарат з аптечки"
+                ariaLabel={t('Обрати препарат з аптечки', 'Pick from medicine cabinet')}
                 value={cabinetItemId || ''}
                 options={cabinetOptions}
                 onChange={(val) => applyCabinetItemSelection(val || undefined)}
@@ -571,21 +599,24 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                 <p className="text-[11px] text-slate-600 flex items-center gap-1.5">
                   <Link2 className="w-3.5 h-3.5 text-[#0D7A72] shrink-0" />
                   <span>
-                    В аптечці зараз{' '}
+                    {t('В аптечці зараз ', 'In cabinet right now: ')}
                     <strong className="text-slate-900">
                       {formatQuantityWithUnit(selectedCabinetItem.quantity, selectedCabinetItem.unit)}
                     </strong>
-                    . Після кожного прийняття кількість списуватиметься автоматично.
+                    {t(
+                      '. Після кожного прийняття кількість списуватиметься автоматично.',
+                      '. Stock will deduct automatically after each taken dose.'
+                    )}
                   </span>
                 </p>
               )}
             </div>
           )}
 
-          {/* 1. Кому приймати */}
+          {/* 1. Profile */}
           <div className="space-y-2">
             <label className="block text-sm font-semibold text-slate-800">
-              Кому приймати ліки
+              {t('Кому приймати ліки', 'Who is taking this')}
             </label>
             <div className="flex flex-wrap gap-2">
               {profiles.map((p) => {
@@ -602,7 +633,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     }`}
                   >
                     <ProfileAvatar profile={p} size="sm" inverted={selected} />
-                    <span>{p.name}</span>
+                    <span>{getProfileDisplayName(p, lang)}</span>
                   </button>
                 );
               })}
@@ -613,16 +644,16 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                 className="min-h-[44px] px-3.5 py-2 rounded-xl text-sm font-medium text-[#0D7A72] bg-[#E6F4F2]/70 hover:bg-[#E6F4F2] transition flex items-center gap-1.5"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Ще комусь</span>
+                <span>{t('Ще комусь', 'Someone else')}</span>
               </button>
             </div>
           </div>
 
-          {/* 2. Назва та сила */}
+          {/* 2. Name & strength */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2 space-y-1.5">
               <label htmlFor="med-name" className="block text-sm font-semibold text-slate-800">
-                Назва препарату
+                {t('Назва препарату', 'Medication name')}
               </label>
               <input
                 id="med-name"
@@ -632,30 +663,30 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                   setName(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder="Наприклад: Ібупрофен, Вітамін D3"
+                placeholder={t('Наприклад: Ібупрофен, Вітамін D3', 'e.g. Ibuprofen, Vitamin D3')}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/20 transition"
               />
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="med-strength" className="block text-sm font-semibold text-slate-800">
-                Доза (опційно)
+                {t('Доза (опційно)', 'Strength (optional)')}
               </label>
               <input
                 id="med-strength"
                 type="text"
                 value={strength}
                 onChange={(e) => setStrength(e.target.value)}
-                placeholder="500 мг"
+                placeholder={t('500 мг', '500 mg')}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/20 transition"
               />
             </div>
           </div>
 
-          {/* 3. Форма випуску */}
+          {/* 3. Medication form */}
           <div className="space-y-2">
             <label className="block text-sm font-semibold text-slate-800">
-              Форма випуску
+              {t('Форма випуску', 'Medication form')}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {MEDICATION_FORM_LIST.map((item) => {
@@ -672,7 +703,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     }`}
                   >
                     <MedicationFormIcon form={item.id} className="w-4 h-4 shrink-0" />
-                    <span className="text-xs font-semibold leading-tight">{item.label}</span>
+                    <span className="text-xs font-semibold leading-tight">
+                      {getLocalizedFormLabel(item.id, undefined, lang)}
+                    </span>
                   </button>
                 );
               })}
@@ -681,7 +714,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
             {form === 'other' && (
               <div className="pt-1.5 space-y-1.5">
                 <label htmlFor="med-custom-form" className="block text-xs font-semibold text-slate-700">
-                  Введіть потрібну форму ліків
+                  {t('Введіть потрібну форму ліків', 'Enter custom medication form')}
                 </label>
                 <input
                   id="med-custom-form"
@@ -691,7 +724,10 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     setCustomForm(e.target.value);
                     if (error) setError(null);
                   }}
-                  placeholder="Наприклад: пластир, льодяники, суспензія, свічки..."
+                  placeholder={t(
+                    'Наприклад: пластир, льодяники, суспензія, свічки...',
+                    'e.g. patch, lozenges, suspension, suppositories...'
+                  )}
                   maxLength={60}
                   autoFocus
                   className="w-full min-h-[46px] px-3.5 rounded-xl bg-white border-2 border-[#0D7A72]/50 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#0D7A72] focus:outline-none focus:ring-2 focus:ring-[#0D7A72]/20 transition"
@@ -700,11 +736,11 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
             )}
           </div>
 
-          {/* 4. Скільки штук / мл за один прийом */}
+          {/* 4. Dosage per intake */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="block text-sm font-semibold text-slate-800">
-                Скільки за один прийом
+                {t('Скільки за один прийом', 'Amount per dose')}
               </label>
               <span className="text-sm font-bold text-[#0D7A72] tabular-nums">
                 {formatDosageUk(dosageAmount, form, undefined, customForm)}
@@ -715,7 +751,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
               <button
                 type="button"
                 onClick={() => stepDosage(-1)}
-                aria-label="Зменшити кількість"
+                aria-label={t('Зменшити кількість', 'Decrease amount')}
                 className="min-w-[48px] min-h-[48px] rounded-xl bg-slate-100 text-slate-800 hover:bg-slate-200 active:scale-[0.96] flex items-center justify-center transition"
               >
                 <Minus className="w-5 h-5" />
@@ -734,12 +770,14 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                       setDosageAmount(parsed);
                     }
                   }}
-                  aria-label="Кількість на прийом"
+                  aria-label={t('Кількість на прийом', 'Amount per dose')}
                   className="w-20 text-center font-mono text-lg font-bold text-slate-900 bg-transparent focus:outline-none tabular-nums"
                 />
                 <span className="text-sm font-medium text-slate-500 truncate max-w-[110px]">
                   {form === 'other' && customForm.trim()
-                    ? inflectUkrainianUnit(dosageAmount, customForm.trim())
+                    ? isEn
+                      ? customForm.trim()
+                      : inflectUkrainianUnit(dosageAmount, customForm.trim())
                     : activeUnitLabel}
                 </span>
               </div>
@@ -747,7 +785,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
               <button
                 type="button"
                 onClick={() => stepDosage(1)}
-                aria-label="Збільшити кількість"
+                aria-label={t('Збільшити кількість', 'Increase amount')}
                 className="min-w-[48px] min-h-[48px] rounded-xl bg-slate-100 text-slate-800 hover:bg-slate-200 active:scale-[0.96] flex items-center justify-center transition"
               >
                 <Plus className="w-5 h-5" />
@@ -766,19 +804,21 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  {String(preset).replace('.', ',')}{' '}
+                  {isEn ? String(preset) : String(preset).replace('.', ',')}{' '}
                   {form === 'other' && customForm.trim()
-                    ? inflectUkrainianUnit(preset, customForm.trim())
+                    ? isEn
+                      ? customForm.trim()
+                      : inflectUkrainianUnit(preset, customForm.trim())
                     : activeUnitLabel}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* 5. Режим та час прийому */}
+          {/* 5. Schedule mode & times */}
           <div className="space-y-3">
             <label className="block text-sm font-semibold text-slate-800">
-              Режим та час прийому
+              {t('Режим та час прийому', 'Schedule mode & times')}
             </label>
 
             {/* 3-mode selector */}
@@ -792,7 +832,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                За часом
+                {t('За часом', 'Fixed times')}
               </button>
               <button
                 type="button"
@@ -803,7 +843,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Кожні X год
+                {t('Кожні X год', 'Every X hrs')}
               </button>
               <button
                 type="button"
@@ -819,7 +859,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Після ліків
+                {t('Після ліків', 'After a med')}
               </button>
             </div>
 
@@ -827,7 +867,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-slate-500">
-                    Скільки разів на день
+                    {t('Скільки разів на день', 'Times per day')}
                   </span>
                   <button
                     type="button"
@@ -835,7 +875,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#E6F4F2] text-[#0D7A72] text-xs font-semibold hover:bg-[#d7eeea] transition inline-flex items-center gap-1 whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Додати час</span>
+                    <span>{t('Додати час', 'Add time')}</span>
                   </button>
                 </div>
 
@@ -867,13 +907,13 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-[11px] font-medium text-slate-500">
-                          Прийом {idx + 1}
+                          {t(`Прийом ${idx + 1}`, `Dose ${idx + 1}`)}
                         </span>
                         {scheduleTimes.length > 1 && (
                           <button
                             type="button"
                             onClick={() => setPendingRemoveSlotIdx(idx)}
-                            aria-label={`Видалити прийом ${idx + 1}`}
+                            aria-label={t(`Видалити прийом ${idx + 1}`, `Remove dose ${idx + 1}`)}
                             className="text-slate-400 hover:text-rose-600 transition p-0.5"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -897,7 +937,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label htmlFor="med-interval-start" className="text-xs font-medium text-slate-600">
-                      Перший прийом о
+                      {t('Перший прийом о', 'First dose at')}
                     </label>
                     <input
                       id="med-interval-start"
@@ -910,7 +950,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
                   <div className="space-y-1">
                     <label htmlFor="med-interval-hours" className="text-xs font-medium text-slate-600">
-                      Кожні (годин)
+                      {t('Кожні (годин)', 'Every (hours)')}
                     </label>
                     <input
                       id="med-interval-hours"
@@ -939,7 +979,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                           : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
                       }`}
                     >
-                      Кожні {hrs} год
+                      {t(`Кожні ${hrs} год`, `Every ${hrs} hrs`)}
                     </button>
                   ))}
                 </div>
@@ -952,13 +992,16 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     className="w-4 h-4 accent-[#0D7A72] rounded"
                   />
                   <span className="text-xs text-slate-700 font-medium">
-                    Цілодобово (включати нічні години)
+                    {t('Цілодобово (включати нічні години)', 'Around the clock (include night hours)')}
                   </span>
                 </label>
 
                 <div className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs text-slate-600">
                   <span className="font-semibold text-slate-800">
-                    Розклад на день ({intervalPreviewTimes.length}×):{' '}
+                    {t(
+                      `Розклад на день (${intervalPreviewTimes.length}×): `,
+                      `Daily schedule (${intervalPreviewTimes.length}×): `
+                    )}
                   </span>
                   <span className="font-mono font-semibold text-[#0D7A72] tabular-nums">
                     {intervalPreviewTimes.join(' · ')}
@@ -971,17 +1014,20 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
               <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-3">
                 {eligibleParentMedications.length === 0 ? (
                   <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
-                    Щоб прив&apos;язати прийом, спочатку додайте хоча б один основний препарат.
+                    {t(
+                      "Щоб прив'язати прийом, спочатку додайте хоча б один основний препарат.",
+                      'Add at least one primary medication first to link this schedule.'
+                    )}
                   </p>
                 ) : (
                   <>
                     <div className="space-y-1">
                       <label htmlFor="med-after-parent" className="text-xs font-medium text-slate-600">
-                        Після якого препарату приймати
+                        {t('Після якого препарату приймати', 'Take after which medication')}
                       </label>
                       <SelectDropdown
                         id="med-after-parent"
-                        ariaLabel="Після якого препарату приймати"
+                        ariaLabel={t('Після якого препарату приймати', 'Take after which medication')}
                         value={afterMedicationId}
                         options={parentMedOptions}
                         onChange={(val) => {
@@ -993,7 +1039,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
                     <div className="space-y-1.5">
                       <label htmlFor="med-after-minutes" className="text-xs font-medium text-slate-600">
-                        Через скільки хвилин після прийому
+                        {t('Через скільки хвилин після прийому', 'Minutes after taking it')}
                       </label>
                       <div className="flex items-center gap-2">
                         <input
@@ -1007,7 +1053,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                           placeholder="30"
                           className="w-28 min-h-[44px] px-3 rounded-xl bg-white border border-slate-200 font-mono text-base font-bold text-slate-900 tabular-nums focus:border-[#0D7A72] focus:outline-none"
                         />
-                        <span className="text-sm text-slate-600 font-medium">хвилин</span>
+                        <span className="text-sm text-slate-600 font-medium">
+                          {t('хвилин', 'minutes')}
+                        </span>
                       </div>
                       <div className="flex flex-wrap gap-1.5 pt-0.5">
                         {AFTER_MINUTES_PRESETS.map((mins) => (
@@ -1021,7 +1069,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                                 : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
                             }`}
                           >
-                            {mins} хв
+                            {isEn ? `${mins} min` : `${mins} хв`}
                           </button>
                         ))}
                       </div>
@@ -1030,13 +1078,18 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     {selectedParentMedication && (
                       <div className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs text-slate-600 space-y-0.5">
                         <div>
-                          <span className="font-semibold text-slate-800">Орієнтовний час: </span>
+                          <span className="font-semibold text-slate-800">
+                            {t('Орієнтовний час: ', 'Estimated times: ')}
+                          </span>
                           <span className="font-mono font-semibold text-[#0D7A72] tabular-nums">
                             {afterMedPreviewTimes.join(' · ')}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500">
-                          Якщо «{selectedParentMedication.name}» приймете пізніше або раніше, час цього препарату автоматично підлаштується на +{parsedAfterMinutes} хв.
+                          {t(
+                            `Якщо «${selectedParentMedication.name}» приймете пізніше або раніше, час цього препарату автоматично підлаштується на +${parsedAfterMinutes} хв.`,
+                            `If you take "${selectedParentMedication.name}" earlier or later, this medication will automatically adjust to +${parsedAfterMinutes} min.`
+                          )}
                         </p>
                       </div>
                     )}
@@ -1045,7 +1098,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
               </div>
             )}
 
-            {/* Мінімальний інтервал + автоматичний зсув за день */}
+            {/* Min interval + auto-shift */}
             <div className="rounded-2xl bg-[#E6F4F2]/45 border border-[#0D7A72]/20 p-3.5 space-y-2.5">
               <label className="flex items-start gap-2.5 cursor-pointer select-none">
                 <input
@@ -1057,10 +1110,13 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                 <div className="min-w-0">
                   <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-[#0D7A72] shrink-0" />
-                    Мінімальний інтервал між прийомами
+                    {t('Мінімальний інтервал між прийомами', 'Minimum interval between doses')}
                   </span>
                   <p className="text-[11px] text-slate-600 mt-0.5">
-                    Примітка, що між прийомами має пройти не менше вказаної кількості годин
+                    {t(
+                      'Примітка, що між прийомами має пройти не менше вказаної кількості годин',
+                      'Remind yourself to wait at least the specified number of hours between doses'
+                    )}
                   </p>
                 </div>
               </label>
@@ -1068,7 +1124,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
               {hasMinInterval && (
                 <div className="pl-6 space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-slate-700 font-medium">Не менше ніж</span>
+                    <span className="text-xs text-slate-700 font-medium">
+                      {t('Не менше ніж', 'At least')}
+                    </span>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -1077,10 +1135,12 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                         setMinIntervalHoursStr(e.target.value.replace(/[^\d.,]/g, ''))
                       }
                       placeholder="6"
-                      aria-label="Мінімальний інтервал у годинах"
+                      aria-label={t('Мінімальний інтервал у годинах', 'Minimum interval in hours')}
                       className="w-20 min-h-[38px] px-2.5 rounded-xl bg-white border border-slate-200 font-mono text-sm font-bold text-slate-900 text-center tabular-nums focus:border-[#0D7A72] focus:outline-none"
                     />
-                    <span className="text-xs text-slate-700 font-medium">год</span>
+                    <span className="text-xs text-slate-700 font-medium">
+                      {t('год', 'hrs')}
+                    </span>
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
@@ -1095,7 +1155,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                             : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
                         }`}
                       >
-                        ≥ {hrs} год
+                        {isEn ? `≥ ${hrs} hrs` : `≥ ${hrs} год`}
                       </button>
                     ))}
                   </div>
@@ -1110,10 +1170,16 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     <span className="text-xs text-slate-700 leading-snug">
                       <span className="font-semibold text-slate-900 inline-flex items-center gap-1">
                         <RefreshCw className="w-3 h-3 text-[#0D7A72]" />
-                        Автоматично зміщувати наступні прийоми за день
+                        {t(
+                          'Автоматично зміщувати наступні прийоми за день',
+                          'Automatically shift remaining doses for the day'
+                        )}
                       </span>
                       <span className="block text-[11px] text-slate-500 mt-0.5">
-                        Якщо прийом відмічено пізніше (наприклад, на 1 год), решта прийомів за цей день автоматично зсунеться відповідно.
+                        {t(
+                          'Якщо прийом відмічено пізніше (наприклад, на 1 год), решта прийомів за цей день автоматично зсунеться відповідно.',
+                          'If a dose is taken late (e.g. by 1 hr), the remaining doses for today shift automatically.'
+                        )}
                       </span>
                     </span>
                   </label>
@@ -1122,11 +1188,11 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
             </div>
           </div>
 
-          {/* 6. Як довго приймати */}
+          {/* 6. Duration */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <label className="block text-sm font-semibold text-slate-800">
-                Як довго приймати
+                {t('Як довго приймати', 'Duration')}
               </label>
               <div className="inline-flex p-0.5 rounded-lg bg-slate-100">
                 <button
@@ -1136,7 +1202,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     !isOngoing ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                   }`}
                 >
-                  Курс
+                  {t('Курс', 'Course')}
                 </button>
                 <button
                   type="button"
@@ -1145,7 +1211,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     isOngoing ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                   }`}
                 >
-                  Постійно
+                  {t('Постійно', 'Ongoing')}
                 </button>
               </div>
             </div>
@@ -1164,14 +1230,18 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                           : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300'
                       }`}
                     >
-                      {days === 1 ? '1 день (разово)' : formatDaysUk(days)}
+                      {days === 1
+                        ? t('1 день (разово)', '1 day (once)')
+                        : formatDaysUk(days)}
                     </button>
                   ))}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <span className="text-xs font-medium text-slate-500">Власна тривалість (днів)</span>
+                    <span className="text-xs font-medium text-slate-500">
+                      {t('Власна тривалість (днів)', 'Custom duration (days)')}
+                    </span>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -1190,7 +1260,9 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1">
-                    <span className="text-xs font-medium text-slate-500">Початок курсу</span>
+                    <span className="text-xs font-medium text-slate-500">
+                      {t('Початок курсу', 'Start date')}
+                    </span>
                     <input
                       type="date"
                       value={startDate}
@@ -1202,13 +1274,17 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
 
                 {calculatedEndDate && (
                   <p className="text-xs text-slate-500">
-                    Період прийому: {formatShortDate(startDate)} — {formatShortDate(calculatedEndDate)} ({formatDaysUk(parsedDurationDays)})
+                    {t('Період прийому: ', 'Schedule period: ')}
+                    {formatShortDate(startDate)} — {formatShortDate(calculatedEndDate)} (
+                    {formatDaysUk(parsedDurationDays)})
                   </p>
                 )}
               </div>
             ) : (
               <div className="space-y-1">
-                <span className="text-xs font-medium text-slate-500">Почати з дати</span>
+                <span className="text-xs font-medium text-slate-500">
+                  {t('Почати з дати', 'Start date')}
+                </span>
                 <input
                   type="date"
                   value={startDate}
@@ -1216,16 +1292,19 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                   className="w-full sm:w-52 min-h-[44px] px-3 rounded-xl bg-slate-50 border border-slate-200 font-mono text-sm font-semibold text-slate-900 tabular-nums focus:bg-white focus:border-[#0D7A72] focus:outline-none"
                 />
                 <p className="text-xs text-slate-500 pt-0.5">
-                  Нагадування приходитимуть щодня, поки ви самі не поставите курс на паузу.
+                  {t(
+                    'Нагадування приходитимуть щодня, поки ви самі не поставите курс на паузу.',
+                    'Reminders will repeat daily until you pause the course.'
+                  )}
                 </p>
               </div>
             )}
           </div>
 
-          {/* 7. Прив'язка до їжі */}
+          {/* 7. Meal timing */}
           <div className="space-y-2">
             <label className="block text-sm font-semibold text-slate-800">
-              Коли приймати відносно їжі
+              {t('Коли приймати відносно їжі', 'Meal timing')}
             </label>
             <div className="grid grid-cols-2 gap-2">
               {MEAL_OPTIONS.map((option) => (
@@ -1239,28 +1318,31 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                       : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300'
                   }`}
                 >
-                  {MEAL_TIMING_LABELS[option]}
+                  {getMealTimingLabel(option, lang)}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* 8. Примітка */}
+          {/* 8. Notes */}
           <div className="space-y-1.5">
             <label htmlFor="med-notes" className="block text-sm font-semibold text-slate-800">
-              Примітка (необов&apos;язково)
+              {t("Примітка (необов'язково)", 'Note (optional)')}
             </label>
             <input
               id="med-notes"
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Наприклад: запити теплою водою або збовтати перед вживанням"
+              placeholder={t(
+                'Наприклад: запити теплою водою або збовтати перед вживанням',
+                'e.g. take with warm water or shake well before use'
+              )}
               className="w-full min-h-[48px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#0D7A72] focus:outline-none"
             />
           </div>
 
-          {/* 9. Додати в аптечку (якщо при редагуванні препарат ще не прив'язаний до аптечки) */}
+          {/* 9. Add to cabinet shortcut when editing an unlinked medication */}
           {editingMedication && !selectedCabinetItem && onAddToCabinetFromEdit && (
             <div className="rounded-2xl bg-[#E6F4F2]/65 border border-[#0D7A72]/25 p-4 space-y-3">
               <div className="flex items-start gap-3">
@@ -1269,10 +1351,13 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-slate-900">
-                    Додати препарат до аптечки
+                    {t('Додати препарат до аптечки', 'Add medication to cabinet')}
                   </p>
                   <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                    Збережемо зміни курсу та одразу створимо картку в аптечці з назвою і формою, щоб не вводити ліки заново.
+                    {t(
+                      'Збережемо зміни курсу та одразу створимо картку в аптечці з назвою і формою, щоб не вводити ліки заново.',
+                      'Save course changes and immediately create a medicine cabinet entry with the same name and form.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -1282,7 +1367,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
                 className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-white border border-[#0D7A72]/40 text-[#0D7A72] text-sm font-semibold hover:bg-[#0D7A72] hover:text-white active:scale-[0.98] transition inline-flex items-center justify-center gap-2"
               >
                 <Plus className="w-4 h-4" />
-                <span>Додати в аптечку</span>
+                <span>{t('Додати в аптечку', 'Add to cabinet')}</span>
               </button>
             </div>
           )}
@@ -1295,14 +1380,16 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
             onClick={onClose}
             className="min-h-[48px] px-4 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition"
           >
-            Скасувати
+            {t('Скасувати', 'Cancel')}
           </button>
           <button
             type="submit"
             form="medication-form"
             className="flex-1 min-h-[48px] px-5 rounded-xl bg-[#0D7A72] text-white text-sm font-semibold hover:bg-[#0A645D] active:scale-[0.98] transition"
           >
-            {editingMedication ? 'Зберегти зміни' : 'Зберегти нагадування'}
+            {editingMedication
+              ? t('Зберегти зміни', 'Save changes')
+              : t('Зберегти нагадування', 'Save reminder')}
           </button>
         </div>
       </div>
@@ -1311,11 +1398,17 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
         isOpen={pendingRemoveSlotIdx !== null}
         title={
           pendingRemoveSlotIdx !== null
-            ? `Видалити прийом о ${scheduleTimes[pendingRemoveSlotIdx] || ''}?`
+            ? t(
+                `Видалити прийом о ${scheduleTimes[pendingRemoveSlotIdx] || ''}?`,
+                `Remove dose at ${scheduleTimes[pendingRemoveSlotIdx] || ''}?`
+              )
             : ''
         }
-        message="Цей час прийому буде прибрано з розкладу. Ви точно хочете це зробити?"
-        confirmLabel="Так, видалити"
+        message={t(
+          'Цей час прийому буде прибрано з розкладу. Ви точно хочете це зробити?',
+          'This dose time will be removed from the schedule. Are you sure?'
+        )}
+        confirmLabel={t('Так, видалити', 'Yes, remove')}
         onConfirm={() => {
           if (pendingRemoveSlotIdx !== null) {
             handleRemoveTimeSlot(pendingRemoveSlotIdx);

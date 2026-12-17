@@ -45,6 +45,17 @@ public final class TabletkyWidgetHelper {
         "Субота",
     };
 
+    private static final String[] EN_WEEKDAYS = new String[] {
+        "",
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    };
+
     private static final String[] UK_MONTHS_GENITIVE = new String[] {
         "січня",
         "лютого",
@@ -58,6 +69,21 @@ public final class TabletkyWidgetHelper {
         "жовтня",
         "листопада",
         "грудня",
+    };
+
+    private static final String[] EN_MONTHS = new String[] {
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
     };
 
     private static final int[] CHIP_IDS = new int[] {
@@ -274,9 +300,12 @@ public final class TabletkyWidgetHelper {
         cal.setTimeInMillis(nowMs);
         int nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
         String todayKey = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(nowMs));
-        String headerDate = formatUkrainianWidgetDate(cal);
 
         JSONObject snapshot = loadSnapshot(context);
+        String language = snapshot != null ? snapshot.optString("language", "uk") : "uk";
+        boolean isEn = "en".equals(language);
+        String headerDate = formatWidgetDate(cal, isEn);
+
         boolean multipleProfiles = snapshot != null && snapshot.optBoolean("multipleProfiles", false);
         boolean hideMedName = snapshot != null && snapshot.optBoolean("hideMedName", false);
         float fontScale = clampFontScale(snapshot != null ? snapshot.optDouble("widgetFontScale", 1.0) : 1.0);
@@ -292,7 +321,7 @@ public final class TabletkyWidgetHelper {
                 for (int i = 0; i < dayArr.length(); i++) {
                     JSONObject obj = dayArr.optJSONObject(i);
                     if (obj != null) {
-                        todayDoses.add(DoseEntry.fromJson(obj, cal, nowMs, nowMinutes));
+                        todayDoses.add(DoseEntry.fromJson(obj, cal, nowMs, nowMinutes, isEn));
                     }
                 }
             }
@@ -310,9 +339,19 @@ public final class TabletkyWidgetHelper {
         }
         int percent = total > 0 ? Math.round((takenCount * 100f) / total) : 0;
 
+        // Static XML labels localized dynamically
+        views.setTextViewText(R.id.widget_btn_take_text, isEn ? "Take" : "Прийняти");
+        views.setTextViewText(R.id.widget_snooze_label, isEn ? "Snooze for:" : "Відкласти на:");
+        views.setTextViewText(R.id.widget_btn_snooze_10_text, isEn ? "10 min" : "10 хв");
+        views.setTextViewText(R.id.widget_btn_snooze_60_text, isEn ? "1 hr" : "1 год");
+        views.setTextViewText(R.id.widget_schedule_heading, isEn ? "Today's schedule" : "Розклад на сьогодні");
+
         // Header
-        views.setTextViewText(R.id.widget_title, "Таблетки");
-        views.setTextViewText(R.id.widget_today_count, "Сьогодні: " + takenCount + " з " + total);
+        views.setTextViewText(R.id.widget_title, isEn ? "Tabletky" : "Таблетки");
+        views.setTextViewText(
+            R.id.widget_today_count,
+            isEn ? ("Today: " + takenCount + " of " + total) : ("Сьогодні: " + takenCount + " з " + total)
+        );
         views.setTextViewText(R.id.widget_progress_percent, percent + "%");
         views.setTextViewText(R.id.widget_date_text, headerDate);
         views.setImageViewBitmap(
@@ -324,7 +363,7 @@ public final class TabletkyWidgetHelper {
         DoseEntry hero = pickHeroDose(todayDoses);
 
         if (hero != null) {
-            views.setTextViewText(R.id.widget_next_label, "Наступний прийом:");
+            views.setTextViewText(R.id.widget_next_label, isEn ? "Next dose:" : "Наступний прийом:");
             views.setInt(
                 R.id.widget_hero_card,
                 "setBackgroundResource",
@@ -337,16 +376,16 @@ public final class TabletkyWidgetHelper {
                 views.setViewVisibility(R.id.widget_hero_badge, View.VISIBLE);
                 views.setTextViewText(
                     R.id.widget_hero_badge,
-                    "До " + formatTimeHHMM(hero.snoozeUntil)
+                    (isEn ? "Until " : "До ") + formatTimeHHMM(hero.snoozeUntil)
                 );
                 views.setTextColor(R.id.widget_hero_badge, Color.parseColor("#0D7A72"));
             } else if (hero.isDueNow) {
                 views.setViewVisibility(R.id.widget_hero_badge, View.VISIBLE);
-                views.setTextViewText(R.id.widget_hero_badge, "Зараз");
+                views.setTextViewText(R.id.widget_hero_badge, isEn ? "Now" : "Зараз");
                 views.setTextColor(R.id.widget_hero_badge, Color.parseColor("#16A34A"));
             } else if (hero.isOverdue) {
                 views.setViewVisibility(R.id.widget_hero_badge, View.VISIBLE);
-                views.setTextViewText(R.id.widget_hero_badge, "Прострочено");
+                views.setTextViewText(R.id.widget_hero_badge, isEn ? "Overdue" : "Прострочено");
                 views.setTextColor(R.id.widget_hero_badge, Color.parseColor("#B45309"));
             } else {
                 views.setViewVisibility(R.id.widget_hero_badge, View.GONE);
@@ -354,7 +393,7 @@ public final class TabletkyWidgetHelper {
 
             views.setTextViewText(
                 R.id.widget_hero_name,
-                hideMedName ? "Час прийому ліків" : hero.medName
+                hideMedName ? (isEn ? "Time to take medication" : "Час прийому ліків") : hero.medName
             );
 
             StringBuilder details = new StringBuilder();
@@ -371,7 +410,9 @@ public final class TabletkyWidgetHelper {
             }
             views.setTextViewText(
                 R.id.widget_hero_details,
-                details.length() > 0 ? details.toString() : "Запланований прийом"
+                details.length() > 0
+                    ? details.toString()
+                    : (isEn ? "Scheduled dose" : "Запланований прийом")
             );
 
             views.setViewVisibility(R.id.widget_hero_actions, View.VISIBLE);
@@ -382,7 +423,8 @@ public final class TabletkyWidgetHelper {
                 melody,
                 soundEnabled,
                 vibrationEnabled,
-                hideMedName
+                hideMedName,
+                language
             );
             views.setOnClickPendingIntent(
                 R.id.widget_btn_take,
@@ -397,34 +439,49 @@ public final class TabletkyWidgetHelper {
                 buildDoseActionPendingIntent(context, "snooze_60", hero.doseKey, actionAlarm)
             );
         } else {
-            views.setTextViewText(R.id.widget_next_label, "Наступний прийом:");
+            views.setTextViewText(R.id.widget_next_label, isEn ? "Next dose:" : "Наступний прийом:");
             views.setInt(R.id.widget_hero_card, "setBackgroundResource", R.drawable.bg_widget_hero_card);
             views.setViewVisibility(R.id.widget_hero_badge, View.GONE);
             views.setViewVisibility(R.id.widget_hero_actions, View.GONE);
 
             if (total > 0 && takenCount == total) {
                 views.setImageViewResource(R.id.widget_hero_icon, R.drawable.ic_widget_check);
-                views.setTextViewText(R.id.widget_hero_time, "Готово");
-                views.setTextViewText(R.id.widget_hero_name, "Усі ліки на сьогодні прийнято");
+                views.setTextViewText(R.id.widget_hero_time, isEn ? "Done" : "Готово");
+                views.setTextViewText(
+                    R.id.widget_hero_name,
+                    isEn ? "All medications taken today" : "Усі ліки на сьогодні прийнято"
+                );
                 views.setTextViewText(
                     R.id.widget_hero_details,
-                    "Наступні прийоми зʼявляться за розкладом"
+                    isEn
+                        ? "Next doses will appear on schedule"
+                        : "Наступні прийоми зʼявляться за розкладом"
                 );
             } else if (total > 0) {
                 views.setImageViewResource(R.id.widget_hero_icon, R.drawable.ic_widget_check);
-                views.setTextViewText(R.id.widget_hero_time, "Завершено");
-                views.setTextViewText(R.id.widget_hero_name, "На сьогодні прийомів більше немає");
+                views.setTextViewText(R.id.widget_hero_time, isEn ? "Finished" : "Завершено");
+                views.setTextViewText(
+                    R.id.widget_hero_name,
+                    isEn ? "No more doses left today" : "На сьогодні прийомів більше немає"
+                );
                 views.setTextViewText(
                     R.id.widget_hero_details,
-                    "Натисніть, щоб відкрити розклад у додатку"
+                    isEn
+                        ? "Tap to open schedule in app"
+                        : "Натисніть, щоб відкрити розклад у додатку"
                 );
             } else {
                 views.setImageViewResource(R.id.widget_hero_icon, R.drawable.ic_widget_pill);
                 views.setTextViewText(R.id.widget_hero_time, "—:—");
-                views.setTextViewText(R.id.widget_hero_name, "На сьогодні прийомів не заплановано");
+                views.setTextViewText(
+                    R.id.widget_hero_name,
+                    isEn ? "No doses scheduled today" : "На сьогодні прийомів не заплановано"
+                );
                 views.setTextViewText(
                     R.id.widget_hero_details,
-                    "Натисніть, щоб додати ліки в додатку"
+                    isEn
+                        ? "Tap to add medications in app"
+                        : "Натисніть, щоб додати ліки в додатку"
                 );
             }
         }
@@ -439,7 +496,7 @@ public final class TabletkyWidgetHelper {
                 if (i < scheduleChips.size()) {
                     DoseEntry chip = scheduleChips.get(i);
                     views.setViewVisibility(CHIP_IDS[i], View.VISIBLE);
-                    String labelName = hideMedName ? "Ліки" : chip.medName;
+                    String labelName = hideMedName ? (isEn ? "Medication" : "Ліки") : chip.medName;
                     views.setTextViewText(CHIP_TIME_IDS[i], chip.scheduledTime);
                     views.setTextViewText(CHIP_TITLE_IDS[i], labelName);
 
@@ -447,31 +504,34 @@ public final class TabletkyWidgetHelper {
                         views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_taken);
                         views.setTextColor(CHIP_TIME_IDS[i], Color.parseColor("#15803D"));
                         views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_check);
-                        views.setTextViewText(CHIP_STATUS_IDS[i], "Прийнято");
+                        views.setTextViewText(CHIP_STATUS_IDS[i], isEn ? "Taken" : "Прийнято");
                         views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#15803D"));
                     } else if (chip.isDueNow) {
                         views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_active);
                         views.setTextColor(CHIP_TIME_IDS[i], Color.parseColor("#0D7A72"));
                         views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_pill);
-                        views.setTextViewText(CHIP_STATUS_IDS[i], "Зараз");
+                        views.setTextViewText(CHIP_STATUS_IDS[i], isEn ? "Now" : "Зараз");
                         views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#0D7A72"));
                     } else if (chip.isActivelySnoozed) {
                         views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_default);
                         views.setTextColor(CHIP_TIME_IDS[i], Color.parseColor("#0D7A72"));
                         views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_clock);
-                        views.setTextViewText(CHIP_STATUS_IDS[i], "О " + formatTimeHHMM(chip.snoozeUntil));
+                        views.setTextViewText(
+                            CHIP_STATUS_IDS[i],
+                            (isEn ? "At " : "О ") + formatTimeHHMM(chip.snoozeUntil)
+                        );
                         views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#0D7A72"));
                     } else if (chip.isOverdue) {
                         views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_default);
                         views.setTextColor(CHIP_TIME_IDS[i], Color.parseColor("#B45309"));
                         views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_alert);
-                        views.setTextViewText(CHIP_STATUS_IDS[i], "Очікує");
+                        views.setTextViewText(CHIP_STATUS_IDS[i], isEn ? "Overdue" : "Очікує");
                         views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#B45309"));
                     } else {
                         views.setInt(CHIP_IDS[i], "setBackgroundResource", R.drawable.bg_widget_chip_default);
                         views.setTextColor(CHIP_TIME_IDS[i], Color.parseColor("#0F172A"));
                         views.setImageViewResource(CHIP_ICON_IDS[i], R.drawable.ic_widget_clock);
-                        views.setTextViewText(CHIP_STATUS_IDS[i], "Заплановано");
+                        views.setTextViewText(CHIP_STATUS_IDS[i], isEn ? "Scheduled" : "Заплановано");
                         views.setTextColor(CHIP_STATUS_IDS[i], Color.parseColor("#64748B"));
                     }
                 } else {
@@ -491,33 +551,48 @@ public final class TabletkyWidgetHelper {
             if (pendingCount > 0) {
                 views.setTextViewText(
                     R.id.widget_footer_left,
-                    "Залишилось: " + formatDoseCountUk(pendingCount)
+                    (isEn ? "Remaining: " : "Залишилось: ") + formatDoseCount(pendingCount, isEn)
                 );
             } else {
-                views.setTextViewText(R.id.widget_footer_left, "Таблетки · Відкрити розклад");
+                views.setTextViewText(
+                    R.id.widget_footer_left,
+                    isEn ? "Tabletky · Open schedule" : "Таблетки · Відкрити розклад"
+                );
             }
 
             if (hero != null) {
                 if (hero.isDueNow) {
-                    views.setTextViewText(R.id.widget_footer_right, "Нагадування зараз");
+                    views.setTextViewText(
+                        R.id.widget_footer_right,
+                        isEn ? "Reminder now" : "Нагадування зараз"
+                    );
                     views.setTextColor(R.id.widget_footer_right, Color.parseColor("#16A34A"));
                 } else if (hero.isOverdue) {
-                    views.setTextViewText(R.id.widget_footer_right, "Очікує відмітки");
+                    views.setTextViewText(
+                        R.id.widget_footer_right,
+                        isEn ? "Needs confirmation" : "Очікує відмітки"
+                    );
                     views.setTextColor(R.id.widget_footer_right, Color.parseColor("#B45309"));
                 } else {
                     long targetMs = hero.isActivelySnoozed ? hero.snoozeUntil : hero.scheduledAtMs;
                     long diffMins = Math.max(1L, Math.round((targetMs - nowMs) / 60_000.0));
                     views.setTextViewText(
                         R.id.widget_footer_right,
-                        "Наступне нагадування " + formatRelativeUk(diffMins)
+                        (isEn ? "Next reminder " : "Наступне нагадування ") + formatRelative(diffMins, isEn)
                     );
                     views.setTextColor(R.id.widget_footer_right, Color.parseColor("#0D7A72"));
                 }
             } else if (total > 0) {
-                views.setTextViewText(R.id.widget_footer_right, "Усе виконано");
+                views.setTextViewText(
+                    R.id.widget_footer_right,
+                    isEn ? "All done" : "Усе виконано"
+                );
                 views.setTextColor(R.id.widget_footer_right, Color.parseColor("#16A34A"));
             } else {
-                views.setTextViewText(R.id.widget_footer_right, "Відкрити →");
+                views.setTextViewText(
+                    R.id.widget_footer_right,
+                    isEn ? "Open →" : "Відкрити →"
+                );
                 views.setTextColor(R.id.widget_footer_right, Color.parseColor("#0D7A72"));
             }
         }
@@ -596,11 +671,12 @@ public final class TabletkyWidgetHelper {
             JSONObject days = snapshot.optJSONObject("days");
             JSONArray dayArr = days != null ? days.optJSONArray(todayKey) : null;
             if (dayArr != null && dayArr.length() > 0) {
+                boolean isEn = "en".equals(snapshot.optString("language", "uk"));
                 boolean hasPending = false;
                 for (int i = 0; i < dayArr.length(); i++) {
                     JSONObject obj = dayArr.optJSONObject(i);
                     if (obj == null) continue;
-                    DoseEntry d = DoseEntry.fromJson(obj, cal, nowMs, nowMinutes);
+                    DoseEntry d = DoseEntry.fromJson(obj, cal, nowMs, nowMinutes, isEn);
                     if (!"none".equals(d.status)) continue;
                     hasPending = true;
 
@@ -733,7 +809,8 @@ public final class TabletkyWidgetHelper {
         String melody,
         boolean soundEnabled,
         boolean vibrationEnabled,
-        boolean hideMedName
+        boolean hideMedName,
+        String language
     ) {
         JSONObject alarm = new JSONObject();
         try {
@@ -750,6 +827,7 @@ public final class TabletkyWidgetHelper {
             alarm.put("vibrationEnabled", vibrationEnabled);
             alarm.put("afterOneHourSnooze", dose.afterOneHourSnooze);
             alarm.put("hideMedName", hideMedName);
+            alarm.put("language", "en".equals(language) ? "en" : "uk");
             alarm.put("isTest", false);
         } catch (Exception ignored) {}
         return alarm;
@@ -848,10 +926,15 @@ public final class TabletkyWidgetHelper {
         return bmp;
     }
 
-    private static String formatUkrainianWidgetDate(Calendar cal) {
+    private static String formatWidgetDate(Calendar cal, boolean isEn) {
         int dow = cal.get(Calendar.DAY_OF_WEEK);
         int dom = cal.get(Calendar.DAY_OF_MONTH);
         int month = cal.get(Calendar.MONTH);
+        if (isEn) {
+            String weekday = (dow >= 1 && dow < EN_WEEKDAYS.length) ? EN_WEEKDAYS[dow] : "";
+            String monthName = (month >= 0 && month < EN_MONTHS.length) ? EN_MONTHS[month] : "";
+            return weekday + ", " + monthName + " " + dom;
+        }
         String weekday = (dow >= 1 && dow < UK_WEEKDAYS.length) ? UK_WEEKDAYS[dow] : "";
         String monthName = (month >= 0 && month < UK_MONTHS_GENITIVE.length)
             ? UK_MONTHS_GENITIVE[month]
@@ -863,7 +946,10 @@ public final class TabletkyWidgetHelper {
         return new SimpleDateFormat("HH:mm", Locale.US).format(new Date(timestampMs));
     }
 
-    private static String formatDoseCountUk(int count) {
+    private static String formatDoseCount(int count, boolean isEn) {
+        if (isEn) {
+            return count + " " + (count == 1 ? "dose" : "doses");
+        }
         int abs = Math.abs(count) % 100;
         int last = abs % 10;
         String word;
@@ -874,7 +960,15 @@ public final class TabletkyWidgetHelper {
         return count + " " + word;
     }
 
-    private static String formatRelativeUk(long totalMins) {
+    private static String formatRelative(long totalMins, boolean isEn) {
+        if (isEn) {
+            if (totalMins <= 0) return "now";
+            long hours = totalMins / 60;
+            long mins = totalMins % 60;
+            if (hours == 0) return "in " + mins + " min";
+            if (mins == 0) return "in " + hours + " hr";
+            return "in " + hours + " hr " + mins + " min";
+        }
         if (totalMins <= 0) return "зараз";
         long hours = totalMins / 60;
         long mins = totalMins % 60;
@@ -934,10 +1028,16 @@ public final class TabletkyWidgetHelper {
             this.isOverdue = isOverdue;
         }
 
-        static DoseEntry fromJson(JSONObject obj, Calendar dayCal, long nowMs, int nowMinutes) {
+        static DoseEntry fromJson(
+            JSONObject obj,
+            Calendar dayCal,
+            long nowMs,
+            int nowMinutes,
+            boolean isEn
+        ) {
             String doseKey = obj.optString("doseKey", "");
             String medicationId = obj.optString("medicationId", "");
-            String medName = obj.optString("medName", "Ліки");
+            String medName = obj.optString("medName", isEn ? "Medication" : "Ліки");
             String profileName = obj.optString("profileName", "");
             String dosageText = obj.optString("dosageText", "");
             String mealPart = obj.optString("mealPart", "");
