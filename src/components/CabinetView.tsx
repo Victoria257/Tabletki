@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { getCategoryDisplayLabel, useI18n } from '../i18n';
 import {
@@ -96,6 +97,8 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
 
   useBodyScrollLock(Boolean(unpackingItem || lightboxPhoto));
+  useBackHandler(Boolean(unpackingItem), () => setUnpackingItem(null), BACK_PRIORITY.MODAL);
+  useBackHandler(Boolean(lightboxPhoto), () => setLightboxPhoto(null), BACK_PRIORITY.SUBMODAL);
 
   // Disposal feedback message
   const [statusMessage, setStatusMessage] = useState<{

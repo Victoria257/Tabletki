@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useBottomSheetDrag } from '../hooks/useBottomSheetDrag';
 import { useI18n } from '../i18n';
@@ -143,6 +144,7 @@ export const FullCalendarModal: React.FC<FullCalendarModalProps> = ({
   }, [viewYear, viewMonth, medications, profiles, logs, selectedProfileId]);
 
   useBodyScrollLock(isOpen);
+  useBackHandler(isOpen, onClose, BACK_PRIORITY.MODAL);
   const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({ isOpen, onClose });
 
   if (!isOpen) return null;

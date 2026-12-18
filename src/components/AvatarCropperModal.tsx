@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Minus, Plus, RotateCw, X } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useI18n } from '../i18n';
 
@@ -158,6 +159,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
   }, [imgLoaded, zoom, rotation, offset, isDragging, getEffectiveDimensions]);
 
   useBodyScrollLock(Boolean(imageSrc));
+  useBackHandler(Boolean(imageSrc), onCancel, BACK_PRIORITY.SUBMODAL);
 
   if (!imageSrc) return null;
 

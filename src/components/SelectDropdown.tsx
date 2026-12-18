@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n';
 
 export interface SelectDropdownOption {
@@ -50,6 +51,8 @@ export const SelectDropdown: React.FC<SelectDropdownProps> = ({
   const resolvedPlaceholder = placeholder ?? t('Оберіть варіант', 'Select an option');
   const resolvedEmptyText = emptyText ?? t('Список порожній', 'List is empty');
   const [isOpen, setIsOpen] = useState(false);
+
+  useBackHandler(isOpen, () => setIsOpen(false), BACK_PRIORITY.SUBMODAL);
   const [menuPos, setMenuPos] = useState<MenuPosition | null>(null);
   const [scrollMetrics, setScrollMetrics] = useState<ScrollMetrics>({
     hasOverflow: false,

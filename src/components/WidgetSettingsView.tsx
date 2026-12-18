@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -13,6 +13,7 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { getAppBrandName, useI18n } from '../i18n';
 import {
   CabinetChangeEvent,
@@ -255,15 +256,24 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
   const [previewState, setPreviewState] = useState<'now' | 'overdue'>('now');
   const [winPreviewOpen, setWinPreviewOpen] = useState(false);
   const [showWinGuide, setShowWinGuide] = useState(false);
+  const preservedScrollYRef = useRef<number | null>(null);
 
-  const backupPayload = createBackupPayload({
-    profiles,
-    medications,
-    logs,
-    cabinetItems,
-    cabinetChangelog,
-    notificationSettings: settings,
-  });
+  useBackHandler(winPreviewOpen, () => setWinPreviewOpen(false), BACK_PRIORITY.SUBMODAL);
+
+  const backupPayload = useMemo(
+    () =>
+      winPreviewOpen
+        ? createBackupPayload({
+            profiles,
+            medications,
+            logs,
+            cabinetItems,
+            cabinetChangelog,
+            notificationSettings: settings,
+          })
+        : undefined,
+    [winPreviewOpen, profiles, medications, logs, cabinetItems, cabinetChangelog, settings]
+  );
 
   const currentScale =
     typeof settings.widgetFontScale === 'number' && Number.isFinite(settings.widgetFontScale)
@@ -273,10 +283,44 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
   const sz = PREVIEW_SIZE_CLASSES[scaleKey] || PREVIEW_SIZE_CLASSES['1'];
   const currentPercent = Math.round(currentScale * 100);
 
+  const captureScrollPosition = () => {
+    if (typeof window !== 'undefined') {
+      preservedScrollYRef.current = window.scrollY;
+    }
+  };
+
+  useLayoutEffect(() => {
+    const targetY = preservedScrollYRef.current;
+    if (targetY === null || typeof window === 'undefined') return;
+    preservedScrollYRef.current = null;
+
+    if (Math.abs(window.scrollY - targetY) > 1) {
+      window.scrollTo({ top: targetY, behavior: 'auto' });
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      if (Math.abs(window.scrollY - targetY) > 1) {
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [currentScale, previewState]);
+
+  const handleScaleChange = (nextScale: number) => {
+    if (Math.abs(nextScale - currentScale) < 0.001) return;
+    captureScrollPosition();
+    onUpdateSettings({ widgetFontScale: nextScale });
+  };
+
+  const handlePreviewStateChange = (nextState: 'now' | 'overdue') => {
+    if (nextState === previewState) return;
+    captureScrollPosition();
+    setPreviewState(nextState);
+  };
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 [overflow-anchor:none]">
       {/* Widget Font Size + Live Home Screen Preview */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-5">
+      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 space-y-5 [overflow-anchor:none]">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="w-11 h-11 rounded-2xl bg-[#E6F4F2] text-[#0D7A72] flex items-center justify-center shrink-0">
@@ -310,19 +354,23 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             <span className="font-mono text-slate-800 tabular-nums">{currentPercent}%</span>
           </div>
 
-          <input
-            type="range"
-            min={0.85}
-            max={1.25}
-            step={0.05}
-            value={currentScale}
-            onChange={(e) => {
-              const next = Math.round(parseFloat(e.target.value) * 100) / 100;
-              onUpdateSettings({ widgetFontScale: next });
-            }}
-            aria-label={t('Розмір шрифту віджету', 'Widget font size')}
-            className="w-full h-2.5 rounded-full accent-[#0D7A72] bg-slate-200 cursor-pointer"
-          />
+          <div className="py-1.5 touch-none">
+            <input
+              type="range"
+              min={0.85}
+              max={1.25}
+              step={0.05}
+              value={currentScale}
+              onPointerDown={captureScrollPosition}
+              onTouchStart={captureScrollPosition}
+              onChange={(e) => {
+                const next = Math.round(parseFloat(e.target.value) * 100) / 100;
+                handleScaleChange(next);
+              }}
+              aria-label={t('Розмір шрифту віджету', 'Widget font size')}
+              className="w-full h-2.5 rounded-full accent-[#0D7A72] bg-slate-200 cursor-pointer touch-none block"
+            />
+          </div>
 
           <div className="grid grid-cols-4 gap-1.5">
             {FONT_SCALE_PRESETS.map((preset) => {
@@ -331,7 +379,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
                 <button
                   key={preset.scale}
                   type="button"
-                  onClick={() => onUpdateSettings({ widgetFontScale: preset.scale })}
+                  onClick={() => handleScaleChange(preset.scale)}
                   className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs font-semibold transition flex flex-col items-center justify-center leading-tight ${
                     active
                       ? 'bg-[#0D7A72] text-white'
@@ -353,7 +401,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
         </div>
 
         {/* Live Phone Screen Preview */}
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 [overflow-anchor:none]">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-slate-500">
               {t('Передогляд на головному екрані:', 'Home screen preview:')}
@@ -361,7 +409,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
               <button
                 type="button"
-                onClick={() => setPreviewState('now')}
+                onClick={() => handlePreviewStateChange('now')}
                 className={`px-2 py-1 rounded-md transition ${
                   previewState === 'now'
                     ? 'bg-white text-[#0D7A72] shadow-2xs'
@@ -372,7 +420,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setPreviewState('overdue')}
+                onClick={() => handlePreviewStateChange('overdue')}
                 className={`px-2 py-1 rounded-md transition ${
                   previewState === 'overdue'
                     ? 'bg-white text-amber-700 shadow-2xs'
@@ -384,7 +432,7 @@ export const WidgetSettingsView: React.FC<WidgetSettingsViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-3xl bg-gradient-to-br from-[#0B3B3A] via-[#0F4D49] to-[#133A53] p-3.5 sm:p-4 shadow-inner space-y-2.5">
+          <div className="rounded-3xl bg-gradient-to-br from-[#0B3B3A] via-[#0F4D49] to-[#133A53] p-3.5 sm:p-4 shadow-inner space-y-2.5 [overflow-anchor:none]">
             {/* Mock Phone Status Bar */}
             <div className="flex items-center justify-between px-1 text-[11px] font-semibold text-white/80 tabular-nums">
               <span>18:25</span>

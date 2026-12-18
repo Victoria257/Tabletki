@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Trash2 } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useI18n } from '../i18n';
 
@@ -29,6 +30,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   const resolvedConfirmLabel = confirmLabel ?? t('Так, видалити', 'Yes, delete');
   const resolvedCancelLabel = cancelLabel ?? t('Скасувати', 'Cancel');
   useBodyScrollLock(isOpen);
+  useBackHandler(isOpen, onCancel, BACK_PRIORITY.CONFIRM);
 
   useEffect(() => {
     if (!isOpen) return;

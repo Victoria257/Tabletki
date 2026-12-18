@@ -161,6 +161,11 @@ interface TabletkyAlarmPluginInterface {
     eventName: 'backupFileOpened',
     listenerFunc: (event: { content?: string }) => void
   ): Promise<PluginListenerHandle>;
+  exitApp(): Promise<void>;
+  addListener(
+    eventName: 'hardwareBackPressed',
+    listenerFunc: () => void
+  ): Promise<PluginListenerHandle>;
 }
 
 const TabletkyAlarm = registerPlugin<TabletkyAlarmPluginInterface>('TabletkyAlarm');
@@ -894,3 +899,21 @@ export function attachNativeNotificationListeners(handlers: NativeActionHandlers
     });
   };
 }
+
+export async function exitNativeApp(): Promise<void> {
+  if (!isNativeAndroidApp()) return;
+  try {
+    await TabletkyAlarm.exitApp();
+  } catch {}
+}
+
+export function attachNativeBackListener(onBack: () => void): () => void {
+  if (!isNativeAndroidApp()) return () => {};
+  const handlePromise = TabletkyAlarm.addListener('hardwareBackPressed', () => {
+    onBack();
+  });
+  return () => {
+    handlePromise.then((h) => h.remove()).catch(() => {});
+  };
+}
+

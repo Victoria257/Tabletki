@@ -39,6 +39,7 @@ import {
   CabinetMergePreview,
   CabinetSendBackOffer,
 } from './CabinetMergeSummary';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { getAppBrandName, useI18n } from '../i18n';
 
@@ -102,6 +103,9 @@ export const BackupSettingsView: React.FC<BackupSettingsViewProps> = ({
   } | null>(null);
 
   useBodyScrollLock(Boolean(sendBackOffer));
+  useBackHandler(Boolean(pendingImport), () => setPendingImport(null), BACK_PRIORITY.MODAL);
+  useBackHandler(Boolean(pendingCabinetFile), () => setPendingCabinetFile(null), BACK_PRIORITY.MODAL);
+  useBackHandler(Boolean(sendBackOffer), () => setSendBackOffer(null), BACK_PRIORITY.SUBMODAL);
 
   const pendingCabinetPlan = useMemo(() => {
     if (!pendingCabinetFile) return null;

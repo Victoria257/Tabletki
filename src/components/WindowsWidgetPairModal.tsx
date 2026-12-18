@@ -13,6 +13,7 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { pluralEn, useI18n } from '../i18n';
 import { CabinetChangeEvent, CabinetItem, DoseLog } from '../types/medication';
@@ -52,6 +53,7 @@ export const WindowsWidgetPairModal: React.FC<WindowsWidgetPairModalProps> = ({
   onClose,
 }) => {
   useBodyScrollLock(isOpen);
+  useBackHandler(isOpen, onClose, BACK_PRIORITY.SUBMODAL);
   const { isEn, t } = useI18n();
 
   const [phase, setPhase] = useState<ModalPhase>('scanning');

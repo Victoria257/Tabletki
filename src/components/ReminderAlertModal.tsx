@@ -1,5 +1,6 @@
 import React from 'react';
 import { BellRing, Check, Clock, SkipForward, X } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { getMealTimingLabel, getProfileDisplayName, useI18n } from '../i18n';
 import { ActiveAlert } from '../types/medication';
@@ -28,6 +29,7 @@ export const ReminderAlertModal: React.FC<ReminderAlertModalProps> = ({
 }) => {
   const { lang, isEn, t } = useI18n();
   useBodyScrollLock(Boolean(alert));
+  useBackHandler(Boolean(alert), onDismiss, BACK_PRIORITY.MODAL);
 
   if (!alert) return null;
 

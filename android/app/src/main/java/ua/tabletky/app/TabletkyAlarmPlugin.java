@@ -116,6 +116,23 @@ public class TabletkyAlarmPlugin extends Plugin {
         } catch (Exception ignored) {}
     }
 
+    public static boolean dispatchBackPressed() {
+        TabletkyAlarmPlugin instance = activeInstance;
+        if (instance != null && instance.hasListeners("hardwareBackPressed")) {
+            instance.notifyListeners("hardwareBackPressed", new JSObject(), false);
+            return true;
+        }
+        return false;
+    }
+
+    @PluginMethod
+    public void exitApp(PluginCall call) {
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> getActivity().finish());
+        }
+        call.resolve();
+    }
+
     @PluginMethod
     public void initChannels(PluginCall call) {
         TabletkyAlarmHelper.ensureChannels(getContext());

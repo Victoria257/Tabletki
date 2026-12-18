@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Camera, ImagePlus, Plus, Trash2, X } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useBottomSheetDrag } from '../hooks/useBottomSheetDrag';
 import {
@@ -151,6 +152,7 @@ export const CabinetItemModal: React.FC<CabinetItemModalProps> = ({
   }, [isOpen, editingItem, prefill, isEn, lang]);
 
   useBodyScrollLock(isOpen);
+  useBackHandler(isOpen, onClose, BACK_PRIORITY.MODAL);
   const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({ isOpen, onClose });
 
   if (!isOpen) return null;

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BriefcaseMedical, Clock, Link2, Minus, Plus, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { scrollFocusedFieldIntoView, useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useBottomSheetDrag } from '../hooks/useBottomSheetDrag';
 import {
@@ -317,6 +318,7 @@ export const MedicationFormModal: React.FC<MedicationFormModalProps> = ({
   })();
 
   useBodyScrollLock(isOpen);
+  useBackHandler(isOpen, onClose, BACK_PRIORITY.MODAL);
   const { sheetDragStyle, handleTouchBind } = useBottomSheetDrag({ isOpen, onClose });
 
   const cabinetOptions = useMemo(

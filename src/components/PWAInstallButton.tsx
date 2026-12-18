@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Download, Share, Smartphone, X } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { getAppBrandName, useI18n } from '../i18n';
@@ -19,6 +20,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const [showGuide, setShowGuide] = useState(false);
 
   useBodyScrollLock(showGuide);
+  useBackHandler(showGuide, () => setShowGuide(false), BACK_PRIORITY.MODAL);
 
   if (isInstalled) {
     return null;

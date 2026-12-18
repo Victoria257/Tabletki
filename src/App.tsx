@@ -24,6 +24,11 @@ import { SettingsView } from './components/SettingsView';
 import { TodayScheduleView } from './components/TodayScheduleView';
 import { WindowsWidgetPairModal } from './components/WindowsWidgetPairModal';
 import { WindowsWidgetView } from './components/WindowsWidgetView';
+import {
+  BACK_PRIORITY,
+  useBackHandler,
+  useRootBackNavigation,
+} from './hooks/useBackHandler';
 import { useBodyScrollLock } from './hooks/useBodyScrollLock';
 import { useMedicationStore } from './hooks/useMedicationStore';
 import {
@@ -81,7 +86,10 @@ function MainApp() {
   const { lang, isEn, t } = useI18n();
   const brandName = getAppBrandName(lang);
 
-  const [activeTab, setActiveTab] = useState<TabId>('schedule');
+  useRootBackNavigation(false);
+
+  const [tabHistory, setTabHistory] = useState<TabId[]>(['schedule']);
+  const activeTab = tabHistory[tabHistory.length - 1] ?? 'schedule';
   const [settingsResetSignal, setSettingsResetSignal] = useState(0);
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayKey());
   const [selectedProfileId, setSelectedProfileId] = useState<string | 'all'>('all');
@@ -230,6 +238,47 @@ function MainApp() {
   useBodyScrollLock(
     Boolean(cabinetPromptMed || store.incomingFileImport || incomingSendBackOffer)
   );
+  useBackHandler(Boolean(cabinetPromptMed), () => setCabinetPromptMed(null), BACK_PRIORITY.MODAL);
+  useBackHandler(
+    Boolean(store.incomingFileImport),
+    store.clearIncomingFileImport,
+    BACK_PRIORITY.MODAL
+  );
+  useBackHandler(
+    Boolean(incomingSendBackOffer),
+    () => setIncomingSendBackOffer(null),
+    BACK_PRIORITY.SUBMODAL
+  );
+
+  const navigateToTab = useCallback((tabId: TabId) => {
+    if (tabId === 'schedule') {
+      setTabHistory(['schedule']);
+    } else {
+      setTabHistory((prev) => {
+        const current = prev[prev.length - 1];
+        if (current === tabId) return prev;
+        const withoutTarget = prev.filter((id) => id !== tabId);
+        if (withoutTarget[0] !== 'schedule') {
+          return ['schedule', ...withoutTarget.filter((id) => id !== 'schedule'), tabId];
+        }
+        return [...withoutTarget, tabId];
+      });
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  useBackHandler(
+    tabHistory.length > 1,
+    () => {
+      setTabHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : ['schedule']));
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    BACK_PRIORITY.TAB
+  );
 
   const incomingCabinetMergePlan = useMemo(() => {
     if (store.incomingFileImport?.kind !== 'cabinet') return null;
@@ -245,7 +294,7 @@ function MainApp() {
     if (tabId === 'settings' && activeTab === 'settings') {
       setSettingsResetSignal((prev) => prev + 1);
     } else {
-      setActiveTab(tabId);
+      navigateToTab(tabId);
     }
   };
 
@@ -395,7 +444,7 @@ function MainApp() {
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
-            onClick={() => setActiveTab('schedule')}
+            onClick={() => navigateToTab('schedule')}
             className="text-xl font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 flex items-center gap-2.5"
           >
             <img
@@ -496,7 +545,7 @@ function MainApp() {
                 onSnoozeDose={store.snoozeDose}
                 onOpenAddMedication={openAddMedication}
                 onOpenAddProfile={openAddProfile}
-                onOpenCabinet={() => setActiveTab('cabinet')}
+                onOpenCabinet={() => navigateToTab('cabinet')}
                 onEditMedication={openEditMedication}
                 onRequestNotifications={store.enablePhoneNotifications}
                 onEnableAppSoundAndVibration={() =>
@@ -575,7 +624,7 @@ function MainApp() {
                 onAddMedicationForProfile={(pid) => openAddMedication(pid, { startDate: selectedDate })}
                 onOpenScheduleForProfile={(pid) => {
                   setSelectedProfileId(pid);
-                  setActiveTab('schedule');
+                  navigateToTab('schedule');
                 }}
                 onEnableNotifications={store.enablePhoneNotifications}
                 onUpdateSettings={store.updateNotificationSettings}
@@ -628,7 +677,7 @@ function MainApp() {
                       type="button"
                       onClick={() => {
                         setSelectedProfileId(profile.id);
-                        setActiveTab('schedule');
+                        navigateToTab('schedule');
                       }}
                       className="w-full py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-left group"
                     >
@@ -996,7 +1045,7 @@ function MainApp() {
                     incomingCabinetMergePlan.mergedChangelog
                   );
                   store.clearIncomingFileImport();
-                  setActiveTab('cabinet');
+                  navigateToTab('cabinet');
                   if (incomingCabinetMergePlan.hasLocalOnlyChanges) {
                     setIncomingSendBackOffer({
                       mergedItems: incomingCabinetMergePlan.mergedItems,
@@ -1013,7 +1062,7 @@ function MainApp() {
                       store.incomingFileImport.changelog
                     );
                     store.clearIncomingFileImport();
-                    setActiveTab('cabinet');
+                    navigateToTab('cabinet');
                   }
                 }}
                 onCancel={store.clearIncomingFileImport}

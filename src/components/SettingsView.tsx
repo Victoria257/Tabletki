@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   Users,
 } from 'lucide-react';
+import { BACK_PRIORITY, useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n';
 import {
   CabinetChangeEvent,
@@ -137,6 +138,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   };
+
+  const closeSection = () => {
+    setActiveSection(null);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
+  useBackHandler(activeSection !== null, closeSection, BACK_PRIORITY.SECTION);
 
   const widgetPercent = Math.round((settings.widgetFontScale ?? 1) * 100);
   const activeCabinetCount = cabinetItems.filter((item) => !item.disposedAt).length;
@@ -312,7 +322,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => setActiveSection(null)}
+          onClick={closeSection}
           className="min-h-[42px] px-3 py-2 -ml-1 rounded-xl bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50 hover:text-slate-900 active:scale-[0.98] transition inline-flex items-center gap-1.5 text-sm font-semibold shadow-2xs shrink-0 whitespace-nowrap"
         >
           <ChevronLeft className="w-4 h-4 shrink-0" />
